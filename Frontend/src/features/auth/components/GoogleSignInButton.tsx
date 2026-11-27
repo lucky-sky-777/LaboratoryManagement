@@ -54,13 +54,14 @@ export const GoogleSignInButton: React.FC<GoogleSignInButtonProps> = ({
   return (
     <Button
       variant="outlined"
+      size="lg"
       onClick={handleGoogleAuth}
       disabled={disabled || isLoading}
       loading={isLoading}
       icon={googleIcon}
-      className={`w-full !min-h-[48px] ${className}`}
+      className={`w-full ${className}`}
     >
-      <span>{isLoading ? "Đang kết nối..." : text}</span>
+      <span>{isLoading ? "Đang kết nối…" : text}</span>
     </Button>
   );
 };

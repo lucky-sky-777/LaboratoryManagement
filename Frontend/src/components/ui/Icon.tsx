@@ -22,6 +22,13 @@ const iconPaths: Record<string, React.ReactNode> = {
       <circle cx="12" cy="11" r="3" />
     </>
   ),
+  alert_triangle: (
+    <>
+      <path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z" />
+      <line x1="12" y1="9" x2="12" y2="13" />
+      <line x1="12" y1="17" x2="12.01" y2="17" />
+    </>
+  ),
   apps: (
     <>
       <rect x="3" y="3" width="4" height="4" rx="1" fill="currentColor" stroke="none" />
@@ -59,6 +66,7 @@ const iconPaths: Record<string, React.ReactNode> = {
       <polyline points="22 4 12 14.01 9 11.01" />
     </>
   ),
+  chevron_right: <polyline points="9 18 15 12 9 6" />,
   close: (
     <>
       <line x1="18" y1="6" x2="6" y2="18" />
@@ -180,6 +188,11 @@ const iconPaths: Record<string, React.ReactNode> = {
       <circle cx="12" cy="12" r="10" />
       <line x1="12" y1="16" x2="12" y2="12" />
       <line x1="12" y1="8" x2="12.01" y2="8" />
+    </>
+  ),
+  key: (
+    <>
+      <path d="M21 2l-2 2m-7.61 7.61a5.5 5.5 0 1 1-7.778 7.778 5.5 5.5 0 0 1 7.777-7.777zm0 0L15.5 7.5m0 0l3 3L22 7l-3-3m-3.5 3.5L19 4" />
     </>
   ),
   lock: (
@@ -305,6 +318,19 @@ const iconPaths: Record<string, React.ReactNode> = {
       <path d="M16 16c0-2-1.8-3.5-4-3.5s-4 1.5-4 3.5" />
     </>
   ),
+  sliders: (
+    <>
+      <line x1="4" y1="21" x2="4" y2="14" />
+      <line x1="4" y1="10" x2="4" y2="3" />
+      <line x1="12" y1="21" x2="12" y2="12" />
+      <line x1="12" y1="8" x2="12" y2="3" />
+      <line x1="20" y1="21" x2="20" y2="16" />
+      <line x1="20" y1="12" x2="20" y2="3" />
+      <line x1="1" y1="14" x2="7" y2="14" />
+      <line x1="9" y1="8" x2="15" y2="8" />
+      <line x1="17" y1="16" x2="23" y2="16" />
+    </>
+  ),
   sort: (
     <>
       <line x1="4" y1="6" x2="20" y2="6" />
@@ -339,12 +365,12 @@ export function Icon({
   style,
   ...props
 }: IconProps) {
-  // If size is explicitly provided, use it; otherwise use 1em to inherit font size (text-[xx])
-  const dimension = size !== undefined
-    ? typeof size === "number"
-      ? `${size}px`
-      : size
-    : "1em";
+  const dimension =
+    size !== undefined
+      ? typeof size === "number"
+        ? `${size}px`
+        : size
+      : "1em";
 
   const path = iconPaths[name];
 
@@ -365,10 +391,7 @@ export function Icon({
       aria-hidden="true"
       {...props}
     >
-      {path || (
-        // Clean fallback dot for any unmapped icon
-        <circle cx="12" cy="12" r="3" fill="currentColor" stroke="none" />
-      )}
+      {path || <circle cx="12" cy="12" r="3" fill="currentColor" stroke="none" />}
     </svg>
   );
 }

@@ -1,4 +1,4 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useCallback, useId } from "react";
 import { OrganizationUserApi } from "../api/OrganizationUserApi";
 import type {
   OrganizationItemDTO,
@@ -7,7 +7,20 @@ import type {
 } from "../types/OrganizationType";
 import { getRoleLabel } from "../types/OrganizationType";
 import type { UserProfile } from "../../auth/types/AuthType";
-import { Button, IconButton, Icon, TextField, Spinner } from "../../../components/ui";
+import { formatDate } from "../../../utils/formatters";
+import {
+  Avatar,
+  Badge,
+  Button,
+  ConfirmDialog,
+  EmptyState,
+  Icon,
+  IconButton,
+  Modal,
+  Spinner,
+  TextField,
+  type BadgeVariant,
+} from "../../../components/ui";
 
 interface MembersModalProps {
   isOpen: boolean;
@@ -18,6 +31,25 @@ interface MembersModalProps {
   onRefreshOrg?: () => void;
 }
 
+type ConfirmAction =
+  | { type: "remove"; userId: number; name: string }
+  | { type: "transfer"; userId: number; name: string }
+  | null;
+
+function getRoleBadgeVariant(role: OrganizationRole): BadgeVariant {
+  switch (role) {
+    case "OWNER":
+      return "warning";
+    case "ORGANIZATION_MANAGER":
+      return "primary";
+    case "LABORATORY_MANAGER":
+      return "info";
+    case "MEMBER":
+    default:
+      return "neutral";
+  }
+}
+
 export function MembersModal({
   isOpen,
   onClose,
@@ -26,44 +58,64 @@ export function MembersModal({
   onShowToast,
   onRefreshOrg,
 }: MembersModalProps) {
+  const roleSelectId = useId();
   const [members, setMembers] = useState<OrganizationUserResponse[]>([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  // Add member state
   const [isAddingMember, setIsAddingMember] = useState(false);
   const [newUsername, setNewUsername] = useState("");
   const [newRole, setNewRole] = useState<OrganizationRole>("MEMBER");
   const [addLoading, setAddLoading] = useState(false);
 
-  // Transfer ownership state
-  const [transferLoading, setTransferLoading] = useState(false);
+  const [confirmAction, setConfirmAction] = useState<ConfirmAction>(null);
+  const [confirmLoading, setConfirmLoading] = useState(false);
 
-  const fetchMembers = async () => {
-    if (!organization) return;
+  const orgId = organization?.id;
+
+  const fetchMembers = useCallback(async () => {
+    if (!orgId) return;
     setLoading(true);
     setError(null);
     try {
-      const res = await OrganizationUserApi.getMembers(organization.id);
+      const res = await OrganizationUserApi.getMembers(orgId);
       if (res.success && res.data) {
         setMembers(res.data);
       }
     } catch (err: unknown) {
-      const msg = err instanceof Error ? err.message : "Không thể tải danh sách thành viên.";
+      const msg =
+        err instanceof Error ? err.message : "Không thể tải danh sách thành viên.";
       setError(msg);
     } finally {
       setLoading(false);
     }
-  };
+  }, [orgId]);
 
   useEffect(() => {
-    if (isOpen && organization) {
-      fetchMembers();
-      setIsAddingMember(false);
-    }
-  }, [isOpen, organization?.id]);
+    if (!isOpen || !orgId) return;
+    let active = true;
 
-  if (!isOpen || !organization) return null;
+    OrganizationUserApi.getMembers(orgId)
+      .then((res) => {
+        if (!active) return;
+        if (res.success && res.data) {
+          setMembers(res.data);
+          setError(null);
+        }
+      })
+      .catch((err: unknown) => {
+        if (!active) return;
+        const msg =
+          err instanceof Error ? err.message : "Không thể tải danh sách thành viên.";
+        setError(msg);
+      });
+
+    return () => {
+      active = false;
+    };
+  }, [isOpen, orgId]);
+
+  if (!organization) return null;
 
   const currentRole = organization.user_role;
   const isOwner = currentRole === "OWNER";
@@ -82,10 +134,10 @@ export function MembersModal({
       });
 
       if (res.success) {
-        onShowToast(`Đã thêm thành viên "${newUsername.trim()}" vào tổ chức!`);
+        onShowToast(`Đã thêm thành viên "${newUsername.trim()}" vào tổ chức.`);
         setNewUsername("");
         setIsAddingMember(false);
-        fetchMembers();
+        await fetchMembers();
         onRefreshOrg?.();
       }
     } catch (err: unknown) {
@@ -98,110 +150,103 @@ export function MembersModal({
 
   const handleUpdateRole = async (userId: number, role: OrganizationRole) => {
     try {
-      const res = await OrganizationUserApi.updateRole(organization.id, userId, role);
+      const res = await OrganizationUserApi.updateRole(
+        organization.id,
+        userId,
+        role
+      );
       if (res.success) {
-        onShowToast("Đã cập nhật vai trò thành công!");
-        fetchMembers();
+        onShowToast("Đã cập nhật vai trò thành công.");
+        await fetchMembers();
         onRefreshOrg?.();
       }
     } catch (err: unknown) {
-      const msg = err instanceof Error ? err.message : "Cập nhật vai trò thất bại.";
+      const msg =
+        err instanceof Error ? err.message : "Cập nhật vai trò thất bại.";
       onShowToast(msg);
     }
   };
 
-  const handleRemoveMember = async (userId: number, name: string) => {
-    if (!window.confirm(`Bạn có chắc chắn muốn xóa "${name}" khỏi tổ chức?`)) return;
-
+  const handleConfirmAction = async () => {
+    if (!confirmAction) return;
+    setConfirmLoading(true);
     try {
-      const res = await OrganizationUserApi.removeMember(organization.id, userId);
-      if (res.success) {
-        onShowToast(`Đã xóa thành viên "${name}" khỏi tổ chức.`);
-        fetchMembers();
-        onRefreshOrg?.();
+      if (confirmAction.type === "remove") {
+        const res = await OrganizationUserApi.removeMember(
+          organization.id,
+          confirmAction.userId
+        );
+        if (res.success) {
+          onShowToast(`Đã xóa thành viên "${confirmAction.name}" khỏi tổ chức.`);
+          setConfirmAction(null);
+          await fetchMembers();
+          onRefreshOrg?.();
+        }
+      } else {
+        const res = await OrganizationUserApi.transferOwnership(
+          organization.id,
+          confirmAction.userId
+        );
+        if (res.success) {
+          onShowToast(
+            `Đã chuyển quyền chủ sở hữu cho "${confirmAction.name}" thành công.`
+          );
+          setConfirmAction(null);
+          await fetchMembers();
+          onRefreshOrg?.();
+        }
       }
     } catch (err: unknown) {
-      const msg = err instanceof Error ? err.message : "Xóa thành viên thất bại.";
-      onShowToast(msg);
-    }
-  };
-
-  const handleTransferOwnership = async (newOwnerId: number, name: string) => {
-    if (
-      !window.confirm(
-        `XÁC NHẬN CHUYỂN QUYỀN SỞ HỮU:\nBạn sẽ chuyển quyền Chủ sở hữu tổ chức "${organization.name}" cho "${name}".\nSau thao tác này, bạn sẽ trở thành Quản lý tổ chức.`
-      )
-    ) {
-      return;
-    }
-
-    setTransferLoading(true);
-    try {
-      const res = await OrganizationUserApi.transferOwnership(organization.id, newOwnerId);
-      if (res.success) {
-        onShowToast(`Đã chuyển quyền chủ sở hữu cho "${name}" thành công!`);
-        fetchMembers();
-        onRefreshOrg?.();
-      }
-    } catch (err: unknown) {
-      const msg = err instanceof Error ? err.message : "Chuyển quyền sở hữu thất bại.";
+      const msg =
+        err instanceof Error ? err.message : "Thao tác không thành công.";
       onShowToast(msg);
     } finally {
-      setTransferLoading(false);
-    }
-  };
-
-  const getRoleBadgeClass = (role: OrganizationRole) => {
-    switch (role) {
-      case "OWNER":
-        return "bg-[#ffdf99] text-[#261900]";
-      case "ORGANIZATION_MANAGER":
-        return "bg-[#d2f6dc] text-[#00210d]";
-      case "LABORATORY_MANAGER":
-        return "bg-[#c0e9f8] text-[#001f27]";
-      case "MEMBER":
-        return "bg-[#ecefe9] text-[#414942]";
+      setConfirmLoading(false);
     }
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/40 backdrop-blur-xs animate-in fade-in duration-150">
-      <div className="w-full max-w-2xl rounded-3xl bg-white shadow-2xl border border-[#c1c9be]/50 overflow-hidden flex flex-col max-h-[85vh]">
-        {/* Header */}
-        <div className="flex items-center justify-between border-b border-[#c1c9be]/30 px-6 py-5">
-          <div className="flex items-center gap-3">
-            <div className="flex h-10 w-10 items-center justify-center rounded-2xl bg-[#c0e9f8] text-[#001f27] font-bold">
-              <Icon name="group" size={22} className="text-[#001f27]" />
-            </div>
-            <div>
-              <h2 className="text-lg font-bold text-[#191c19]">Danh sách thành viên</h2>
-              <p className="text-xs text-[#717971]">
-                {organization.name} • <span className="font-mono font-medium">[{organization.code}]</span> • {members.length} thành viên
-              </p>
-            </div>
-          </div>
-          <IconButton icon="close" onClick={onClose} ariaLabel="Đóng" />
-        </div>
-
-        {/* Toolbar: Add member toggle */}
+    <>
+      <Modal
+        isOpen={isOpen}
+        onClose={onClose}
+        title="Danh sách thành viên"
+        description={`${organization.name} · [${organization.code}] · ${members.length} thành viên`}
+        headerIcon="group"
+        headerIconClassName="bg-info-soft text-info"
+        size="lg"
+        bodyClassName="p-0"
+        footer={
+          <Button variant="outlined" size="sm" onClick={onClose}>
+            Đóng
+          </Button>
+        }
+      >
+        {/* Toolbar */}
         {canManageMembers && (
-          <div className="border-b border-[#c1c9be]/20 bg-[#f8faf8] px-6 py-2.5 flex items-center justify-between">
-            <span className="text-xs font-semibold text-[#414942]">Thao tác thành viên</span>
+          <div className="border-b border-border bg-surface-subtle/60 px-5 py-3 sm:px-6 flex items-center justify-between gap-3">
+            <span className="text-xs font-semibold text-ink-secondary">
+              Thao tác thành viên
+            </span>
             <Button
-              variant="filled"
+              variant={isAddingMember ? "outlined" : "filled"}
+              size="sm"
               icon={isAddingMember ? "close" : "person_add"}
               onClick={() => setIsAddingMember((prev) => !prev)}
             >
-              {isAddingMember ? "Đóng form thêm" : "Thêm thành viên"}
+              {isAddingMember ? "Đóng biểu mẫu" : "Thêm thành viên"}
             </Button>
           </div>
         )}
 
         {/* Form Add Member */}
         {isAddingMember && (
-          <form onSubmit={handleAddMember} className="border-b border-[#c1c9be]/30 bg-[#d2f6dc]/20 p-5 space-y-3">
-            <div className="text-xs font-bold text-[#00210d] flex items-center gap-2">
-              <Icon name="person_add" size={18} className="text-[#0f6d3d]" />
+          <form
+            onSubmit={handleAddMember}
+            className="border-b border-border bg-primary-soft/35 p-5 sm:px-6 space-y-3"
+          >
+            <div className="text-xs font-bold text-primary-ink flex items-center gap-2">
+              <Icon name="person_add" size={16} className="text-primary" />
               <span>Thêm thành viên mới vào tổ chức</span>
             </div>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 items-end">
@@ -210,27 +255,46 @@ export function MembersModal({
                 required
                 value={newUsername}
                 onChange={(e) => setNewUsername(e.target.value)}
-                placeholder="VD: user123"
+                placeholder="VD: user123…"
                 leadingIcon="person"
+                spellCheck={false}
               />
               <div>
-                <label className="block text-[11px] font-semibold text-[#191c19] mb-1.5">Vai trò chỉ định</label>
+                <label
+                  htmlFor={roleSelectId}
+                  className="block text-xs font-semibold text-ink mb-1.5"
+                >
+                  Vai trò chỉ định
+                </label>
                 <select
+                  id={roleSelectId}
                   value={newRole}
                   onChange={(e) => setNewRole(e.target.value as OrganizationRole)}
-                  className="w-full h-11 rounded-2xl border border-[#717971] bg-white px-3.5 text-xs text-[#191c19] hover:border-[#0f6d3d] hover:ring-1 hover:ring-[#0f6d3d]/25 focus:border-[#0f6d3d] focus:ring-2 focus:ring-[#0f6d3d]/20 focus:outline-none transition-all duration-150"
+                  className="w-full h-[42px] rounded-xl border border-border-strong bg-surface px-3 text-xs font-medium text-ink focus:border-primary focus:ring-2 focus:ring-primary/20 focus:outline-none"
                 >
                   <option value="MEMBER">Thành viên</option>
                   <option value="LABORATORY_MANAGER">Quản lý phòng lab</option>
-                  {isOwner && <option value="ORGANIZATION_MANAGER">Quản lý tổ chức</option>}
+                  {isOwner && (
+                    <option value="ORGANIZATION_MANAGER">Quản lý tổ chức</option>
+                  )}
                 </select>
               </div>
             </div>
-            <div className="flex justify-end gap-2 pt-2">
-              <Button variant="text" onClick={() => setIsAddingMember(false)}>
+            <div className="flex justify-end gap-2 pt-1">
+              <Button
+                variant="text"
+                size="sm"
+                onClick={() => setIsAddingMember(false)}
+              >
                 Hủy
               </Button>
-              <Button variant="filled" type="submit" icon="check" loading={addLoading}>
+              <Button
+                variant="filled"
+                size="sm"
+                type="submit"
+                icon="check"
+                loading={addLoading}
+              >
                 Xác nhận thêm
               </Button>
             </div>
@@ -238,16 +302,26 @@ export function MembersModal({
         )}
 
         {/* Member List */}
-        <div className="flex-1 overflow-y-auto p-6 space-y-3">
+        <div className="p-5 sm:p-6 space-y-2.5">
           {loading ? (
-            <div className="flex flex-col items-center justify-center py-8 text-xs text-[#717971] gap-2">
-              <Spinner size="md" className="text-[#0f6d3d]" />
-              <span>Đang tải danh sách thành viên...</span>
+            <div className="flex flex-col items-center justify-center py-8 text-xs text-ink-muted gap-2">
+              <Spinner size="md" className="text-primary" />
+              <span>Đang tải danh sách thành viên…</span>
             </div>
           ) : error ? (
-            <div className="rounded-2xl border border-[#ba1a1a]/40 bg-[#ffdad6] p-4 text-xs text-[#410002]">{error}</div>
+            <div
+              role="alert"
+              className="rounded-xl border border-danger/25 bg-danger-soft p-4 text-xs text-danger-ink"
+            >
+              {error}
+            </div>
           ) : members.length === 0 ? (
-            <div className="py-8 text-center text-xs text-[#717971]">Chưa có thành viên nào trong tổ chức.</div>
+            <EmptyState
+              icon="group_off"
+              title="Chưa có thành viên nào"
+              description="Tổ chức hiện chưa có thành viên nào."
+              className="border-0 py-8"
+            />
           ) : (
             members.map((m) => {
               const isCurrentUserMember = currentUser?.id === m.user_id;
@@ -263,84 +337,98 @@ export function MembersModal({
                 !isCurrentUserMember &&
                 (isOwner || (isOrgManager && !isMemberOrgManager));
 
-              const joinedDateFormatted = new Date(m.joined_at).toLocaleDateString("vi-VN", {
-                day: "2-digit",
-                month: "2-digit",
-                year: "numeric",
-              });
+              const memberName = m.display_name || m.username;
 
               return (
                 <div
                   key={m.id}
-                  className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 rounded-2xl border border-[#c1c9be]/40 bg-[#ffffff] p-3.5 transition hover:bg-[#f2f5ef]"
+                  className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 rounded-xl border border-border bg-surface p-3.5 hover:bg-surface-subtle/50 transition-colors"
                 >
-                  {/* User info */}
                   <div className="flex items-center gap-3 min-w-0">
-                    {m.avatar_url ? (
-                      <img
-                        src={m.avatar_url}
-                        alt={m.display_name || m.username}
-                        className="h-10 w-10 rounded-full object-cover shrink-0 ring-1 ring-[#c1c9be]/50"
-                      />
-                    ) : (
-                      <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-[#191c19] text-xs font-bold text-white">
-                        {(m.display_name || m.username).slice(0, 2).toUpperCase()}
-                      </div>
-                    )}
+                    <Avatar
+                      src={m.avatar_url}
+                      name={memberName}
+                      size="md"
+                      bgClassName="bg-ink text-white"
+                    />
                     <div className="min-w-0">
-                      <div className="flex items-center gap-2">
-                        <span className="truncate text-xs font-bold text-[#191c19]">
-                          {m.display_name || m.username}
+                      <div className="flex items-center gap-2 flex-wrap">
+                        <span className="truncate text-xs font-bold text-ink">
+                          {memberName}
                         </span>
                         {isCurrentUserMember && (
-                          <span className="rounded-full bg-[#d2f6dc] px-2 py-0.5 text-[10px] font-semibold text-[#00210d]">
+                          <Badge variant="primary" size="sm">
                             Bạn
-                          </span>
+                          </Badge>
                         )}
                       </div>
-                      <div className="truncate text-[11px] text-[#717971]">{m.email || m.username}</div>
-                      <div className="text-[10px] text-[#717971] mt-0.5">Tham gia: {joinedDateFormatted}</div>
+                      <div className="text-[11px] text-ink-muted [overflow-wrap:anywhere]">
+                        {m.email || m.username}
+                      </div>
+                      <div className="text-[10px] text-ink-muted mt-0.5 tabular-nums">
+                        Tham gia: {formatDate(m.joined_at)}
+                      </div>
                     </div>
                   </div>
 
-                  {/* Actions & Role Badge */}
-                  <div className="flex items-center gap-2 self-end sm:self-center shrink-0">
+                  <div className="flex items-center gap-1.5 self-end sm:self-center shrink-0">
                     {canEditRole ? (
                       <select
+                        aria-label={`Vai trò của ${memberName}`}
                         value={m.role}
-                        onChange={(e) => handleUpdateRole(m.user_id, e.target.value as OrganizationRole)}
-                        className={`rounded-full border border-transparent px-3 py-1.5 text-xs font-semibold ${getRoleBadgeClass(
-                          m.role
-                        )} focus:outline-none cursor-pointer`}
+                        onChange={(e) =>
+                          handleUpdateRole(
+                            m.user_id,
+                            e.target.value as OrganizationRole
+                          )
+                        }
+                        className="rounded-lg border border-border-strong bg-surface px-2.5 py-1.5 text-xs font-semibold text-ink focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/20 cursor-pointer"
                       >
                         <option value="MEMBER">Thành viên</option>
                         <option value="LABORATORY_MANAGER">Quản lý lab</option>
-                        {isOwner && <option value="ORGANIZATION_MANAGER">Quản lý tổ chức</option>}
+                        {isOwner && (
+                          <option value="ORGANIZATION_MANAGER">
+                            Quản lý tổ chức
+                          </option>
+                        )}
                       </select>
                     ) : (
-                      <span
-                        className={`rounded-full px-3 py-1 text-xs font-semibold ${getRoleBadgeClass(m.role)}`}
-                      >
+                      <Badge variant={getRoleBadgeVariant(m.role)}>
                         {getRoleLabel(m.role)}
-                      </span>
+                      </Badge>
                     )}
 
                     {isOwner && !isMemberOwner && (
                       <IconButton
                         icon="move_up"
-                        disabled={transferLoading}
-                        onClick={() => handleTransferOwnership(m.user_id, m.display_name || m.username)}
-                        ariaLabel="Chuyển quyền Chủ sở hữu"
-                        style={{ color: "#875200" }}
+                        size="sm"
+                        disabled={confirmLoading}
+                        onClick={() =>
+                          setConfirmAction({
+                            type: "transfer",
+                            userId: m.user_id,
+                            name: memberName,
+                          })
+                        }
+                        ariaLabel={`Chuyển quyền Chủ sở hữu cho ${memberName}`}
+                        className="text-warning hover:bg-warning-soft/70"
                       />
                     )}
 
                     {canRemove && (
                       <IconButton
                         icon="delete"
-                        onClick={() => handleRemoveMember(m.user_id, m.display_name || m.username)}
-                        ariaLabel="Xóa thành viên"
-                        style={{ color: "#ba1a1a" }}
+                        variant="danger"
+                        size="sm"
+                        disabled={confirmLoading}
+                            onClick={() =>
+                              setConfirmAction({
+                                type: "remove",
+                                userId: m.user_id,
+                                name: memberName,
+                              })
+                            }
+                        ariaLabel={`Xóa thành viên ${memberName}`}
                       />
                     )}
                   </div>
@@ -349,7 +437,32 @@ export function MembersModal({
             })
           )}
         </div>
-      </div>
-    </div>
+      </Modal>
+
+      <ConfirmDialog
+        isOpen={confirmAction !== null}
+        onClose={() => setConfirmAction(null)}
+        onConfirm={handleConfirmAction}
+        loading={confirmLoading}
+        variant={confirmAction?.type === "remove" ? "danger" : "warning"}
+        title={
+          confirmAction?.type === "remove"
+            ? "Xác nhận xóa thành viên"
+            : "Xác nhận chuyển quyền Chủ sở hữu"
+        }
+        description={
+          confirmAction?.type === "remove"
+            ? `Bạn có chắc chắn muốn xóa "${confirmAction.name}" khỏi tổ chức "${organization.name}"?`
+            : confirmAction?.type === "transfer"
+            ? `Bạn sẽ chuyển quyền Chủ sở hữu tổ chức "${organization.name}" cho "${confirmAction.name}". Sau thao tác này, bạn sẽ trở thành Quản lý tổ chức.`
+            : ""
+        }
+        confirmLabel={
+          confirmAction?.type === "remove"
+            ? "Xóa thành viên"
+            : "Chuyển quyền sở hữu"
+        }
+      />
+    </>
   );
 }

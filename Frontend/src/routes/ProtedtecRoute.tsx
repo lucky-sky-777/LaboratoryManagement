@@ -2,6 +2,7 @@ import React from "react";
 import { Navigate, Outlet, useLocation } from "react-router";
 import { ACCESS_TOKEN, REFRESH_TOKEN } from "../constants/StorageKey";
 import { useAuth } from "../features/auth/context/AuthContext";
+import { Icon, Spinner } from "../components/ui";
 
 export const ProtectedRoute: React.FC = () => {
     const { isInitializing } = useAuth();
@@ -18,9 +19,14 @@ export const ProtectedRoute: React.FC = () => {
 
     if (isInitializing) {
         return (
-            <div className="min-h-screen bg-[#f8faf8] flex flex-col items-center justify-center gap-4">
-                <div className="h-10 w-10 animate-spin rounded-full border-3 border-[#0f6d3d] border-t-transparent" />
-                <p className="text-sm font-medium text-[#414942]">Đang tải thông tin người dùng...</p>
+            <div className="min-h-screen bg-canvas flex flex-col items-center justify-center gap-4 px-4">
+                <div className="flex h-12 w-12 items-center justify-center rounded-xl bg-primary text-white shadow-xs">
+                    <Icon name="science" size={24} />
+                </div>
+                <div className="flex items-center gap-2.5 text-sm font-medium text-ink-secondary">
+                    <Spinner size="sm" className="text-primary" />
+                    <span>Đang tải thông tin người dùng…</span>
+                </div>
             </div>
         );
     }

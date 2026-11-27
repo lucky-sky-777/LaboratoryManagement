@@ -1,4 +1,4 @@
-import React from "react";
+import React, { useId } from "react";
 import { Icon } from "./Icon";
 
 export interface TextFieldProps {
@@ -19,10 +19,13 @@ export interface TextFieldProps {
   required?: boolean;
   maxLength?: number;
   className?: string;
+  inputClassName?: string;
   id?: string;
   name?: string;
   autoFocus?: boolean;
   autoComplete?: string;
+  spellCheck?: boolean;
+  inputMode?: React.HTMLAttributes<HTMLInputElement>["inputMode"];
 }
 
 export function TextField({
@@ -43,11 +46,17 @@ export function TextField({
   required = false,
   maxLength,
   className = "",
+  inputClassName = "",
   id,
   name,
   autoFocus,
   autoComplete,
+  spellCheck,
+  inputMode,
 }: TextFieldProps) {
+  const autoId = useId();
+  const fieldId = id || autoId;
+  const feedbackId = `${fieldId}-feedback`;
   const effectiveLeadingIcon = leadingIcon || icon;
   const hasError = Boolean(error);
 
@@ -55,31 +64,40 @@ export function TextField({
     <div className={`w-full ${className}`}>
       {label && (
         <label
-          htmlFor={id}
-          className="block text-xs font-semibold text-[#191c19] mb-1.5"
+          htmlFor={fieldId}
+          className="block text-xs font-semibold text-ink mb-1.5"
         >
-          {label} {required && <span className="text-[#ba1a1a]">*</span>}
+          {label}
+          {required && (
+            <span className="text-danger ml-0.5" aria-hidden="true">
+              *
+            </span>
+          )}
         </label>
       )}
 
       <div
-        className={`relative flex items-center rounded-2xl bg-white border transition-all duration-150 ${
+        className={`relative flex ${multiline ? "items-start" : "items-center"} rounded-xl border transition-[border-color,box-shadow,background-color] duration-150 ease-[var(--ease-out)] ${
           disabled
-            ? "border-[#c1c9be] bg-[#f0f4ef] text-[#717971] cursor-not-allowed"
+            ? "border-border bg-surface-subtle text-ink-muted cursor-not-allowed"
             : hasError
-            ? "border-[#ba1a1a] ring-2 ring-[#ba1a1a]/15"
-            : "border-[#717971] hover:border-[#0f6d3d] hover:ring-1 hover:ring-[#0f6d3d]/25 focus-within:border-[#0f6d3d] focus-within:ring-2 focus-within:ring-[#0f6d3d]/20"
+            ? "border-danger bg-surface ring-2 ring-danger/15"
+            : "border-border-strong bg-surface hover:border-ink-muted focus-within:border-primary focus-within:ring-2 focus-within:ring-primary/20"
         }`}
       >
         {effectiveLeadingIcon && (
-          <div className="pl-3.5 pr-1 flex items-center text-[#717971] pointer-events-none shrink-0">
-            <Icon name={effectiveLeadingIcon} size={20} />
+          <div
+            className={`pl-3 pr-0.5 flex items-center text-ink-muted pointer-events-none shrink-0 ${
+              multiline ? "pt-2.5" : ""
+            }`}
+          >
+            <Icon name={effectiveLeadingIcon} size={18} />
           </div>
         )}
 
         {multiline ? (
           <textarea
-            id={id}
+            id={fieldId}
             name={name}
             rows={rows}
             value={value}
@@ -90,11 +108,14 @@ export function TextField({
             required={required}
             maxLength={maxLength}
             autoFocus={autoFocus}
-            className="w-full bg-transparent px-3.5 py-2.5 text-sm text-[#191c19] placeholder:text-[#717971] focus:outline-none resize-none disabled:cursor-not-allowed"
+            spellCheck={spellCheck}
+            aria-invalid={hasError || undefined}
+            aria-describedby={hasError || supportingText ? feedbackId : undefined}
+            className={`w-full bg-transparent px-3 py-2.5 text-sm text-ink placeholder:text-ink-muted/80 focus:outline-none resize-y min-h-[84px] disabled:cursor-not-allowed ${inputClassName}`}
           />
         ) : (
           <input
-            id={id}
+            id={fieldId}
             name={name}
             type={type}
             value={value}
@@ -106,24 +127,34 @@ export function TextField({
             maxLength={maxLength}
             autoFocus={autoFocus}
             autoComplete={autoComplete}
-            className="w-full bg-transparent px-3.5 py-2.5 text-sm text-[#191c19] placeholder:text-[#717971] focus:outline-none disabled:cursor-not-allowed"
+            spellCheck={spellCheck}
+            inputMode={inputMode}
+            aria-invalid={hasError || undefined}
+            aria-describedby={hasError || supportingText ? feedbackId : undefined}
+            className={`w-full bg-transparent px-3 py-2.5 text-sm text-ink placeholder:text-ink-muted/80 focus:outline-none disabled:cursor-not-allowed ${inputClassName}`}
           />
         )}
 
         {trailingElement && (
-          <div className="pr-2 flex items-center shrink-0">
+          <div className={`pr-1.5 flex items-center shrink-0 ${multiline ? "pt-1.5" : ""}`}>
             {trailingElement}
           </div>
         )}
       </div>
 
       {hasError ? (
-        <p className="mt-1 text-xs text-[#ba1a1a] flex items-center gap-1 font-medium">
-          <Icon name="error" size={14} className="text-[#ba1a1a]" />
+        <p
+          id={feedbackId}
+          role="alert"
+          className="mt-1.5 text-xs text-danger flex items-center gap-1 font-medium"
+        >
+          <Icon name="error" size={14} className="text-danger shrink-0" />
           <span>{error}</span>
         </p>
       ) : supportingText ? (
-        <p className="mt-1 text-[11px] text-[#717971]">{supportingText}</p>
+        <p id={feedbackId} className="mt-1.5 text-[11px] text-ink-muted leading-snug">
+          {supportingText}
+        </p>
       ) : null}
     </div>
   );

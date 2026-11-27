@@ -25,19 +25,20 @@ export function FilterChip({
       type="button"
       onClick={onClick}
       disabled={disabled}
-      className={`inline-flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-xs font-semibold select-none cursor-pointer transition-all duration-150 active:scale-95 disabled:opacity-50 disabled:pointer-events-none ${
+      aria-pressed={selected}
+      className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-semibold tabular-nums select-none cursor-pointer transition-[background-color,border-color,color,transform] duration-150 ease-[var(--ease-out)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/40 focus-visible:ring-offset-1 active:scale-[0.97] disabled:opacity-50 disabled:pointer-events-none ${
         selected
-          ? "bg-[#d2f6dc] text-[#00210d] shadow-xs"
-          : "border border-[#717971] bg-white text-[#414942] hover:bg-[#ecefe9]"
+          ? "bg-primary-soft text-primary-ink border border-primary/25 shadow-2xs"
+          : "border border-border-strong bg-surface text-ink-secondary hover:bg-surface-subtle hover:text-ink"
       } ${className}`}
       {...props}
     >
       {selected ? (
-        <Icon name="check" size={16} className="text-[#00210d]" />
+        <Icon name="check" size={14} className="text-primary" />
       ) : leadingColorDot ? (
-        <span className={`h-3 w-3 rounded-full shrink-0 ${leadingColorDot}`} />
+        <span className={`h-2.5 w-2.5 rounded-full shrink-0 ${leadingColorDot}`} />
       ) : icon ? (
-        <Icon name={icon} size={16} className="text-[#717971]" />
+        <Icon name={icon} size={14} className="text-ink-muted" />
       ) : null}
       <span>{label}</span>
     </button>

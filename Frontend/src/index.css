@@ -1,10 +1,31 @@
 @import "tailwindcss";
 
 @theme {
-  --font-sans: 'Be Vietnam Pro', system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
-  --font-mono: 'Roboto Mono', ui-monospace, SFMono-Regular, monospace;
+  --font-sans: "Be Vietnam Pro", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --font-mono: "Roboto Mono", ui-monospace, SFMono-Regular, monospace;
 
-  /* Brand Color Tokens (Green Theme) */
+  /* Precision Scientific Workspace — Surface & Border Tokens */
+  --color-canvas: #f7f9f8;
+  --color-surface: #ffffff;
+  --color-surface-subtle: #f1f5f2;
+  --color-surface-hover: #e8eee9;
+  --color-surface-muted: #f1f5f2;
+  --color-surface-container: #eaeef0;
+
+  --color-border: #dde4df;
+  --color-border-strong: #c5d0c8;
+
+  /* Ink Hierarchy */
+  --color-ink: #111a14;
+  --color-ink-secondary: #435247;
+  --color-ink-muted: #637368;
+
+  /* Brand Primary (Forest Emerald) */
+  --color-primary: #0f6d3d;
+  --color-primary-hover: #0b5630;
+  --color-primary-soft: #e6f5ec;
+  --color-primary-ink: #07381f;
+
   --color-primary-50: #f0fdf4;
   --color-primary-100: #dcfce7;
   --color-primary-200: #bbf7d0;
@@ -12,55 +33,171 @@
   --color-primary-400: #4ade80;
   --color-primary-500: #22c55e;
   --color-primary-600: #0f6d3d;
-  --color-primary-700: #0c5931;
+  --color-primary-700: #0b5630;
   --color-primary-800: #166534;
   --color-primary-900: #14532d;
 
-  --color-primary: #0f6d3d;
-  --color-on-primary: #ffffff;
-  --color-primary-container: #d2f6dc;
-  --color-on-primary-container: #00210d;
+  /* Semantic Palette */
+  --color-success: #157347;
+  --color-success-soft: #e6f5ec;
+  --color-success-ink: #07381f;
 
-  --color-secondary: #4f6354;
-  --color-on-secondary: #ffffff;
-  --color-secondary-container: #d2e8d5;
-  --color-on-secondary-container: #0c1f13;
+  --color-warning: #9a5b00;
+  --color-warning-soft: #fef3c7;
+  --color-warning-ink: #452700;
 
-  --color-tertiary: #3b6470;
-  --color-on-tertiary: #ffffff;
-  --color-tertiary-container: #bfe9f8;
-  --color-on-tertiary-container: #001f27;
+  --color-danger: #b91c1c;
+  --color-danger-hover: #991b1b;
+  --color-danger-soft: #fee2e2;
+  --color-danger-ink: #450a0a;
 
-  --color-error: #ba1a1a;
-  --color-on-error: #ffffff;
-  --color-error-container: #ffdad6;
-  --color-on-error-container: #410002;
+  --color-info: #0369a1;
+  --color-info-soft: #e0f2fe;
+  --color-info-ink: #0c4a6e;
 
-  --color-surface: #ffffff;
-  --color-surface-dim: #d8dbd5;
-  --color-surface-bright: #f8faf8;
-  --color-surface-muted: #f1f5f2;
-  --color-surface-container: #ecefe9;
-
-  --color-background: #f8faf8;
-  --color-border: #e2e8e4;
-  --color-text-primary: #191c19;
-  --color-text-secondary: #414942;
-  --color-text-muted: #717971;
+  /* Elevation Shadows */
+  --shadow-card: 0 1px 2px 0 rgb(17 26 20 / 0.04), 0 1px 3px 0 rgb(17 26 20 / 0.03);
+  --shadow-card-hover: 0 6px 16px -4px rgb(17 26 20 / 0.08), 0 2px 6px -2px rgb(17 26 20 / 0.04);
+  --shadow-popover: 0 10px 30px -6px rgb(17 26 20 / 0.12), 0 4px 10px -4px rgb(17 26 20 / 0.06);
+  --shadow-modal: 0 20px 50px -12px rgb(17 26 20 / 0.22), 0 8px 20px -6px rgb(17 26 20 / 0.08);
 }
 
-body,
-button,
-input,
-textarea,
-select {
-  font-family: var(--font-sans);
+:root {
+  --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+  --ease-in-out: cubic-bezier(0.77, 0, 0.175, 1);
+  --ease-drawer: cubic-bezier(0.32, 0.72, 0, 1);
 }
 
-body {
-  background-color: #f8faf8;
-  color: #191c19;
-  margin: 0;
-  -webkit-font-smoothing: antialiased;
-  -moz-osx-font-smoothing: grayscale;
+@layer base {
+  html {
+    font-family: var(--font-sans);
+    color: var(--color-ink);
+    background-color: var(--color-canvas);
+  }
+
+  @media (pointer: fine) {
+    html {
+      overscroll-behavior: none;
+    }
+  }
+
+  body {
+    background-color: var(--color-canvas);
+    color: var(--color-ink);
+    margin: 0;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+  }
+
+  button,
+  a,
+  select,
+  summary,
+  [role="button"],
+  [role="tab"] {
+    touch-action: manipulation;
+    -webkit-tap-highlight-color: transparent;
+  }
+}
+
+/* Precision numeric alignment */
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Keyframes for UI entrances (compositor-only: transform + opacity) */
+@keyframes ui-backdrop-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes ui-modal-in {
+  from {
+    opacity: 0;
+    transform: scale(0.97) translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1) translateY(0);
+  }
+}
+
+@keyframes ui-popover-in {
+  from {
+    opacity: 0;
+    transform: scale(0.96) translateY(-4px);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1) translateY(0);
+  }
+}
+
+@keyframes ui-toast-in {
+  from {
+    opacity: 0;
+    transform: translateY(12px) scale(0.98);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+.animate-backdrop-in {
+  animation: ui-backdrop-in 160ms var(--ease-out) both;
+}
+
+.animate-modal-in {
+  animation: ui-modal-in 210ms var(--ease-out) both;
+}
+
+.animate-popover-in {
+  transform-origin: top right;
+  animation: ui-popover-in 160ms var(--ease-out) both;
+}
+
+.animate-toast-in {
+  animation: ui-toast-in 240ms var(--ease-out) both;
+}
+
+/* Hover lift strictly gated to fine-pointer hover-capable devices */
+.hover-lift {
+  transition: transform 180ms var(--ease-out), box-shadow 180ms var(--ease-out), border-color 180ms ease;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .hover-lift:hover {
+    transform: translateY(-2px);
+    box-shadow: var(--shadow-card-hover);
+  }
+}
+
+/* Auth panel subtle architectural grid */
+.bg-lab-grid {
+  background-image:
+    linear-gradient(to right, rgb(255 255 255 / 0.06) 1px, transparent 1px),
+    linear-gradient(to bottom, rgb(255 255 255 / 0.06) 1px, transparent 1px);
+  background-size: 32px 32px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-backdrop-in,
+  .animate-modal-in,
+  .animate-popover-in,
+  .animate-toast-in {
+    animation-name: ui-backdrop-in;
+    animation-duration: 140ms;
+    transform: none;
+  }
+
+  .hover-lift,
+  .hover-lift:hover {
+    transform: none;
+    transition: box-shadow 150ms ease, border-color 150ms ease;
+  }
 }

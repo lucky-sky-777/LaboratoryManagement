@@ -3,7 +3,17 @@ import type {
   InviteStatus,
   OrganizationInviteResponse,
 } from "../types/OrganizationType";
-import { Button, FilterChip, Icon, Spinner } from "../../../components/ui";
+import { formatDateTime } from "../../../utils/formatters";
+import {
+  Avatar,
+  Badge,
+  Button,
+  EmptyState,
+  FilterChip,
+  Icon,
+  Spinner,
+  type BadgeVariant,
+} from "../../../components/ui";
 
 interface MyInvitesViewProps {
   invites: OrganizationInviteResponse[];
@@ -21,32 +31,20 @@ const STATUS_FILTERS: Array<{ value: InviteStatus | "ALL"; label: string }> = [
   { value: "CANCELLED", label: "Đã hủy" },
 ];
 
-function getStatusBadge(status: InviteStatus) {
+function getStatusBadge(status: InviteStatus): {
+  label: string;
+  icon: string;
+  variant: BadgeVariant;
+} {
   switch (status) {
     case "PENDING":
-      return {
-        label: "Chờ phản hồi",
-        icon: "info",
-        className: "bg-[#FEF3C7] text-[#92400E]",
-      };
+      return { label: "Chờ phản hồi", icon: "info", variant: "warning" };
     case "APPROVED":
-      return {
-        label: "Đã chấp nhận",
-        icon: "check_circle",
-        className: "bg-[#DCFCE7] text-[#166534]",
-      };
+      return { label: "Đã chấp nhận", icon: "check_circle", variant: "success" };
     case "REJECTED":
-      return {
-        label: "Đã từ chối",
-        icon: "close",
-        className: "bg-[#FEE2E2] text-[#991B1B]",
-      };
+      return { label: "Đã từ chối", icon: "close", variant: "danger" };
     case "CANCELLED":
-      return {
-        label: "Đã hủy",
-        icon: "error",
-        className: "bg-[#ecefe9] text-[#414942]",
-      };
+      return { label: "Đã hủy", icon: "error", variant: "neutral" };
   }
 }
 
@@ -83,29 +81,36 @@ export function MyInvitesView({
   };
 
   return (
-    <div className="space-y-6">
-      <div className="rounded-3xl border border-[#c1c9be]/40 bg-white p-6 md:p-8 shadow-xs">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 border-b border-[#c1c9be]/30">
-          <div className="flex items-center gap-3">
-            <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-[#d2f6dc] text-[#0f6d3d]">
+    <div className="space-y-6 max-w-5xl mx-auto">
+      <div className="rounded-2xl border border-border bg-surface p-5 sm:p-6 shadow-[var(--shadow-card)] space-y-5">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 border-b border-border">
+          <div className="flex items-center gap-3.5 min-w-0">
+            <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-primary-soft text-primary">
               <Icon name="mail" size={22} />
             </div>
-            <div>
-              <h1 className="text-xl font-bold text-[#191c19]">
-                Lời mời tham gia tổ chức
-              </h1>
-              <p className="text-sm text-[#717971]">
-                Xem và phản hồi các lời mời tham gia phòng thí nghiệm được gửi tới bạn
+            <div className="min-w-0">
+              <div className="flex flex-wrap items-center gap-2">
+                <h1 className="text-lg sm:text-xl font-bold text-ink">
+                  Lời mời tham gia tổ chức
+                </h1>
+                {pendingCount > 0 && (
+                  <Badge variant="primary">
+                    <span className="tabular-nums">{pendingCount} mới</span>
+                  </Badge>
+                )}
+              </div>
+              <p className="text-xs sm:text-sm text-ink-muted mt-0.5">
+                Xem và phản hồi các lời mời tham gia phòng thí nghiệm được gửi tới bạn.
               </p>
             </div>
           </div>
-          <Button variant="outlined" icon="arrow_back" onClick={onBack}>
+          <Button variant="outlined" size="sm" icon="arrow_back" onClick={onBack}>
             Về danh sách tổ chức
           </Button>
         </div>
 
         {/* Status Filter Chips */}
-        <div className="mt-5 flex flex-wrap items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           {STATUS_FILTERS.map((filter) => {
             const count =
               filter.value === "ALL"
@@ -123,83 +128,63 @@ export function MyInvitesView({
         </div>
 
         {/* Invites List */}
-        <div className="mt-6 space-y-4">
-          {isLoading ? (
-            <div className="flex flex-col items-center justify-center py-12 text-[#717971] space-y-2">
-              <Spinner size="md" className="text-[#0f6d3d]" />
-              <span className="text-xs font-medium">
-                Đang tải danh sách lời mời...
-              </span>
-            </div>
-          ) : filteredInvites.length > 0 ? (
-            filteredInvites.map((invite) => {
+        {isLoading ? (
+          <div className="flex flex-col items-center justify-center py-12 text-ink-muted space-y-2">
+            <Spinner size="md" className="text-primary" />
+            <span className="text-xs font-medium">
+              Đang tải danh sách lời mời…
+            </span>
+          </div>
+        ) : filteredInvites.length > 0 ? (
+          <div className="space-y-3">
+            {filteredInvites.map((invite) => {
               const badge = getStatusBadge(invite.status);
               const isActing = actingInviteId === invite.id;
               const senderName =
                 invite.sender_display_name ||
                 invite.sender_username ||
                 `Người dùng #${invite.sender_user_id}`;
-              const sentDate = new Date(invite.sent_at).toLocaleString("vi-VN", {
-                dateStyle: "short",
-                timeStyle: "short",
-              });
 
               return (
                 <div
                   key={invite.id}
-                  className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 rounded-2xl border border-[#c1c9be]/40 p-4 bg-[#f8faf8] hover:bg-[#f2f5ef] transition-colors"
+                  className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 rounded-2xl border border-border p-4 bg-surface-subtle/50 hover:bg-surface-subtle transition-colors"
                 >
                   <div className="flex items-start gap-3.5 min-w-0">
-                    <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-[#0f6d3d] text-white font-bold text-sm shadow-2xs">
-                      {(invite.organization_name || "LB")
-                        .split(" ")
-                        .filter(Boolean)
-                        .slice(0, 2)
-                        .map((w) => w[0])
-                        .join("")
-                        .toUpperCase()}
-                    </div>
+                    <Avatar
+                      name={invite.organization_name || "LB"}
+                      size="lg"
+                      rounded="xl"
+                      bgClassName="bg-primary text-white"
+                    />
                     <div className="min-w-0 space-y-1">
                       <div className="flex flex-wrap items-center gap-2">
-                        <span className="text-sm font-bold text-[#191c19] truncate">
+                        <span className="text-sm font-bold text-ink break-words">
                           {invite.organization_name}
                         </span>
-                        <span className="font-mono text-[11px] font-semibold bg-[#ecefe9] text-[#414942] px-2 py-0.5 rounded-full">
-                          [{invite.organization_code}]
+                        <span className="font-mono text-[11px] font-semibold bg-surface border border-border text-ink-secondary px-2 py-0.5 rounded-md">
+                          {invite.organization_code}
                         </span>
-                        <span
-                          className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${badge.className}`}
-                        >
-                          <Icon name={badge.icon} size={13} />
-                          <span>{badge.label}</span>
-                        </span>
+                        <Badge variant={badge.variant} icon={badge.icon}>
+                          {badge.label}
+                        </Badge>
                       </div>
 
-                      <div className="text-xs text-[#414942]">
+                      <div className="text-xs text-ink-secondary">
                         Người mời:{" "}
-                        <strong className="text-[#191c19]">{senderName}</strong>
+                        <strong className="text-ink">{senderName}</strong>
                         {invite.sender_email ? (
-                          <span className="text-[#717971]">
+                          <span className="text-ink-muted [overflow-wrap:anywhere]">
                             {" "}
                             ({invite.sender_email})
                           </span>
                         ) : null}
                       </div>
 
-                      <div className="text-[11px] text-[#717971]">
-                        Gửi lúc: {sentDate}
+                      <div className="text-[11px] text-ink-muted tabular-nums">
+                        Gửi lúc: {formatDateTime(invite.sent_at)}
                         {invite.responded_at && (
-                          <span>
-                            {" "}
-                            • Phản hồi lúc:{" "}
-                            {new Date(invite.responded_at).toLocaleString(
-                              "vi-VN",
-                              {
-                                dateStyle: "short",
-                                timeStyle: "short",
-                              }
-                            )}
-                          </span>
+                          <span> · Phản hồi lúc: {formatDateTime(invite.responded_at)}</span>
                         )}
                       </div>
                     </div>
@@ -229,23 +214,23 @@ export function MyInvitesView({
                   )}
                 </div>
               );
-            })
-          ) : (
-            <div className="flex flex-col items-center justify-center py-12 text-center text-[#717971]">
-              <Icon name="inbox" size={40} className="text-[#c1c9be]" />
-              <p className="mt-2 text-sm font-medium text-[#414942]">
-                {statusFilter === "PENDING"
-                  ? "Không có lời mời nào đang chờ phản hồi."
-                  : "Không có lời mời nào trong mục này."}
-              </p>
-              <p className="mt-1 text-xs text-[#717971]">
-                {pendingCount > 0 && statusFilter !== "PENDING"
-                  ? `Bạn đang có ${pendingCount} lời mời chờ phản hồi.`
-                  : "Khi quản lý tổ chức gửi lời mời cho bạn, lời mời sẽ hiển thị tại đây."}
-              </p>
-            </div>
-          )}
-        </div>
+            })}
+          </div>
+        ) : (
+          <EmptyState
+            icon="inbox"
+            title={
+              statusFilter === "PENDING"
+                ? "Không có lời mời nào đang chờ phản hồi"
+                : "Không có lời mời nào trong mục này"
+            }
+            description={
+              pendingCount > 0 && statusFilter !== "PENDING"
+                ? `Bạn đang có ${pendingCount} lời mời chờ phản hồi ở mục "Chờ phản hồi".`
+                : "Khi quản lý tổ chức gửi lời mời cho bạn, lời mời sẽ hiển thị tại đây."
+            }
+          />
+        )}
       </div>
     </div>
   );

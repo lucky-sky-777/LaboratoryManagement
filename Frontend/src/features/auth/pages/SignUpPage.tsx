@@ -3,6 +3,7 @@ import { useNavigate, Navigate, Link } from "react-router";
 import { tokenStorage } from "../../../utils/TokenStorage";
 import { HttpError } from "../../../services/http/HttpError";
 import { AuthApi } from "../api/AuthApi";
+import { AuthShell } from "../components/AuthShell";
 import { Button, IconButton, Icon, TextField } from "../../../components/ui";
 
 interface FieldErrors {
@@ -30,7 +31,6 @@ function SignUpPage() {
 
     const navigate = useNavigate();
 
-    // Nếu đã đăng nhập thì chuyển hướng về trang chủ
     if (tokenStorage.hasTokens()) {
         return <Navigate to="/" replace />;
     }
@@ -136,164 +136,156 @@ function SignUpPage() {
     };
 
     return (
-        <main className="min-h-screen bg-[#f8faf8] flex flex-col justify-center items-center py-12 px-4 sm:px-6 lg:px-8 font-sans antialiased selection:bg-[#d2f6dc] selection:text-[#00210d]">
-            {/* Header / Brand */}
-            <header className="w-full max-w-md text-center mb-8">
-                <div className="inline-flex items-center justify-center w-14 h-14 rounded-2xl bg-[#d2f6dc] text-[#0f6d3d] shadow-xs mb-4">
-                    <Icon name="science" className="text-[28px]" />
-                </div>
-                <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-[#191c19]">
-                    Tạo tài khoản mới
-                </h1>
-                <p className="mt-2 text-sm text-[#717971]">
-                    Tham gia hệ thống Quản lý Phòng thí nghiệm LabClass
-                </p>
-            </header>
-
-            {/* SignUp Card */}
-            <div className="w-full max-w-md bg-white rounded-3xl shadow-sm border border-[#c1c9be]/50 p-6 sm:p-8">
-                {/* General Error Banner */}
-                {generalError && (
-                    <div
-                        role="alert"
-                        aria-live="polite"
-                        className="mb-6 flex items-start gap-3 p-3.5 rounded-2xl bg-[#ffdad6] border border-[#ba1a1a]/30 text-[#410002] text-sm animate-in fade-in duration-200"
-                    >
-                        <Icon name="error" className="text-[#ba1a1a] mt-0.5" />
-                        <div className="flex-1 leading-snug">
-                            <span className="font-semibold block text-[#410002]">Đăng ký không thành công</span>
-                            <span className="text-[#ba1a1a] text-xs mt-0.5 block">{generalError}</span>
-                        </div>
-                    </div>
-                )}
-
-                {/* Success Banner */}
-                {isSuccess && (
-                    <div
-                        role="status"
-                        aria-live="polite"
-                        className="mb-6 flex items-center gap-3 p-3.5 rounded-2xl bg-[#d2f6dc] border border-[#0f6d3d]/30 text-[#00210d] text-sm animate-in fade-in duration-200"
-                    >
-                        <Icon name="check_circle" className="text-[#0f6d3d]" />
-                        <span className="font-medium text-xs sm:text-sm">
-                            Đăng ký tài khoản thành công! Đang chuyển đến trang đăng nhập...
-                        </span>
-                    </div>
-                )}
-
-                <form onSubmit={handleSubmit} className="space-y-4" noValidate>
-                    {/* Display Name Input */}
-                    <TextField
-                        label="Họ và tên"
-                        type="text"
-                        value={displayName}
-                        onChange={(e) => handleFieldChange("displayName", e.target.value)}
-                        error={fieldErrors.displayName}
-                        placeholder="Nguyễn Văn A"
-                        disabled={loading || isSuccess}
-                        icon="badge"
-                    />
-
-                    {/* Username Input */}
-                    <TextField
-                        label="Tên đăng nhập *"
-                        type="text"
-                        value={username}
-                        onChange={(e) => handleFieldChange("username", e.target.value)}
-                        error={fieldErrors.username}
-                        placeholder="Tối thiểu 3 ký tự"
-                        disabled={loading || isSuccess}
-                        icon="person"
-                    />
-
-                    {/* Email Input */}
-                    <TextField
-                        label="Email *"
-                        type="email"
-                        value={email}
-                        onChange={(e) => handleFieldChange("email", e.target.value)}
-                        error={fieldErrors.email}
-                        placeholder="name@example.com"
-                        disabled={loading || isSuccess}
-                        icon="email"
-                    />
-
-                    {/* Password Input */}
-                    <TextField
-                        label="Mật khẩu *"
-                        type={showPassword ? "text" : "password"}
-                        value={password}
-                        onChange={(e) => handleFieldChange("password", e.target.value)}
-                        error={fieldErrors.password}
-                        placeholder="Tối thiểu 6 ký tự"
-                        disabled={loading || isSuccess}
-                        icon="lock"
-                        trailingElement={
-                            <IconButton
-                                type="button"
-                                size="sm"
-                                icon={showPassword ? "visibility_off" : "visibility"}
-                                onClick={() => setShowPassword((prev) => !prev)}
-                                disabled={loading || isSuccess}
-                                aria-label={showPassword ? "Ẩn mật khẩu" : "Hiển thị mật khẩu"}
-                            />
-                        }
-                    />
-
-                    {/* Confirm Password Input */}
-                    <TextField
-                        label="Xác nhận mật khẩu *"
-                        type={showConfirmPassword ? "text" : "password"}
-                        value={confirmPassword}
-                        onChange={(e) => handleFieldChange("confirmPassword", e.target.value)}
-                        error={fieldErrors.confirmPassword}
-                        placeholder="Nhập lại mật khẩu"
-                        disabled={loading || isSuccess}
-                        icon="lock_reset"
-                        trailingElement={
-                            <IconButton
-                                type="button"
-                                size="sm"
-                                icon={showConfirmPassword ? "visibility_off" : "visibility"}
-                                onClick={() => setShowConfirmPassword((prev) => !prev)}
-                                disabled={loading || isSuccess}
-                                aria-label={showConfirmPassword ? "Ẩn mật khẩu" : "Hiển thị mật khẩu"}
-                            />
-                        }
-                    />
-
-                    {/* Submit Button */}
-                    <div className="pt-3">
-                        <Button
-                            type="submit"
-                            variant="filled"
-                            size="lg"
-                            loading={loading}
-                            disabled={loading || isSuccess}
-                            className="w-full !min-h-[48px]"
-                        >
-                            {loading ? "Đang tạo tài khoản..." : "Đăng ký tài khoản"}
-                        </Button>
-                    </div>
-                </form>
-
-                {/* Already have an account link */}
-                <div className="mt-6 pt-5 border-t border-[#c1c9be]/30 text-center text-sm text-[#717971]">
+        <AuthShell
+            title="Tạo tài khoản mới"
+            subtitle="Đăng ký để tham gia tổ chức và quản lý phòng thí nghiệm trên LabClass."
+            footerLink={
+                <>
                     Đã có tài khoản?{" "}
                     <Link
                         to="/signin"
-                        className="font-medium text-[#0f6d3d] hover:underline transition-colors"
+                        className="font-semibold text-primary hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/40 rounded-sm"
                     >
                         Đăng nhập ngay
                     </Link>
+                </>
+            }
+        >
+            {/* General Error Banner */}
+            {generalError && (
+                <div
+                    role="alert"
+                    aria-live="polite"
+                    className="mb-5 flex items-start gap-2.5 p-3 rounded-xl bg-danger-soft border border-danger/25 text-danger-ink text-sm"
+                >
+                    <Icon name="error" size={18} className="text-danger shrink-0 mt-0.5" />
+                    <div className="flex-1 leading-snug min-w-0">
+                        <span className="font-semibold block">Đăng ký không thành công</span>
+                        <span className="text-danger text-xs mt-0.5 block break-words">{generalError}</span>
+                    </div>
                 </div>
-            </div>
+            )}
 
-            {/* Footer */}
-            <footer className="mt-8 text-center text-xs text-[#717971]">
-                Hệ thống Quản lý Phòng thí nghiệm LabClass
-            </footer>
-        </main>
+            {/* Success Banner */}
+            {isSuccess && (
+                <div
+                    role="status"
+                    aria-live="polite"
+                    className="mb-5 flex items-center gap-2.5 p-3 rounded-xl bg-success-soft border border-success/20 text-success-ink text-xs sm:text-sm"
+                >
+                    <Icon name="check_circle" size={18} className="text-success shrink-0" />
+                    <span className="font-medium">
+                        Đăng ký tài khoản thành công! Đang chuyển đến trang đăng nhập…
+                    </span>
+                </div>
+            )}
+
+            <form onSubmit={handleSubmit} className="space-y-4" noValidate>
+                <TextField
+                    label="Họ và tên"
+                    name="displayName"
+                    type="text"
+                    value={displayName}
+                    onChange={(e) => handleFieldChange("displayName", e.target.value)}
+                    error={fieldErrors.displayName}
+                    placeholder="VD: Nguyễn Văn A…"
+                    disabled={loading || isSuccess}
+                    icon="badge"
+                    autoComplete="name"
+                />
+
+                <TextField
+                    label="Tên đăng nhập"
+                    required
+                    name="username"
+                    type="text"
+                    value={username}
+                    onChange={(e) => handleFieldChange("username", e.target.value)}
+                    error={fieldErrors.username}
+                    placeholder="Tối thiểu 3 ký tự…"
+                    disabled={loading || isSuccess}
+                    icon="person"
+                    autoComplete="username"
+                    spellCheck={false}
+                />
+
+                <TextField
+                    label="Email"
+                    required
+                    name="email"
+                    type="email"
+                    value={email}
+                    onChange={(e) => handleFieldChange("email", e.target.value)}
+                    error={fieldErrors.email}
+                    placeholder="name@example.com…"
+                    disabled={loading || isSuccess}
+                    icon="email"
+                    autoComplete="email"
+                    spellCheck={false}
+                />
+
+                <TextField
+                    label="Mật khẩu"
+                    required
+                    name="new-password"
+                    type={showPassword ? "text" : "password"}
+                    value={password}
+                    onChange={(e) => handleFieldChange("password", e.target.value)}
+                    error={fieldErrors.password}
+                    placeholder="Tối thiểu 6 ký tự…"
+                    disabled={loading || isSuccess}
+                    icon="lock"
+                    autoComplete="new-password"
+                    trailingElement={
+                        <IconButton
+                            type="button"
+                            size="sm"
+                            icon={showPassword ? "visibility_off" : "visibility"}
+                            onClick={() => setShowPassword((prev) => !prev)}
+                            disabled={loading || isSuccess}
+                            ariaLabel={showPassword ? "Ẩn mật khẩu" : "Hiển thị mật khẩu"}
+                        />
+                    }
+                />
+
+                <TextField
+                    label="Xác nhận mật khẩu"
+                    required
+                    name="confirm-password"
+                    type={showConfirmPassword ? "text" : "password"}
+                    value={confirmPassword}
+                    onChange={(e) => handleFieldChange("confirmPassword", e.target.value)}
+                    error={fieldErrors.confirmPassword}
+                    placeholder="Nhập lại mật khẩu…"
+                    disabled={loading || isSuccess}
+                    icon="lock_reset"
+                    autoComplete="new-password"
+                    trailingElement={
+                        <IconButton
+                            type="button"
+                            size="sm"
+                            icon={showConfirmPassword ? "visibility_off" : "visibility"}
+                            onClick={() => setShowConfirmPassword((prev) => !prev)}
+                            disabled={loading || isSuccess}
+                            ariaLabel={showConfirmPassword ? "Ẩn mật khẩu" : "Hiển thị mật khẩu"}
+                        />
+                    }
+                />
+
+                <div className="pt-2">
+                    <Button
+                        type="submit"
+                        variant="filled"
+                        size="lg"
+                        loading={loading}
+                        disabled={loading || isSuccess}
+                        className="w-full"
+                    >
+                        {loading ? "Đang tạo tài khoản…" : "Đăng ký tài khoản"}
+                    </Button>
+                </div>
+            </form>
+        </AuthShell>
     );
 }
 

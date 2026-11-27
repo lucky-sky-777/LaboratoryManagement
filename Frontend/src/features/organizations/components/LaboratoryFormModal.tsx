@@ -6,9 +6,8 @@ import type {
 } from "../types/OrganizationType";
 import {
   Button,
-  Divider,
   Icon,
-  IconButton,
+  Modal,
   TextField,
 } from "../../../components/ui";
 
@@ -38,8 +37,6 @@ export function LaboratoryFormModal({
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  if (!isOpen) return null;
-
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     const trimmedName = name.trim();
@@ -59,7 +56,7 @@ export function LaboratoryFormModal({
           status,
         });
         if (res.success && res.data) {
-          onSaved(`Đã cập nhật phòng thí nghiệm "${res.data.name}"!`);
+          onSaved(`Đã cập nhật phòng thí nghiệm "${res.data.name}".`);
           onClose();
         } else {
           setError(res.message || "Cập nhật phòng thí nghiệm thất bại.");
@@ -72,7 +69,7 @@ export function LaboratoryFormModal({
           status,
         });
         if (res.success && res.data) {
-          onSaved(`Đã thêm phòng thí nghiệm "${res.data.name}"!`);
+          onSaved(`Đã thêm phòng thí nghiệm "${res.data.name}".`);
           onClose();
         } else {
           setError(res.message || "Tạo phòng thí nghiệm thất bại.");
@@ -92,165 +89,152 @@ export function LaboratoryFormModal({
   };
 
   return (
-    <div
-      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/40 backdrop-blur-xs"
-      role="dialog"
-      aria-modal="true"
-      aria-labelledby="lab-form-modal-title"
+    <Modal
+      isOpen={isOpen}
+      onClose={loading ? () => {} : onClose}
+      title={
+        isEditing ? "Chỉnh sửa phòng thí nghiệm" : "Thêm phòng thí nghiệm mới"
+      }
+      description={
+        isEditing
+          ? "Cập nhật thông tin, vị trí và trạng thái hoạt động"
+          : "Khai báo phòng thí nghiệm trực thuộc tổ chức"
+      }
+      headerIcon="science"
+      headerIconClassName="bg-primary-soft text-primary"
+      size="md"
+      closeOnBackdrop={!loading}
+      closeOnEscape={!loading}
+      footer={
+        <>
+          <Button variant="text" onClick={onClose} disabled={loading}>
+            Hủy
+          </Button>
+          <Button
+            variant="filled"
+            type="submit"
+            form="lab-form-modal"
+            icon={isEditing ? "check" : "add"}
+            loading={loading}
+          >
+            {loading
+              ? "Đang lưu…"
+              : isEditing
+              ? "Lưu thay đổi"
+              : "Tạo phòng thí nghiệm"}
+          </Button>
+        </>
+      }
     >
-      <div className="w-full max-w-lg rounded-3xl bg-white shadow-2xl border border-[#c1c9be]/50 overflow-hidden">
-        {/* Header */}
-        <div className="flex items-center justify-between border-b border-[#c1c9be]/30 px-6 py-5">
-          <div className="flex items-center gap-3">
-            <div className="flex h-10 w-10 items-center justify-center rounded-2xl bg-[#d2f6dc] text-[#0f6d3d]">
-              <Icon name="science" size={22} />
-            </div>
-            <div>
-              <h2
-                id="lab-form-modal-title"
-                className="text-lg font-bold text-[#191c19]"
-              >
-                {isEditing
-                  ? "Chỉnh sửa phòng thí nghiệm"
-                  : "Thêm phòng thí nghiệm mới"}
-              </h2>
-              <p className="text-xs text-[#717971]">
-                {isEditing
-                  ? "Cập nhật thông tin, vị trí và trạng thái hoạt động"
-                  : "Khai báo phòng thí nghiệm trực thuộc tổ chức"}
-              </p>
-            </div>
+      <form id="lab-form-modal" onSubmit={handleSubmit} className="space-y-4">
+        <TextField
+          id="lab-name-input"
+          label="Tên phòng thí nghiệm"
+          placeholder="VD: Phòng thí nghiệm Hóa phân tích A1…"
+          required
+          value={name}
+          onChange={(e) => {
+            setName(e.target.value);
+            if (error) setError(null);
+          }}
+          leadingIcon="science"
+          disabled={loading}
+          autoFocus
+        />
+
+        <TextField
+          id="lab-location-input"
+          label="Vị trí phòng"
+          placeholder="VD: Tòa nhà B, Tầng 3, Phòng 302…"
+          value={location}
+          onChange={(e) => setLocation(e.target.value)}
+          leadingIcon="pin"
+          disabled={loading}
+        />
+
+        <TextField
+          id="lab-description-input"
+          multiline
+          rows={3}
+          label="Mô tả"
+          placeholder="Mô tả chức năng, hướng nghiên cứu hoặc quy định sử dụng phòng…"
+          value={description}
+          onChange={(e) => setDescription(e.target.value)}
+          leadingIcon="description"
+          disabled={loading}
+        />
+
+        <div>
+          <span className="block text-xs font-semibold text-ink mb-2">
+            Trạng thái hoạt động
+          </span>
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <label
+              className={`flex items-start gap-3 rounded-xl border p-3.5 cursor-pointer transition-colors select-none ${
+                status === "ACTIVE"
+                  ? "border-primary bg-primary-soft/50 text-primary-ink ring-1 ring-primary"
+                  : "border-border-strong bg-surface hover:bg-surface-subtle text-ink"
+              }`}
+            >
+              <input
+                type="radio"
+                name="lab-status"
+                value="ACTIVE"
+                checked={status === "ACTIVE"}
+                onChange={() => setStatus("ACTIVE")}
+                disabled={loading}
+                className="mt-0.5 h-4 w-4 accent-primary cursor-pointer"
+              />
+              <div>
+                <div className="text-xs font-bold flex items-center gap-1.5">
+                  <Icon name="check_circle" size={15} className="text-success" />
+                  <span>Đang hoạt động</span>
+                </div>
+                <div className="text-[11px] text-ink-muted mt-0.5">
+                  Sẵn sàng tiếp nhận đăng ký & thiết bị.
+                </div>
+              </div>
+            </label>
+
+            <label
+              className={`flex items-start gap-3 rounded-xl border p-3.5 cursor-pointer transition-colors select-none ${
+                status === "INACTIVE"
+                  ? "border-primary bg-primary-soft/50 text-primary-ink ring-1 ring-primary"
+                  : "border-border-strong bg-surface hover:bg-surface-subtle text-ink"
+              }`}
+            >
+              <input
+                type="radio"
+                name="lab-status"
+                value="INACTIVE"
+                checked={status === "INACTIVE"}
+                onChange={() => setStatus("INACTIVE")}
+                disabled={loading}
+                className="mt-0.5 h-4 w-4 accent-primary cursor-pointer"
+              />
+              <div>
+                <div className="text-xs font-bold flex items-center gap-1.5">
+                  <Icon name="error" size={15} className="text-warning" />
+                  <span>Tạm ngưng</span>
+                </div>
+                <div className="text-[11px] text-ink-muted mt-0.5">
+                  Tạm đóng để bảo trì hoặc kiểm kê.
+                </div>
+              </div>
+            </label>
           </div>
-          <IconButton icon="close" onClick={onClose} ariaLabel="Đóng" />
         </div>
 
-        {/* Form */}
-        <form onSubmit={handleSubmit} className="p-6 space-y-4">
-          <TextField
-            id="lab-name-input"
-            label="Tên phòng thí nghiệm"
-            placeholder="Ví dụ: Phòng thí nghiệm Hóa phân tích A1"
-            required
-            value={name}
-            onChange={(e) => {
-              setName(e.target.value);
-              if (error) setError(null);
-            }}
-            leadingIcon="science"
-            disabled={loading}
-          />
-
-          <TextField
-            id="lab-location-input"
-            label="Vị trí phòng"
-            placeholder="Ví dụ: Tòa nhà B, Tầng 3, Phòng 302"
-            value={location}
-            onChange={(e) => setLocation(e.target.value)}
-            leadingIcon="pin"
-            disabled={loading}
-          />
-
-          <TextField
-            id="lab-description-input"
-            multiline
-            rows={3}
-            label="Mô tả"
-            placeholder="Mô tả chức năng, hướng nghiên cứu hoặc quy định sử dụng phòng..."
-            value={description}
-            onChange={(e) => setDescription(e.target.value)}
-            leadingIcon="description"
-            disabled={loading}
-          />
-
-          <div>
-            <label className="block text-xs font-semibold text-[#191c19] mb-2">
-              Trạng thái hoạt động
-            </label>
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              <label
-                className={`flex items-center gap-3 rounded-2xl border p-3.5 cursor-pointer transition select-none ${
-                  status === "ACTIVE"
-                    ? "border-[#0f6d3d] bg-[#d2f6dc]/30 text-[#00210d] ring-1 ring-[#0f6d3d]"
-                    : "border-[#c1c9be]/60 hover:bg-[#ecefe9]/50 text-[#191c19]"
-                }`}
-              >
-                <input
-                  type="radio"
-                  name="lab-status"
-                  value="ACTIVE"
-                  checked={status === "ACTIVE"}
-                  onChange={() => setStatus("ACTIVE")}
-                  disabled={loading}
-                  className="h-4 w-4 accent-[#0f6d3d] cursor-pointer"
-                />
-                <div>
-                  <div className="text-xs font-bold flex items-center gap-1.5">
-                    <Icon
-                      name="check_circle"
-                      size={16}
-                      className="text-[#166534]"
-                    />
-                    <span>Đang hoạt động</span>
-                  </div>
-                  <div className="text-[10px] text-[#717971]">
-                    Sẵn sàng tiếp nhận đăng ký & thiết bị
-                  </div>
-                </div>
-              </label>
-
-              <label
-                className={`flex items-center gap-3 rounded-2xl border p-3.5 cursor-pointer transition select-none ${
-                  status === "INACTIVE"
-                    ? "border-[#0f6d3d] bg-[#d2f6dc]/30 text-[#00210d] ring-1 ring-[#0f6d3d]"
-                    : "border-[#c1c9be]/60 hover:bg-[#ecefe9]/50 text-[#191c19]"
-                }`}
-              >
-                <input
-                  type="radio"
-                  name="lab-status"
-                  value="INACTIVE"
-                  checked={status === "INACTIVE"}
-                  onChange={() => setStatus("INACTIVE")}
-                  disabled={loading}
-                  className="h-4 w-4 accent-[#0f6d3d] cursor-pointer"
-                />
-                <div>
-                  <div className="text-xs font-bold flex items-center gap-1.5">
-                    <Icon name="error" size={16} className="text-[#92400E]" />
-                    <span>Tạm ngưng</span>
-                  </div>
-                  <div className="text-[10px] text-[#717971]">
-                    Tạm đóng để bảo trì hoặc kiểm kê
-                  </div>
-                </div>
-              </label>
-            </div>
+        {error && (
+          <div
+            role="alert"
+            className="flex items-center gap-2 rounded-xl bg-danger-soft border border-danger/25 px-3.5 py-2.5 text-xs font-medium text-danger-ink"
+          >
+            <Icon name="error" size={16} className="text-danger shrink-0" />
+            <span>{error}</span>
           </div>
-
-          {error && (
-            <div className="flex items-center gap-2 rounded-2xl bg-[#FEE2E2] px-4 py-2.5 text-xs font-medium text-[#991B1B]">
-              <Icon name="error" size={16} className="shrink-0" />
-              <span>{error}</span>
-            </div>
-          )}
-
-          <Divider />
-
-          <div className="flex items-center justify-end gap-2 pt-1">
-            <Button variant="text" onClick={onClose} disabled={loading}>
-              Hủy
-            </Button>
-            <Button
-              variant="filled"
-              type="submit"
-              icon={isEditing ? "check" : "add"}
-              loading={loading}
-            >
-              {isEditing ? "Lưu thay đổi" : "Tạo phòng thí nghiệm"}
-            </Button>
-          </div>
-        </form>
-      </div>
-    </div>
+        )}
+      </form>
+    </Modal>
   );
 }

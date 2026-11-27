@@ -5,7 +5,13 @@ import type {
   OrganizationItemDTO,
   OrganizationPrivacy,
 } from "../types/OrganizationType";
-import { Button, IconButton, Icon, TextField, Divider } from "../../../components/ui";
+import {
+  Button,
+  ConfirmDialog,
+  Icon,
+  Modal,
+  TextField,
+} from "../../../components/ui";
 
 interface EditOrgModalProps {
   isOpen: boolean;
@@ -24,14 +30,27 @@ export function EditOrgModal({
   onOrgUpdated,
   onOrgDeleted,
 }: EditOrgModalProps) {
+  const [trackedOrgId, setTrackedOrgId] = useState<number | null>(
+    organization?.id ?? null
+  );
   const [name, setName] = useState(organization?.name || "");
   const [description, setDescription] = useState(organization?.description || "");
-  const [privacy, setPrivacy] = useState<OrganizationPrivacy>(organization?.privacy || "PRIVATE");
-  const [loading, setLoading] = useState(false);
-  const [deleteLoading, setDeleteLoading] = useState(false);
-  const [leaveLoading, setLeaveLoading] = useState(false);
+  const [privacy, setPrivacy] = useState<OrganizationPrivacy>(
+    organization?.privacy || "PRIVATE"
+  );
 
-  if (!isOpen || !organization) return null;
+  if ((organization?.id ?? null) !== trackedOrgId) {
+    setTrackedOrgId(organization?.id ?? null);
+    setName(organization?.name || "");
+    setDescription(organization?.description || "");
+    setPrivacy(organization?.privacy || "PRIVATE");
+  }
+
+  const [loading, setLoading] = useState(false);
+  const [confirmMode, setConfirmMode] = useState<"delete" | "leave" | null>(null);
+  const [confirmLoading, setConfirmLoading] = useState(false);
+
+  if (!organization) return null;
 
   const isOwner = organization.user_role === "OWNER";
 
@@ -48,85 +67,104 @@ export function EditOrgModal({
       });
 
       if (res.success) {
-        onShowToast(`Đã cập nhật thông tin tổ chức "${name.trim()}"!`);
+        onShowToast(`Đã cập nhật thông tin tổ chức "${name.trim()}".`);
         onOrgUpdated();
         onClose();
       }
     } catch (err: unknown) {
-      const msg = err instanceof Error ? err.message : "Cập nhật tổ chức thất bại.";
+      const msg =
+        err instanceof Error ? err.message : "Cập nhật tổ chức thất bại.";
       onShowToast(msg);
     } finally {
       setLoading(false);
     }
   };
 
-  const handleDelete = async () => {
-    if (
-      !window.confirm(
-        `XÁC NHẬN XÓA TỔ CHỨC:\nBạn có chắc chắn muốn xóa tổ chức "${organization.name}"?\nHành động này không thể hoàn tác!`
-      )
-    ) {
-      return;
-    }
-
-    setDeleteLoading(true);
+  const handleConfirmedAction = async () => {
+    if (!confirmMode) return;
+    setConfirmLoading(true);
     try {
-      const res = await OrganizationApi.delete(organization.id);
-      if (res.success) {
-        onShowToast(`Đã xóa tổ chức "${organization.name}".`);
-        onOrgDeleted?.(organization.id);
-        onClose();
+      if (confirmMode === "delete") {
+        const res = await OrganizationApi.delete(organization.id);
+        if (res.success) {
+          onShowToast(`Đã xóa tổ chức "${organization.name}".`);
+          setConfirmMode(null);
+          onOrgDeleted?.(organization.id);
+          onClose();
+        }
+      } else {
+        const res = await OrganizationUserApi.leaveOrganization(organization.id);
+        if (res.success) {
+          onShowToast(`Bạn đã rời khỏi tổ chức "${organization.name}".`);
+          setConfirmMode(null);
+          onOrgDeleted?.(organization.id);
+          onClose();
+        }
       }
     } catch (err: unknown) {
-      const msg = err instanceof Error ? err.message : "Xóa tổ chức thất bại.";
+      const msg =
+        err instanceof Error
+          ? err.message
+          : confirmMode === "delete"
+          ? "Xóa tổ chức thất bại."
+          : "Rời tổ chức thất bại.";
       onShowToast(msg);
     } finally {
-      setDeleteLoading(false);
-    }
-  };
-
-  const handleLeave = async () => {
-    if (!window.confirm(`Bạn có chắc chắn muốn rời khỏi tổ chức "${organization.name}"?`)) {
-      return;
-    }
-
-    setLeaveLoading(true);
-    try {
-      const res = await OrganizationUserApi.leaveOrganization(organization.id);
-      if (res.success) {
-        onShowToast(`Bạn đã rời khỏi tổ chức "${organization.name}".`);
-        onOrgDeleted?.(organization.id);
-        onClose();
-      }
-    } catch (err: unknown) {
-      const msg = err instanceof Error ? err.message : "Rời tổ chức thất bại.";
-      onShowToast(msg);
-    } finally {
-      setLeaveLoading(false);
+      setConfirmLoading(false);
     }
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/40 backdrop-blur-xs animate-in fade-in duration-150">
-      <div className="w-full max-w-lg rounded-3xl bg-white shadow-2xl border border-[#c1c9be]/50 overflow-hidden">
-        {/* Header */}
-        <div className="flex items-center justify-between border-b border-[#c1c9be]/30 px-6 py-5">
-          <div className="flex items-center gap-3">
-            <div className="flex h-10 w-10 items-center justify-center rounded-2xl bg-[#ecefe9] text-[#414942]">
-              <Icon name="settings" size={22} className="text-[#414942]" />
-            </div>
-            <div>
-              <h2 className="text-lg font-bold text-[#191c19]">Cấu hình tổ chức</h2>
-              <p className="text-xs text-[#717971]">
-                Mã: <span className="font-mono font-bold text-[#414942]">[{organization.code}]</span>
-              </p>
+    <>
+      <Modal
+        isOpen={isOpen}
+        onClose={onClose}
+        title="Cấu hình tổ chức"
+        description={`Mã tham gia: [${organization.code}]`}
+        headerIcon="settings"
+        headerIconClassName="bg-surface-subtle text-ink-secondary"
+        size="md"
+        footer={
+          <div className="flex w-full items-center justify-between gap-2">
+            {isOwner ? (
+              <Button
+                variant="danger-text"
+                size="sm"
+                onClick={() => setConfirmMode("delete")}
+                disabled={loading}
+              >
+                Xóa tổ chức
+              </Button>
+            ) : (
+              <Button
+                variant="text"
+                size="sm"
+                onClick={() => setConfirmMode("leave")}
+                disabled={loading}
+                className="text-warning hover:bg-warning-soft/50"
+              >
+                Rời tổ chức
+              </Button>
+            )}
+
+            <div className="flex items-center gap-2">
+              <Button variant="text" size="sm" onClick={onClose} disabled={loading}>
+                Đóng
+              </Button>
+              <Button
+                variant="filled"
+                size="sm"
+                type="submit"
+                form="edit-org-form"
+                loading={loading}
+              >
+                {loading ? "Đang lưu…" : "Lưu thay đổi"}
+              </Button>
             </div>
           </div>
-          <IconButton icon="close" onClick={onClose} ariaLabel="Đóng" />
-        </div>
-
-        {/* Content */}
-        <form onSubmit={handleUpdate} className="p-6 space-y-4">
+        }
+      >
+        <form id="edit-org-form" onSubmit={handleUpdate} className="space-y-4">
           <TextField
             label="Tên tổ chức"
             required
@@ -145,14 +183,15 @@ export function EditOrgModal({
           />
 
           <div>
-            <label className="block text-xs font-semibold text-[#191c19] mb-2">Chế độ hiển thị</label>
+            <span className="block text-xs font-semibold text-ink mb-2">
+              Chế độ hiển thị
+            </span>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <label
-                onClick={() => setPrivacy("PRIVATE")}
-                className={`flex items-center gap-3 rounded-2xl border p-3.5 cursor-pointer transition select-none ${
+                className={`flex items-start gap-3 rounded-xl border p-3.5 cursor-pointer transition-colors select-none ${
                   privacy === "PRIVATE"
-                    ? "border-[#0f6d3d] bg-[#d2f6dc]/30 text-[#00210d] ring-1 ring-[#0f6d3d]"
-                    : "border-[#c1c9be]/60 hover:bg-[#ecefe9]/50 text-[#191c19]"
+                    ? "border-primary bg-primary-soft/50 text-primary-ink ring-1 ring-primary"
+                    : "border-border-strong bg-surface hover:bg-surface-subtle text-ink"
                 }`}
               >
                 <input
@@ -160,23 +199,24 @@ export function EditOrgModal({
                   name="edit-privacy"
                   checked={privacy === "PRIVATE"}
                   onChange={() => setPrivacy("PRIVATE")}
-                  className="h-4 w-4 accent-[#0f6d3d] cursor-pointer"
+                  className="mt-0.5 h-4 w-4 accent-primary cursor-pointer"
                 />
                 <div>
                   <div className="text-xs font-bold flex items-center gap-1.5">
-                    <Icon name="lock" size={16} className="text-[#875200]" />
+                    <Icon name="lock" size={15} className="text-warning" />
                     <span>Riêng tư</span>
                   </div>
-                  <div className="text-[10px] text-[#717971]">Cần phê duyệt khi xin gia nhập</div>
+                  <div className="text-[11px] text-ink-muted mt-0.5">
+                    Cần phê duyệt khi xin gia nhập.
+                  </div>
                 </div>
               </label>
 
               <label
-                onClick={() => setPrivacy("PUBLIC")}
-                className={`flex items-center gap-3 rounded-2xl border p-3.5 cursor-pointer transition select-none ${
+                className={`flex items-start gap-3 rounded-xl border p-3.5 cursor-pointer transition-colors select-none ${
                   privacy === "PUBLIC"
-                    ? "border-[#0f6d3d] bg-[#d2f6dc]/30 text-[#00210d] ring-1 ring-[#0f6d3d]"
-                    : "border-[#c1c9be]/60 hover:bg-[#ecefe9]/50 text-[#191c19]"
+                    ? "border-primary bg-primary-soft/50 text-primary-ink ring-1 ring-primary"
+                    : "border-border-strong bg-surface hover:bg-surface-subtle text-ink"
                 }`}
               >
                 <input
@@ -184,52 +224,41 @@ export function EditOrgModal({
                   name="edit-privacy"
                   checked={privacy === "PUBLIC"}
                   onChange={() => setPrivacy("PUBLIC")}
-                  className="h-4 w-4 accent-[#0f6d3d] cursor-pointer"
+                  className="mt-0.5 h-4 w-4 accent-primary cursor-pointer"
                 />
                 <div>
                   <div className="text-xs font-bold flex items-center gap-1.5">
-                    <Icon name="public" size={16} className="text-[#0f6d3d]" />
+                    <Icon name="public" size={15} className="text-primary" />
                     <span>Công khai</span>
                   </div>
-                  <div className="text-[10px] text-[#717971]">Ai có mã cũng được vào ngay</div>
+                  <div className="text-[11px] text-ink-muted mt-0.5">
+                    Ai có mã cũng được vào ngay.
+                  </div>
                 </div>
               </label>
             </div>
           </div>
-
-          {/* Action buttons */}
-          <Divider />
-          <div className="flex items-center justify-between pt-1">
-            {isOwner ? (
-              <Button
-                variant="danger-text"
-                loading={deleteLoading}
-                onClick={handleDelete}
-              >
-                Xóa tổ chức
-              </Button>
-            ) : (
-              <Button
-                variant="text"
-                loading={leaveLoading}
-                onClick={handleLeave}
-                className="text-[#875200]"
-              >
-                Rời tổ chức
-              </Button>
-            )}
-
-            <div className="flex gap-2">
-              <Button variant="text" onClick={onClose}>
-                Đóng
-              </Button>
-              <Button variant="filled" type="submit" loading={loading}>
-                Lưu thay đổi
-              </Button>
-            </div>
-          </div>
         </form>
-      </div>
-    </div>
+      </Modal>
+
+      <ConfirmDialog
+        isOpen={confirmMode !== null}
+        onClose={() => setConfirmMode(null)}
+        onConfirm={handleConfirmedAction}
+        loading={confirmLoading}
+        variant={confirmMode === "delete" ? "danger" : "warning"}
+        title={
+          confirmMode === "delete"
+            ? "Xác nhận xóa tổ chức"
+            : "Xác nhận rời khỏi tổ chức"
+        }
+        description={
+          confirmMode === "delete"
+            ? `Bạn có chắc chắn muốn xóa tổ chức "${organization.name}"? Tất cả dữ liệu liên quan sẽ bị xóa và hành động này không thể hoàn tác.`
+            : `Bạn có chắc chắn muốn rời khỏi tổ chức "${organization.name}"?`
+        }
+        confirmLabel={confirmMode === "delete" ? "Xóa tổ chức" : "Rời tổ chức"}
+      />
+    </>
   );
 }

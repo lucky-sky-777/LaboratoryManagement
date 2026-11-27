@@ -4,6 +4,7 @@ import { useAuth } from "../context/AuthContext";
 import { tokenStorage } from "../../../utils/TokenStorage";
 import { HttpError } from "../../../services/http/HttpError";
 import { GoogleSignInButton } from "../components/GoogleSignInButton";
+import { AuthShell } from "../components/AuthShell";
 import { Button, IconButton, Icon, TextField, Divider } from "../../../components/ui";
 
 interface LocationState {
@@ -105,146 +106,132 @@ function SignInPage() {
     };
 
     return (
-        <main className="min-h-screen bg-[#f8faf8] flex flex-col justify-center items-center py-12 px-4 sm:px-6 lg:px-8 font-sans antialiased selection:bg-[#d2f6dc] selection:text-[#00210d]">
-            {/* Header / Brand */}
-            <header className="w-full max-w-md text-center mb-8">
-                <div className="inline-flex items-center justify-center w-14 h-14 rounded-2xl bg-[#d2f6dc] text-[#0f6d3d] shadow-xs mb-4">
-                    <Icon name="science" className="text-[28px]" />
-                </div>
-                <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-[#191c19]">
-                    Đăng nhập hệ thống
-                </h1>
-                <p className="mt-2 text-sm text-[#717971]">
-                    Hệ thống Quản lý Phòng thí nghiệm LabClass
-                </p>
-            </header>
-
-            {/* Login Card */}
-            <div className="w-full max-w-md bg-white rounded-3xl shadow-sm border border-[#c1c9be]/50 p-6 sm:p-8">
-                {/* Google Sign In Button */}
-                <div className="mb-6">
-                    <GoogleSignInButton
-                        text="Đăng nhập với Google"
-                        disabled={loading || isSuccess}
-                    />
-                </div>
-
-                {/* Divider */}
-                <div className="relative mb-6">
-                    <Divider />
-                    <div className="relative -mt-2.5 flex justify-center text-xs uppercase">
-                        <span className="bg-white px-3 text-[#717971] font-medium">
-                            hoặc đăng nhập bằng tài khoản
-                        </span>
-                    </div>
-                </div>
-
-                {/* Registration Success Banner */}
-                {successMessage && !isSuccess && !generalError && (
-                    <div
-                        role="status"
-                        aria-live="polite"
-                        className="mb-6 flex items-center gap-3 p-3.5 rounded-2xl bg-[#d2f6dc] border border-[#0f6d3d]/30 text-[#00210d] text-sm animate-in fade-in duration-200"
-                    >
-                        <Icon name="check_circle" className="text-[#0f6d3d]" />
-                        <span className="font-medium text-xs sm:text-sm">{successMessage}</span>
-                    </div>
-                )}
-
-                {/* General Error Banner */}
-                {generalError && (
-                    <div
-                        role="alert"
-                        aria-live="polite"
-                        className="mb-6 flex items-start gap-3 p-3.5 rounded-2xl bg-[#ffdad6] border border-[#ba1a1a]/30 text-[#410002] text-sm animate-in fade-in duration-200"
-                    >
-                        <Icon name="error" className="text-[#ba1a1a] mt-0.5" />
-                        <div className="flex-1 leading-snug">
-                            <span className="font-semibold block text-[#410002]">Đăng nhập không thành công</span>
-                            <span className="text-[#ba1a1a] text-xs mt-0.5 block">{generalError}</span>
-                        </div>
-                    </div>
-                )}
-
-                {/* Success Banner */}
-                {isSuccess && (
-                    <div
-                        role="status"
-                        aria-live="polite"
-                        className="mb-6 flex items-center gap-3 p-3.5 rounded-2xl bg-[#d2f6dc] border border-[#0f6d3d]/30 text-[#00210d] text-sm animate-in fade-in duration-200"
-                    >
-                        <Icon name="check_circle" className="text-[#0f6d3d]" />
-                        <span className="font-medium text-xs sm:text-sm">Đăng nhập thành công! Đang chuyển hướng...</span>
-                    </div>
-                )}
-
-                <form onSubmit={handleSubmit} className="space-y-4" noValidate>
-                    {/* Username Input */}
-                    <TextField
-                        label="Tên đăng nhập *"
-                        type="text"
-                        value={username}
-                        onChange={(e) => handleUsernameChange(e.target.value)}
-                        placeholder="Nhập tên đăng nhập của bạn"
-                        error={fieldErrors.username}
-                        disabled={loading || isSuccess}
-                        icon="person"
-                    />
-
-                    {/* Password Input */}
-                    <TextField
-                        label="Mật khẩu *"
-                        type={showPassword ? "text" : "password"}
-                        value={password}
-                        onChange={(e) => handlePasswordChange(e.target.value)}
-                        placeholder="Nhập mật khẩu của bạn"
-                        error={fieldErrors.password}
-                        disabled={loading || isSuccess}
-                        icon="lock"
-                        trailingElement={
-                            <IconButton
-                                type="button"
-                                size="sm"
-                                icon={showPassword ? "visibility_off" : "visibility"}
-                                onClick={() => setShowPassword((prev) => !prev)}
-                                disabled={loading || isSuccess}
-                                aria-label={showPassword ? "Ẩn mật khẩu" : "Hiển thị mật khẩu"}
-                            />
-                        }
-                    />
-
-                    {/* Submit Button */}
-                    <div className="pt-3">
-                        <Button
-                            type="submit"
-                            variant="filled"
-                            size="lg"
-                            loading={loading}
-                            disabled={loading || isSuccess}
-                            className="w-full !min-h-[48px]"
-                        >
-                            {loading ? "Đang đăng nhập..." : "Đăng nhập"}
-                        </Button>
-                    </div>
-                </form>
-
-                {/* Don't have an account link */}
-                <div className="mt-6 pt-5 border-t border-[#c1c9be]/30 text-center text-sm text-[#717971]">
+        <AuthShell
+            title="Đăng nhập"
+            subtitle="Truy cập không gian quản lý tổ chức và phòng thí nghiệm LabClass."
+            footerLink={
+                <>
                     Chưa có tài khoản?{" "}
                     <Link
                         to="/signup"
-                        className="font-medium text-[#0f6d3d] hover:underline transition-colors"
+                        className="font-semibold text-primary hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/40 rounded-sm"
                     >
                         Đăng ký ngay
                     </Link>
+                </>
+            }
+        >
+            {/* Google Sign In Button */}
+            <div className="mb-5">
+                <GoogleSignInButton
+                    text="Đăng nhập với Google"
+                    disabled={loading || isSuccess}
+                />
+            </div>
+
+            {/* Divider */}
+            <div className="relative mb-5">
+                <Divider />
+                <div className="relative -mt-2.5 flex justify-center text-[11px] uppercase tracking-wider">
+                    <span className="bg-surface px-3 text-ink-muted font-semibold">
+                        hoặc tài khoản hệ thống
+                    </span>
                 </div>
             </div>
 
-            {/* Footer */}
-            <footer className="mt-8 text-center text-xs text-[#717971]">
-                Hệ thống Quản lý Phòng thí nghiệm LabClass
-            </footer>
-        </main>
+            {/* Registration Success Banner */}
+            {successMessage && !isSuccess && !generalError && (
+                <div
+                    role="status"
+                    aria-live="polite"
+                    className="mb-5 flex items-center gap-2.5 p-3 rounded-xl bg-success-soft border border-success/20 text-success-ink text-xs sm:text-sm"
+                >
+                    <Icon name="check_circle" size={18} className="text-success shrink-0" />
+                    <span className="font-medium">{successMessage}</span>
+                </div>
+            )}
+
+            {/* General Error Banner */}
+            {generalError && (
+                <div
+                    role="alert"
+                    aria-live="polite"
+                    className="mb-5 flex items-start gap-2.5 p-3 rounded-xl bg-danger-soft border border-danger/25 text-danger-ink text-sm"
+                >
+                    <Icon name="error" size={18} className="text-danger shrink-0 mt-0.5" />
+                    <div className="flex-1 leading-snug min-w-0">
+                        <span className="font-semibold block">Đăng nhập không thành công</span>
+                        <span className="text-danger text-xs mt-0.5 block break-words">{generalError}</span>
+                    </div>
+                </div>
+            )}
+
+            {/* Success Banner */}
+            {isSuccess && (
+                <div
+                    role="status"
+                    aria-live="polite"
+                    className="mb-5 flex items-center gap-2.5 p-3 rounded-xl bg-success-soft border border-success/20 text-success-ink text-xs sm:text-sm"
+                >
+                    <Icon name="check_circle" size={18} className="text-success shrink-0" />
+                    <span className="font-medium">Đăng nhập thành công! Đang chuyển hướng…</span>
+                </div>
+            )}
+
+            <form onSubmit={handleSubmit} className="space-y-4" noValidate>
+                <TextField
+                    label="Tên đăng nhập"
+                    required
+                    name="username"
+                    type="text"
+                    value={username}
+                    onChange={(e) => handleUsernameChange(e.target.value)}
+                    placeholder="VD: nguyen_van_a…"
+                    error={fieldErrors.username}
+                    disabled={loading || isSuccess}
+                    icon="person"
+                    autoComplete="username"
+                    spellCheck={false}
+                />
+
+                <TextField
+                    label="Mật khẩu"
+                    required
+                    name="password"
+                    type={showPassword ? "text" : "password"}
+                    value={password}
+                    onChange={(e) => handlePasswordChange(e.target.value)}
+                    placeholder="Nhập mật khẩu của bạn…"
+                    error={fieldErrors.password}
+                    disabled={loading || isSuccess}
+                    icon="lock"
+                    autoComplete="current-password"
+                    trailingElement={
+                        <IconButton
+                            type="button"
+                            size="sm"
+                            icon={showPassword ? "visibility_off" : "visibility"}
+                            onClick={() => setShowPassword((prev) => !prev)}
+                            disabled={loading || isSuccess}
+                            ariaLabel={showPassword ? "Ẩn mật khẩu" : "Hiển thị mật khẩu"}
+                        />
+                    }
+                />
+
+                <div className="pt-2">
+                    <Button
+                        type="submit"
+                        variant="filled"
+                        size="lg"
+                        loading={loading}
+                        disabled={loading || isSuccess}
+                        className="w-full"
+                    >
+                        {loading ? "Đang đăng nhập…" : "Đăng nhập"}
+                    </Button>
+                </div>
+            </form>
+        </AuthShell>
     );
 }
 

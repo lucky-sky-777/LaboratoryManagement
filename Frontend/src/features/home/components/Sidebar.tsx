@@ -1,6 +1,10 @@
+import { useEffect } from "react";
 import type { OrganizationItemDTO } from "../types/organization";
 import { isManagerRole, getRoleLabel } from "../types/organization";
+import { getInitials } from "../../../utils/formatters";
 import { Icon, Divider } from "../../../components/ui";
+
+export type SidebarView = "all" | "requests" | "invites" | "settings" | "profile";
 
 interface SidebarProps {
   organizations: OrganizationItemDTO[];
@@ -8,10 +12,29 @@ interface SidebarProps {
   onCloseMobile: () => void;
   selectedOrgId: number | null;
   onSelectOrg: (id: number | null) => void;
-  activeView: "all" | "requests" | "invites" | "settings" | "profile";
-  onSelectView: (view: "all" | "requests" | "invites" | "settings" | "profile") => void;
+  activeView: SidebarView;
+  onSelectView: (view: SidebarView) => void;
   totalPendingRequests?: number;
   totalPendingInvites?: number;
+}
+
+function getOrgMonogramBg(theme?: OrganizationItemDTO["theme_color"]): string {
+  switch (theme) {
+    case "emerald":
+      return "bg-[#0f6d3d]";
+    case "blue":
+      return "bg-[#0369a1]";
+    case "indigo":
+      return "bg-[#334155]";
+    case "purple":
+      return "bg-[#475569]";
+    case "amber":
+      return "bg-[#9a5b00]";
+    case "teal":
+      return "bg-[#0f766e]";
+    default:
+      return "bg-[#3f5244]";
+  }
 }
 
 export function Sidebar({
@@ -22,84 +45,71 @@ export function Sidebar({
   onSelectOrg,
   activeView,
   onSelectView,
-  totalPendingRequests: _totalPendingRequests,
+  totalPendingRequests = 0,
   totalPendingInvites = 0,
 }: SidebarProps) {
   const managedOrgs = organizations.filter((org) => isManagerRole(org.user_role));
   const joinedOrgs = organizations.filter((org) => org.user_role === "MEMBER");
 
-  const getThemeBgColor = (theme?: OrganizationItemDTO["theme_color"]) => {
-    switch (theme) {
-      case "emerald":
-        return "bg-[#0f6d3d]";
-      case "blue":
-        return "bg-[#006399]";
-      case "indigo":
-        return "bg-[#3e5aa9]";
-      case "purple":
-        return "bg-[#7c4d7e]";
-      case "amber":
-        return "bg-[#875200]";
-      case "teal":
-        return "bg-[#006a6a]";
-      default:
-        return "bg-[#4f6354]";
+  useEffect(() => {
+    if (!isOpen) return;
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape" && window.innerWidth < 1024) {
+        onCloseMobile();
+      }
+    };
+    document.addEventListener("keydown", handleKeyDown);
+    return () => document.removeEventListener("keydown", handleKeyDown);
+  }, [isOpen, onCloseMobile]);
+
+  const handleNavigate = (orgId: number | null, view: SidebarView) => {
+    onSelectOrg(orgId);
+    onSelectView(view);
+    if (typeof window !== "undefined" && window.innerWidth < 1024) {
+      onCloseMobile();
     }
   };
 
   const renderOrgItem = (org: OrganizationItemDTO) => {
     const isSelected = selectedOrgId === org.id && activeView === "all";
-    const initials = org.name
-      .split(" ")
-      .filter(Boolean)
-      .slice(0, 2)
-      .map((w) => w[0])
-      .join("")
-      .toUpperCase();
+    const initials = getInitials(org.name, "LB");
 
     return (
       <button
         key={org.id}
         type="button"
-        onClick={() => {
-          onSelectOrg(org.id);
-          onSelectView("all");
-        }}
-        title={`${org.name} (${org.code}) - ${getRoleLabel(org.user_role)}`}
-        className={`group mx-2 flex w-[calc(100%-1rem)] items-center gap-3 rounded-full py-2.5 px-3.5 text-left transition-colors duration-150 ${
+        onClick={() => handleNavigate(org.id, "all")}
+        title={`${org.name} (${org.code}) — ${getRoleLabel(org.user_role)}`}
+        aria-current={isSelected ? "page" : undefined}
+        className={`group flex w-full items-center gap-2.5 rounded-xl py-2 px-2.5 text-left cursor-pointer transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/40 ${
           isSelected
-            ? "bg-[#d2f6dc] text-[#00210d] font-semibold shadow-xs"
-            : "text-[#414942] hover:bg-[#191c19]/8 hover:text-[#191c19]"
+            ? "bg-primary-soft text-primary-ink font-semibold"
+            : "text-ink-secondary hover:bg-surface-subtle hover:text-ink"
         }`}
       >
-        {/* Circle with initial letters */}
         <div
-          className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-xs font-bold text-white shadow-xs ${getThemeBgColor(
+          className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-[11px] font-bold text-white ${getOrgMonogramBg(
             org.theme_color
           )}`}
         >
           {initials}
         </div>
 
-        {/* Text info: Name & Schema properties */}
         <div className="min-w-0 flex-1">
-          <div className="truncate text-sm leading-snug group-hover:text-[#191c19]">
-            {org.name}
-          </div>
-          <div className="flex items-center gap-1.5 text-xs text-[#717971]">
-            <span className="font-mono text-[11px] font-semibold text-[#414942]">
-              [{org.code}]
+          <div className="truncate text-[13px] leading-snug">{org.name}</div>
+          <div className="flex items-center gap-1.5 text-[11px] text-ink-muted">
+            <span className="font-mono font-semibold text-ink-secondary">
+              {org.code}
             </span>
-            <span>•</span>
+            <span aria-hidden="true">·</span>
             <span className="truncate">{getRoleLabel(org.user_role)}</span>
           </div>
         </div>
 
-        {/* Pending Requests Badge */}
         {org.pending_requests_count && org.pending_requests_count > 0 ? (
           <span
             title={`${org.pending_requests_count} yêu cầu tham gia chờ duyệt`}
-            className="flex h-5 min-w-5 items-center justify-center rounded-full bg-[#ba1a1a] px-1.5 text-[10px] font-bold text-white shadow-xs"
+            className="flex h-5 min-w-5 shrink-0 items-center justify-center rounded-full bg-danger px-1.5 text-[10px] font-bold text-white tabular-nums"
           >
             {org.pending_requests_count}
           </span>
@@ -108,12 +118,19 @@ export function Sidebar({
     );
   };
 
+  const navItemClass = (active: boolean) =>
+    `flex w-full items-center justify-between gap-2.5 rounded-xl py-2 px-3 text-sm font-medium cursor-pointer transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/40 ${
+      active
+        ? "bg-primary-soft text-primary-ink font-semibold"
+        : "text-ink-secondary hover:bg-surface-subtle hover:text-ink"
+    }`;
+
   return (
     <>
-      {/* Mobile Backdrop overlay */}
+      {/* Mobile Backdrop */}
       {isOpen && (
         <div
-          className="fixed inset-0 z-40 bg-black/40 backdrop-blur-xs transition-opacity lg:hidden"
+          className="fixed inset-0 z-40 bg-ink/40 backdrop-blur-[2px] lg:hidden animate-backdrop-in"
           onClick={onCloseMobile}
           aria-hidden="true"
         />
@@ -121,114 +138,165 @@ export function Sidebar({
 
       {/* Navigation Drawer */}
       <aside
-        className={`fixed top-16 bottom-0 left-0 z-40 w-72 transform overflow-y-auto border-r border-[#c1c9be]/40 bg-[#f8faf8] transition-transform duration-200 ease-in-out lg:sticky lg:top-16 lg:h-[calc(100vh-4rem)] lg:translate-x-0 ${
-          isOpen ? "translate-x-0 shadow-2xl lg:shadow-none" : "-translate-x-full lg:hidden"
+        aria-label="Thanh điều hướng chính"
+        className={`fixed top-16 bottom-0 left-0 z-40 w-72 flex flex-col overflow-y-auto overscroll-contain border-r border-border bg-surface transition-transform duration-200 ease-[var(--ease-drawer)] lg:sticky lg:top-16 lg:h-[calc(100vh-4rem)] lg:translate-x-0 ${
+          isOpen
+            ? "translate-x-0 shadow-[var(--shadow-modal)] lg:shadow-none"
+            : "-translate-x-full lg:hidden"
         }`}
       >
-        <div className="flex flex-col py-3">
-          {/* Main system nav items */}
+        <nav className="flex-1 flex flex-col px-3 py-4 space-y-4">
+          {/* Primary System Links */}
           <div className="space-y-1">
             <button
               type="button"
-              onClick={() => {
-                onSelectOrg(null);
-                onSelectView("all");
-              }}
-              className={`mx-2 flex w-[calc(100%-1rem)] items-center gap-3.5 rounded-full py-2.5 px-4 text-sm font-medium transition-colors ${
-                activeView === "all" && selectedOrgId === null
-                  ? "bg-[#d2f6dc] text-[#00210d] font-semibold shadow-xs"
-                  : "text-[#414942] hover:bg-[#191c19]/8 hover:text-[#191c19]"
-              }`}
+              onClick={() => handleNavigate(null, "all")}
+              aria-current={activeView === "all" && selectedOrgId === null ? "page" : undefined}
+              className={navItemClass(activeView === "all" && selectedOrgId === null)}
             >
-              <Icon
-                name="home"
-                className={`text-[20px] ${
-                  activeView === "all" && selectedOrgId === null ? "text-[#0f6d3d]" : "text-[#717971]"
-                }`}
-              />
-              <span>Trang chủ</span>
+              <span className="flex items-center gap-3 min-w-0">
+                <Icon
+                  name="home"
+                  size={18}
+                  className={
+                    activeView === "all" && selectedOrgId === null
+                      ? "text-primary"
+                      : "text-ink-muted"
+                  }
+                />
+                <span className="truncate">Tất cả tổ chức</span>
+              </span>
             </button>
+
+            {(managedOrgs.length > 0 || totalPendingRequests > 0) && (
+              <button
+                type="button"
+                onClick={() => handleNavigate(null, "requests")}
+                aria-current={activeView === "requests" ? "page" : undefined}
+                className={navItemClass(activeView === "requests")}
+              >
+                <span className="flex items-center gap-3 min-w-0">
+                  <Icon
+                    name="how_to_reg"
+                    size={18}
+                    className={
+                      activeView === "requests" ? "text-primary" : "text-ink-muted"
+                    }
+                  />
+                  <span className="truncate">Yêu cầu gia nhập</span>
+                </span>
+                {totalPendingRequests > 0 && (
+                  <span className="flex h-5 min-w-5 shrink-0 items-center justify-center rounded-full bg-warning px-1.5 text-[10px] font-bold text-white tabular-nums">
+                    {totalPendingRequests}
+                  </span>
+                )}
+              </button>
+            )}
 
             <button
               type="button"
-              onClick={() => {
-                onSelectOrg(null);
-                onSelectView("invites");
-              }}
-              className={`mx-2 flex w-[calc(100%-1rem)] items-center justify-between rounded-full py-2.5 px-4 text-sm font-medium transition-colors ${
-                activeView === "invites"
-                  ? "bg-[#d2f6dc] text-[#00210d] font-semibold shadow-xs"
-                  : "text-[#414942] hover:bg-[#191c19]/8 hover:text-[#191c19]"
-              }`}
+              onClick={() => handleNavigate(null, "invites")}
+              aria-current={activeView === "invites" ? "page" : undefined}
+              className={navItemClass(activeView === "invites")}
             >
-              <span className="flex items-center gap-3.5 min-w-0">
+              <span className="flex items-center gap-3 min-w-0">
                 <Icon
                   name="mail"
-                  className={`text-[20px] ${
-                    activeView === "invites" ? "text-[#0f6d3d]" : "text-[#717971]"
-                  }`}
+                  size={18}
+                  className={
+                    activeView === "invites" ? "text-primary" : "text-ink-muted"
+                  }
                 />
                 <span className="truncate">Lời mời tham gia</span>
               </span>
               {totalPendingInvites > 0 && (
-                <span
-                  title={`${totalPendingInvites} lời mời đang chờ phản hồi`}
-                  className="flex h-5 min-w-5 items-center justify-center rounded-full bg-[#0f6d3d] px-1.5 text-[10px] font-bold text-white shadow-xs"
-                >
+                <span className="flex h-5 min-w-5 shrink-0 items-center justify-center rounded-full bg-primary px-1.5 text-[10px] font-bold text-white tabular-nums">
                   {totalPendingInvites}
                 </span>
               )}
             </button>
           </div>
 
-          <div className="my-2 px-3">
-            <Divider />
-          </div>
+          <Divider />
 
-          {/* Section: Đang quản lý */}
-          <div className="py-1">
-            <div className="flex items-center justify-between px-5 py-1.5 text-xs font-semibold tracking-wider text-[#717971] uppercase">
+          {/* Managed Organizations */}
+          <div className="space-y-1.5">
+            <div className="flex items-center justify-between px-2.5 text-[11px] font-semibold tracking-wider text-ink-muted uppercase">
               <span>Đang quản lý</span>
-              <span className="rounded-full bg-[#ecefe9] px-2 py-0.5 text-[10px] text-[#414942] font-bold">
+              <span className="rounded-md bg-surface-subtle px-1.5 py-0.5 text-[11px] text-ink-secondary font-bold tabular-nums">
                 {managedOrgs.length}
               </span>
             </div>
-
-            <div className="mt-1 space-y-0.5">
+            <div className="space-y-0.5">
               {managedOrgs.length > 0 ? (
                 managedOrgs.map(renderOrgItem)
               ) : (
-                <div className="px-5 py-2 text-xs text-[#717971] italic">
+                <p className="px-2.5 py-1.5 text-xs text-ink-muted italic">
                   Chưa quản lý tổ chức nào
-                </div>
+                </p>
               )}
             </div>
           </div>
 
-          <div className="my-2 px-3">
-            <Divider />
-          </div>
+          <Divider />
 
-          {/* Section: Đã tham gia */}
-          <div className="py-1">
-            <div className="flex items-center justify-between px-5 py-1.5 text-xs font-semibold tracking-wider text-[#717971] uppercase">
+          {/* Joined Organizations */}
+          <div className="space-y-1.5">
+            <div className="flex items-center justify-between px-2.5 text-[11px] font-semibold tracking-wider text-ink-muted uppercase">
               <span>Đã tham gia</span>
-              <span className="rounded-full bg-[#ecefe9] px-2 py-0.5 text-[10px] text-[#414942] font-bold">
+              <span className="rounded-md bg-surface-subtle px-1.5 py-0.5 text-[11px] text-ink-secondary font-bold tabular-nums">
                 {joinedOrgs.length}
               </span>
             </div>
-
-            <div className="mt-1 space-y-0.5">
+            <div className="space-y-0.5">
               {joinedOrgs.length > 0 ? (
                 joinedOrgs.map(renderOrgItem)
               ) : (
-                <div className="px-5 py-2 text-xs text-[#717971] italic">
+                <p className="px-2.5 py-1.5 text-xs text-ink-muted italic">
                   Chưa tham gia tổ chức nào
-                </div>
+                </p>
               )}
             </div>
           </div>
-        </div>
+
+          {/* Account & Settings Footer */}
+          <div className="mt-auto pt-3 border-t border-border space-y-1">
+            <button
+              type="button"
+              onClick={() => handleNavigate(null, "profile")}
+              aria-current={activeView === "profile" ? "page" : undefined}
+              className={navItemClass(activeView === "profile")}
+            >
+              <span className="flex items-center gap-3 min-w-0">
+                <Icon
+                  name="person"
+                  size={18}
+                  className={
+                    activeView === "profile" ? "text-primary" : "text-ink-muted"
+                  }
+                />
+                <span className="truncate">Hồ sơ cá nhân</span>
+              </span>
+            </button>
+            <button
+              type="button"
+              onClick={() => handleNavigate(null, "settings")}
+              aria-current={activeView === "settings" ? "page" : undefined}
+              className={navItemClass(activeView === "settings")}
+            >
+              <span className="flex items-center gap-3 min-w-0">
+                <Icon
+                  name="settings"
+                  size={18}
+                  className={
+                    activeView === "settings" ? "text-primary" : "text-ink-muted"
+                  }
+                />
+                <span className="truncate">Cài đặt hệ thống</span>
+              </span>
+            </button>
+          </div>
+        </nav>
       </aside>
     </>
   );

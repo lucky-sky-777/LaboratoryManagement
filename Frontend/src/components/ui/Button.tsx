@@ -32,15 +32,14 @@ export function Button({
   type = "button",
   ...props
 }: ButtonProps) {
-  // Base button styling: rounded-full, standard typography, state layers
   const baseClasses =
-    "inline-flex items-center justify-center gap-2 rounded-full font-semibold transition-all duration-150 select-none cursor-pointer focus:outline-none disabled:opacity-50 disabled:cursor-not-allowed disabled:pointer-events-none active:scale-[0.98]";
+    "inline-flex items-center justify-center gap-2 rounded-xl font-semibold select-none cursor-pointer transition-[background-color,border-color,color,box-shadow,transform] duration-150 ease-[var(--ease-out)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/40 focus-visible:ring-offset-2 focus-visible:ring-offset-surface active:scale-[0.97] disabled:opacity-50 disabled:cursor-not-allowed disabled:pointer-events-none";
 
-  let sizeClasses = "text-sm px-5 py-2.5 min-h-[40px]";
+  let sizeClasses = "text-sm px-4 py-2 min-h-[40px]";
   if (size === "sm") {
-    sizeClasses = "text-xs px-3.5 py-1.5 min-h-[32px]";
+    sizeClasses = "text-xs px-3 py-1.5 min-h-[34px]";
   } else if (size === "lg") {
-    sizeClasses = "text-base px-6 py-3 min-h-[48px]";
+    sizeClasses = "text-sm sm:text-base px-5 py-2.5 min-h-[46px]";
   }
 
   let variantClasses = "";
@@ -48,36 +47,36 @@ export function Button({
   switch (variant) {
     case "filled":
       variantClasses =
-        "bg-[#0f6d3d] text-white shadow-xs hover:bg-[#0c5931] hover:shadow-sm";
+        "bg-primary text-white shadow-xs hover:bg-primary-hover hover:shadow-sm";
       break;
     case "tonal":
       variantClasses =
-        "bg-[#d2f6dc] text-[#00210d] hover:bg-[#bfeecb]";
+        "bg-primary-soft text-primary-ink border border-primary/15 hover:bg-[#d5eedf]";
       break;
     case "outlined":
       variantClasses =
-        "border border-[#717971] bg-white text-[#191c19] hover:bg-[#0f6d3d]/8";
+        "border border-border-strong bg-surface text-ink hover:bg-surface-subtle hover:border-ink-muted/60 shadow-2xs";
       break;
     case "text":
       variantClasses =
-        "text-[#0f6d3d] hover:bg-[#0f6d3d]/8";
-      if (size === "md") sizeClasses = "text-sm px-3.5 py-2 min-h-[40px]";
+        "text-primary hover:bg-primary/8";
+      if (size === "md") sizeClasses = "text-sm px-3 py-2 min-h-[40px]";
       break;
     case "danger":
       variantClasses =
-        "bg-[#ba1a1a] text-white shadow-xs hover:bg-[#931313] hover:shadow-sm";
+        "bg-danger text-white shadow-xs hover:bg-danger-hover hover:shadow-sm focus-visible:ring-danger/40";
       break;
     case "danger-text":
       variantClasses =
-        "text-[#ba1a1a] hover:bg-[#ba1a1a]/8";
-      if (size === "md") sizeClasses = "text-sm px-3.5 py-2 min-h-[40px]";
+        "text-danger hover:bg-danger-soft/70 focus-visible:ring-danger/40";
+      if (size === "md") sizeClasses = "text-sm px-3 py-2 min-h-[40px]";
       break;
   }
 
   const renderIcon = (iconItem: React.ReactNode) => {
     if (!iconItem) return null;
     if (typeof iconItem === "string") {
-      return <Icon name={iconItem} size={size === "sm" ? 16 : 18} />;
+      return <Icon name={iconItem} size={size === "sm" ? 15 : 18} />;
     }
     return iconItem;
   };
