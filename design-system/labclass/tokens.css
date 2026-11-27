@@ -1,0 +1,47 @@
+/* Design Tokens - LabClass (ui-ux-pro-max) */
+
+/* === SEMANTIC === */
+:root {
+  --color-primary: #2563EB;
+  --color-primary-hover: #1D4ED8;
+  --color-on-primary: #FFFFFF;
+  --color-primary-soft: #EFF6FF;
+  --color-primary-soft-hover: #DBEAFE;
+  --color-on-primary-soft: #1E40AF;
+  --color-secondary: #3B82F6;
+  --color-accent: #EA580C;
+  --color-accent-hover: #C2410C;
+  --color-background: #F8FAFC;
+  --color-foreground: #1E293B;
+  --color-card: #FFFFFF;
+  --color-card-foreground: #1E293B;
+  --color-muted: #F1F5F9;
+  --color-muted-hover: #E2E8F0;
+  --color-muted-foreground: #475569;
+  --color-subtle-foreground: #64748B;
+  --color-border: #E2E8F0;
+  --color-border-strong: #CBD5E1;
+  --color-destructive: #DC2626;
+  --color-destructive-hover: #B91C1C;
+  --color-destructive-soft: #FEF2F2;
+  --color-on-destructive-soft: #991B1B;
+  --color-success: #16A34A;
+  --color-success-soft: #DCFCE7;
+  --color-on-success-soft: #166534;
+  --color-warning: #D97706;
+  --color-warning-soft: #FEF3C7;
+  --color-on-warning-soft: #92400E;
+  --color-info-soft: #E0F2FE;
+  --color-on-info-soft: #075985;
+  --color-ring: #2563EB;
+  --font-heading: "Plus Jakarta Sans", "Be Vietnam Pro", sans-serif;
+  --font-body: "Plus Jakarta Sans", "Be Vietnam Pro", sans-serif;
+  --font-mono: "JetBrains Mono", monospace;
+  --space-xs: 4px;
+  --space-sm: 8px;
+  --space-md: 16px;
+  --space-lg: 24px;
+  --space-xl: 32px;
+  --space-2xl: 48px;
+  --space-3xl: 64px;
+}

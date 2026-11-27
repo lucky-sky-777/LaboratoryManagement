@@ -17,9 +17,26 @@ import type {
 import { getRoleLabel } from "../types/OrganizationType";
 import type { OrganizationJoinRequestEntity } from "../../home/types/organization";
 import type { UserProfile } from "../../auth/types/AuthType";
-import { Button, FilterChip, IconButton, Icon, TextField, Spinner } from "../../../components/ui";
+import {
+  Alert,
+  Badge,
+  Button,
+  EmptyState,
+  FilterChip,
+  Icon,
+  IconButton,
+  Spinner,
+  StatCard,
+  TextField,
+  type BadgeVariant,
+} from "../../../components/ui";
 
-export type OrganizationDetailTab = "overview" | "labs" | "members" | "requests" | "invites";
+export type OrganizationDetailTab =
+  | "overview"
+  | "labs"
+  | "members"
+  | "requests"
+  | "invites";
 
 interface OrganizationDetailViewProps {
   organization: OrganizationItemDTO;
@@ -33,6 +50,23 @@ interface OrganizationDetailViewProps {
   onViewRequests?: (org: OrganizationItemDTO) => void;
 }
 
+const ROLE_BADGE_VARIANT: Record<OrganizationRole, BadgeVariant> = {
+  OWNER: "warning",
+  ORGANIZATION_MANAGER: "primary",
+  LABORATORY_MANAGER: "info",
+  MEMBER: "neutral",
+};
+
+const INVITE_STATUS_BADGE: Record<
+  InviteStatus,
+  { label: string; icon: string; variant: BadgeVariant }
+> = {
+  PENDING: { label: "Chờ phản hồi", icon: "info", variant: "warning" },
+  APPROVED: { label: "Đã chấp nhận", icon: "check_circle", variant: "success" },
+  REJECTED: { label: "Đã từ chối", icon: "close", variant: "danger" },
+  CANCELLED: { label: "Đã hủy", icon: "error", variant: "neutral" },
+};
+
 export function OrganizationDetailView({
   organization,
   currentUser,
@@ -42,10 +76,9 @@ export function OrganizationDetailView({
   onShowToast,
   onRefreshOrg,
   onEditOrg,
-  onViewRequests: _onViewRequests,
 }: OrganizationDetailViewProps) {
-  // Current active tab ("overview" | "members" | "requests")
-  const [internalTab, setInternalTab] = useState<OrganizationDetailTab>("overview");
+  const [internalTab, setInternalTab] =
+    useState<OrganizationDetailTab>("overview");
   const activeTab = controlledTab ?? internalTab;
 
   const handleTabClick = (tab: OrganizationDetailTab) => {
@@ -77,18 +110,26 @@ export function OrganizationDetailView({
   const [deletingUserId, setDeletingUserId] = useState<number | null>(null);
 
   // Organization-specific Join Requests state
-  const [orgRequests, setOrgRequests] = useState<OrganizationJoinRequestEntity[]>([]);
+  const [orgRequests, setOrgRequests] = useState<
+    OrganizationJoinRequestEntity[]
+  >([]);
   const [loadingRequests, setLoadingRequests] = useState(false);
 
   // Organization-specific Invites state
-  const [orgInvites, setOrgInvites] = useState<OrganizationInviteResponse[]>([]);
+  const [orgInvites, setOrgInvites] = useState<OrganizationInviteResponse[]>(
+    []
+  );
   const [loadingInvites, setLoadingInvites] = useState(false);
   const [invitesError, setInvitesError] = useState<string | null>(null);
-  const [inviteStatusFilter, setInviteStatusFilter] = useState<InviteStatus | "ALL">("ALL");
+  const [inviteStatusFilter, setInviteStatusFilter] = useState<
+    InviteStatus | "ALL"
+  >("ALL");
   const [inviteIdentifier, setInviteIdentifier] = useState("");
   const [inviteLoading, setInviteLoading] = useState(false);
   const [inviteError, setInviteError] = useState<string | null>(null);
-  const [cancellingInviteId, setCancellingInviteId] = useState<number | null>(null);
+  const [cancellingInviteId, setCancellingInviteId] = useState<number | null>(
+    null
+  );
 
   const isOwner = organization.user_role === "OWNER";
   const isOrgManager = organization.user_role === "ORGANIZATION_MANAGER";
@@ -123,7 +164,9 @@ export function OrganizationDetailView({
       if (res.success && res.data) {
         setLabs(res.data);
       } else {
-        setLabsError(res.message || "Không thể tải danh sách phòng thí nghiệm.");
+        setLabsError(
+          res.message || "Không thể tải danh sách phòng thí nghiệm."
+        );
       }
     } catch (err: unknown) {
       const msg =
@@ -140,7 +183,6 @@ export function OrganizationDetailView({
     fetchLabs();
   }, [fetchLabs]);
 
-  // Load organization-specific join requests when on the requests tab
   const fetchOrgRequests = useCallback(async () => {
     if (!canManage) return;
     setLoadingRequests(true);
@@ -187,7 +229,9 @@ export function OrganizationDetailView({
     setLoadingInvites(true);
     setInvitesError(null);
     try {
-      const res = await OrganizationInviteApi.getByOrganization(organization.id);
+      const res = await OrganizationInviteApi.getByOrganization(
+        organization.id
+      );
       if (res.success && res.data) {
         setOrgInvites(res.data);
       } else {
@@ -195,7 +239,9 @@ export function OrganizationDetailView({
       }
     } catch (err: unknown) {
       const msg =
-        err instanceof Error ? err.message : "Không thể tải danh sách lời mời.";
+        err instanceof Error
+          ? err.message
+          : "Không thể tải danh sách lời mời.";
       setInvitesError(msg);
     } finally {
       setLoadingInvites(false);
@@ -243,7 +289,10 @@ export function OrganizationDetailView({
     }
   };
 
-  const handleCancelInvite = async (inviteId: number, receiverName: string) => {
+  const handleCancelInvite = async (
+    inviteId: number,
+    receiverName: string
+  ) => {
     setCancellingInviteId(inviteId);
     try {
       const res = await OrganizationInviteApi.cancel(inviteId);
@@ -289,7 +338,10 @@ export function OrganizationDetailView({
 
   const handleRejectOrgRequest = async (requestId: number) => {
     try {
-      const res = await OrganizationJoinRequestApi.reject(requestId, "Từ chối yêu cầu gia nhập");
+      const res = await OrganizationJoinRequestApi.reject(
+        requestId,
+        "Từ chối yêu cầu gia nhập"
+      );
       if (res.success) {
         onShowToast("Đã từ chối yêu cầu gia nhập.");
         await fetchOrgRequests();
@@ -309,13 +361,20 @@ export function OrganizationDetailView({
   };
 
   const handleRemoveMember = async (userId: number, name: string) => {
-    if (!window.confirm(`Bạn có chắc chắn muốn xóa thành viên "${name}" khỏi tổ chức?`)) {
+    if (
+      !window.confirm(
+        `Bạn có chắc chắn muốn xóa thành viên "${name}" khỏi tổ chức?`
+      )
+    ) {
       return;
     }
 
     setDeletingUserId(userId);
     try {
-      const res = await OrganizationUserApi.removeMember(organization.id, userId);
+      const res = await OrganizationUserApi.removeMember(
+        organization.id,
+        userId
+      );
       if (res.success) {
         onShowToast(`Đã xóa thành viên "${name}" khỏi tổ chức.`);
         await fetchMembers();
@@ -324,7 +383,8 @@ export function OrganizationDetailView({
         onShowToast(res.message || "Xóa thành viên thất bại.");
       }
     } catch (err: unknown) {
-      const msg = err instanceof Error ? err.message : "Xóa thành viên thất bại.";
+      const msg =
+        err instanceof Error ? err.message : "Xóa thành viên thất bại.";
       onShowToast(msg);
     } finally {
       setDeletingUserId(null);
@@ -355,14 +415,15 @@ export function OrganizationDetailView({
       }
     } catch (err: unknown) {
       const msg =
-        err instanceof Error ? err.message : "Chuyển quyền sở hữu thất bại.";
+        err instanceof Error
+          ? err.message
+          : "Chuyển quyền sở hữu thất bại.";
       onShowToast(msg);
     } finally {
       setTransferLoading(false);
     }
   };
 
-  // Filtered members
   const filteredMembers = useMemo(() => {
     return members.filter((m) => {
       if (roleFilter !== "ALL" && m.role !== roleFilter) return false;
@@ -378,7 +439,6 @@ export function OrganizationDetailView({
     });
   }, [members, roleFilter, searchQuery]);
 
-  // Member stats
   const stats = useMemo(() => {
     const total = members.length;
     const managers = members.filter(
@@ -391,6 +451,11 @@ export function OrganizationDetailView({
     return { total, managers, regular };
   }, [members]);
 
+  const pendingRequestsCount = useMemo(
+    () => orgRequests.filter((r) => r.status === "PENDING").length,
+    [orgRequests]
+  );
+
   const pendingInvitesCount = useMemo(
     () => orgInvites.filter((inv) => inv.status === "PENDING").length,
     [orgInvites]
@@ -401,144 +466,119 @@ export function OrganizationDetailView({
     return orgInvites.filter((inv) => inv.status === inviteStatusFilter);
   }, [orgInvites, inviteStatusFilter]);
 
-  const getInviteStatusBadge = (status: InviteStatus) => {
-    switch (status) {
-      case "PENDING":
-        return {
-          label: "Chờ phản hồi",
-          icon: "info",
-          className: "bg-[#FEF3C7] text-[#92400E]",
-        };
-      case "APPROVED":
-        return {
-          label: "Đã chấp nhận",
-          icon: "check_circle",
-          className: "bg-[#DCFCE7] text-[#166534]",
-        };
-      case "REJECTED":
-        return {
-          label: "Đã từ chối",
-          icon: "close",
-          className: "bg-[#FEE2E2] text-[#991B1B]",
-        };
-      case "CANCELLED":
-        return {
-          label: "Đã hủy",
-          icon: "error",
-          className: "bg-[#ecefe9] text-[#414942]",
-        };
-    }
-  };
-
-  const getRoleBadgeStyle = (role: OrganizationRole) => {
-    switch (role) {
-      case "OWNER":
-        return "bg-[#ffdf99] text-[#261900]";
-      case "ORGANIZATION_MANAGER":
-        return "bg-[#d2f6dc] text-[#00210d]";
-      case "LABORATORY_MANAGER":
-        return "bg-[#c0e9f8] text-[#001f27]";
-      case "MEMBER":
-        return "bg-[#ecefe9] text-[#414942]";
-    }
-  };
+  const tabButtonClass = (tabKey: OrganizationDetailTab) =>
+    `flex items-center gap-2 px-4 py-3 text-sm font-semibold border-b-2 transition-colors whitespace-nowrap cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring rounded-t-lg ${
+      activeTab === tabKey
+        ? "border-primary text-primary"
+        : "border-transparent text-subtle-foreground hover:text-foreground hover:border-border-strong"
+    }`;
 
   return (
     <div className="space-y-6">
       {/* Breadcrumb Navigation & Top Action */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-        <div className="flex items-center gap-2 text-xs sm:text-sm text-[#717971] flex-wrap">
+        <nav
+          aria-label="Breadcrumb"
+          className="flex items-center gap-2 text-xs sm:text-sm text-subtle-foreground flex-wrap"
+        >
           <button
             type="button"
             onClick={onBack}
-            className="flex items-center gap-1.5 font-medium text-[#0f6d3d] hover:underline transition"
+            className="flex items-center gap-1.5 font-semibold text-primary hover:underline transition cursor-pointer rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
           >
-            <Icon name="arrow_back" className="text-[18px]" />
+            <Icon name="arrow_back" size={17} />
             <span>Tất cả tổ chức</span>
           </button>
-          <span>/</span>
+          <span aria-hidden="true">/</span>
           {activeTab === "overview" ? (
-            <span className="font-semibold text-[#191c19] truncate max-w-xs sm:max-w-md">
+            <span className="font-semibold text-foreground truncate max-w-xs sm:max-w-md">
               {organization.name}
             </span>
           ) : (
             <button
               type="button"
               onClick={() => handleTabClick("overview")}
-              className="font-medium text-[#0f6d3d] hover:underline transition truncate max-w-xs sm:max-w-md"
+              className="font-semibold text-primary hover:underline transition truncate max-w-xs sm:max-w-md cursor-pointer rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
             >
               {organization.name}
             </button>
           )}
           {activeTab === "labs" && (
             <>
-              <span>/</span>
-              <span className="font-semibold text-[#191c19]">Phòng thí nghiệm</span>
+              <span aria-hidden="true">/</span>
+              <span className="font-semibold text-foreground">
+                Phòng thí nghiệm
+              </span>
             </>
           )}
           {activeTab === "members" && (
             <>
-              <span>/</span>
-              <span className="font-semibold text-[#191c19]">Thành viên</span>
+              <span aria-hidden="true">/</span>
+              <span className="font-semibold text-foreground">Thành viên</span>
             </>
           )}
           {activeTab === "requests" && (
             <>
-              <span>/</span>
-              <span className="font-semibold text-[#191c19]">Yêu cầu gia nhập</span>
+              <span aria-hidden="true">/</span>
+              <span className="font-semibold text-foreground">
+                Yêu cầu gia nhập
+              </span>
             </>
           )}
           {activeTab === "invites" && (
             <>
-              <span>/</span>
-              <span className="font-semibold text-[#191c19]">Lời mời</span>
+              <span aria-hidden="true">/</span>
+              <span className="font-semibold text-foreground">Lời mời</span>
             </>
           )}
-        </div>
+        </nav>
 
-        <Button variant="outlined" size="sm" icon="arrow_back" onClick={onBack}>
+        <Button
+          variant="outlined"
+          size="sm"
+          icon="arrow_back"
+          onClick={onBack}
+        >
           Quay lại danh sách
         </Button>
       </div>
 
-      {/* Navigation Tabs */}
-      <div className="flex border-b border-[#c1c9be]/40 gap-1 sm:gap-2 overflow-x-auto">
+      {/* Accessible Navigation Tabs */}
+      <div
+        role="tablist"
+        aria-label="Mục quản lý tổ chức"
+        className="flex border-b border-border gap-1 sm:gap-2 overflow-x-auto"
+      >
         <button
           type="button"
+          role="tab"
+          aria-selected={activeTab === "overview"}
           onClick={() => handleTabClick("overview")}
-          className={`flex items-center gap-2 px-4 py-3 text-sm font-semibold border-b-2 transition-colors whitespace-nowrap ${
-            activeTab === "overview"
-              ? "border-[#0f6d3d] text-[#0f6d3d]"
-              : "border-transparent text-[#717971] hover:text-[#191c19]"
-          }`}
+          className={tabButtonClass("overview")}
         >
-          <Icon name="dashboard" className="text-[18px]" />
+          <Icon name="dashboard" size={18} />
           <span>Tổng quan</span>
         </button>
 
         <button
           type="button"
+          role="tab"
+          aria-selected={activeTab === "labs"}
           onClick={() => handleTabClick("labs")}
-          className={`flex items-center gap-2 px-4 py-3 text-sm font-semibold border-b-2 transition-colors whitespace-nowrap ${
-            activeTab === "labs"
-              ? "border-[#0f6d3d] text-[#0f6d3d]"
-              : "border-transparent text-[#717971] hover:text-[#191c19]"
-          }`}
+          className={tabButtonClass("labs")}
         >
-          <Icon name="science" className="text-[18px]" />
+          <Icon name="science" size={18} />
           <span>Phòng thí nghiệm ({labs.length})</span>
         </button>
 
         <button
           type="button"
+          role="tab"
+          aria-selected={activeTab === "members"}
           onClick={() => handleTabClick("members")}
-          className={`flex items-center gap-2 px-4 py-3 text-sm font-semibold border-b-2 transition-colors whitespace-nowrap ${
-            activeTab === "members"
-              ? "border-[#0f6d3d] text-[#0f6d3d]"
-              : "border-transparent text-[#717971] hover:text-[#191c19]"
-          }`}
+          className={tabButtonClass("members")}
         >
-          <Icon name="group" className="text-[18px]" />
+          <Icon name="group" size={18} />
           <span>Thành viên ({members.length})</span>
         </button>
 
@@ -546,32 +586,26 @@ export function OrganizationDetailView({
           <>
             <button
               type="button"
+              role="tab"
+              aria-selected={activeTab === "requests"}
               onClick={() => handleTabClick("requests")}
-              className={`flex items-center gap-2 px-4 py-3 text-sm font-semibold border-b-2 transition-colors whitespace-nowrap ${
-                activeTab === "requests"
-                  ? "border-[#0f6d3d] text-[#0f6d3d]"
-                  : "border-transparent text-[#717971] hover:text-[#191c19]"
-              }`}
+              className={tabButtonClass("requests")}
             >
-              <Icon name="how_to_reg" className="text-[18px]" />
+              <Icon name="how_to_reg" size={18} />
               <span>
                 Yêu cầu gia nhập
-                {orgRequests.filter((r) => r.status === "PENDING").length > 0
-                  ? ` (${orgRequests.filter((r) => r.status === "PENDING").length})`
-                  : ""}
+                {pendingRequestsCount > 0 ? ` (${pendingRequestsCount})` : ""}
               </span>
             </button>
 
             <button
               type="button"
+              role="tab"
+              aria-selected={activeTab === "invites"}
               onClick={() => handleTabClick("invites")}
-              className={`flex items-center gap-2 px-4 py-3 text-sm font-semibold border-b-2 transition-colors whitespace-nowrap ${
-                activeTab === "invites"
-                  ? "border-[#0f6d3d] text-[#0f6d3d]"
-                  : "border-transparent text-[#717971] hover:text-[#191c19]"
-              }`}
+              className={tabButtonClass("invites")}
             >
-              <Icon name="mail" className="text-[18px]" />
+              <Icon name="mail" size={18} />
               <span>
                 Lời mời
                 {pendingInvitesCount > 0 ? ` (${pendingInvitesCount})` : ""}
@@ -585,58 +619,57 @@ export function OrganizationDetailView({
       {activeTab === "overview" && (
         <div className="space-y-6">
           {/* Organization Overview Header Card */}
-          <div className="rounded-3xl border border-[#c1c9be]/40 bg-white p-6 md:p-8 shadow-xs">
+          <div className="rounded-2xl border border-border bg-card p-6 md:p-8 shadow-xs">
             <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
-              <div className="space-y-2.5">
-                <div className="flex items-center gap-2.5 flex-wrap">
-                  <span
-                    className={`inline-flex items-center gap-1 rounded-full px-3 py-1 text-xs font-semibold ${
-                      organization.privacy === "PUBLIC"
-                        ? "bg-[#d2f6dc] text-[#00210d]"
-                        : "bg-[#ffdf99] text-[#261900]"
-                    }`}
+              <div className="space-y-3">
+                <div className="flex items-center gap-2 flex-wrap">
+                  <Badge
+                    variant={
+                      organization.privacy === "PUBLIC" ? "success" : "warning"
+                    }
+                    icon={organization.privacy === "PUBLIC" ? "public" : "lock"}
                   >
-                    <Icon
-                      name={organization.privacy === "PUBLIC" ? "public" : "lock"}
-                      className="text-[14px]"
-                    />
-                    {organization.privacy === "PUBLIC" ? "Công khai" : "Riêng tư"}
-                  </span>
+                    {organization.privacy === "PUBLIC"
+                      ? "Công khai"
+                      : "Riêng tư"}
+                  </Badge>
 
                   <button
                     type="button"
                     onClick={handleCopyCode}
                     title="Bấm để sao chép mã tổ chức"
-                    className="inline-flex items-center gap-1.5 font-mono text-xs font-semibold tracking-wider bg-[#ecefe9] hover:bg-[#e0e4de] text-[#191c19] px-3 py-1 rounded-full transition"
+                    className="inline-flex items-center gap-1.5 font-mono text-xs font-semibold tracking-wider bg-muted hover:bg-muted-hover text-foreground px-3 py-1 rounded-full border border-border transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                   >
                     <span>Mã: {organization.code}</span>
-                    <Icon name="content_copy" className="text-[14px] text-[#717971]" />
+                    <Icon
+                      name="content_copy"
+                      size={13}
+                      className="text-subtle-foreground"
+                    />
                   </button>
 
-                  <span
-                    className={`inline-flex items-center rounded-full px-3 py-1 text-xs font-semibold ${getRoleBadgeStyle(
-                      organization.user_role
-                    )}`}
-                  >
+                  <Badge variant={ROLE_BADGE_VARIANT[organization.user_role]}>
                     Vai trò: {getRoleLabel(organization.user_role)}
-                  </span>
+                  </Badge>
                 </div>
 
-                <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-[#191c19]">
+                <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-foreground">
                   {organization.name}
                 </h1>
 
-                <div className="flex items-center gap-4 text-xs text-[#717971] pt-1">
+                <div className="flex items-center gap-3 flex-wrap text-xs text-subtle-foreground">
                   <span>
                     Người tạo:{" "}
-                    <strong className="text-[#191c19]">
+                    <strong className="text-foreground">
                       {organization.creator_display_name || "Chủ nhiệm"}
                     </strong>
                   </span>
-                  <span>•</span>
+                  <span aria-hidden="true">•</span>
                   <span>
                     Ngày tạo:{" "}
-                    {new Date(organization.created_at).toLocaleDateString("vi-VN")}
+                    {new Date(organization.created_at).toLocaleDateString(
+                      "vi-VN"
+                    )}
                   </span>
                 </div>
               </div>
@@ -658,141 +691,133 @@ export function OrganizationDetailView({
 
           {/* Overview Quick Stats Cards */}
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-            <div className="rounded-3xl border border-[#c1c9be]/40 bg-white p-5 shadow-xs">
-              <div className="flex items-center justify-between">
-                <span className="text-xs font-semibold text-[#717971] uppercase tracking-wider">Thành viên</span>
-                <div className="h-9 w-9 rounded-2xl bg-[#d2f6dc] text-[#0f6d3d] flex items-center justify-center font-bold">
-                  <Icon name="group" className="text-[18px]" />
-                </div>
-              </div>
-              <div className="mt-3 flex items-baseline gap-2">
-                <span className="text-2xl font-bold text-[#191c19]">{members.length}</span>
-                <span className="text-xs text-[#717971]">người</span>
-              </div>
-              <div className="mt-3 text-xs text-[#717971]">
-                {stats.regular} thành viên thường
-              </div>
-            </div>
-
-            <div className="rounded-3xl border border-[#c1c9be]/40 bg-white p-5 shadow-xs">
-              <div className="flex items-center justify-between">
-                <span className="text-xs font-semibold text-[#717971] uppercase tracking-wider">Quản trị viên</span>
-                <div className="h-9 w-9 rounded-2xl bg-[#c0e9f8] text-[#001f27] flex items-center justify-center font-bold">
-                  <Icon name="admin_panel_settings" className="text-[18px]" />
-                </div>
-              </div>
-              <div className="mt-3 flex items-baseline gap-2">
-                <span className="text-2xl font-bold text-[#191c19]">{stats.managers}</span>
-                <span className="text-xs text-[#717971]">chủ sở hữu / quản lý</span>
-              </div>
-              <div className="mt-3 text-xs text-[#717971]">
-                Phụ trách quản trị & vận hành
-              </div>
-            </div>
-
-            <div className="rounded-3xl border border-[#c1c9be]/40 bg-white p-5 shadow-xs">
-              <div className="flex items-center justify-between">
-                <span className="text-xs font-semibold text-[#717971] uppercase tracking-wider">Phạm vi</span>
-                <div className={`h-9 w-9 rounded-2xl flex items-center justify-center font-bold ${organization.privacy === "PUBLIC" ? "bg-[#d2f6dc] text-[#0f6d3d]" : "bg-[#ffdf99] text-[#875200]"}`}>
-                  <Icon
-                    name={organization.privacy === "PUBLIC" ? "public" : "lock"}
-                    className="text-[18px]"
-                  />
-                </div>
-              </div>
-              <div className="mt-3 flex items-baseline gap-2">
-                <span className="text-2xl font-bold text-[#191c19]">
-                  {organization.privacy === "PUBLIC" ? "Công khai" : "Riêng tư"}
-                </span>
-              </div>
-              <div className="mt-3 text-xs text-[#717971]">
-                {organization.privacy === "PUBLIC" ? "Mã phòng duyệt tự động" : "Cần phê duyệt từ quản trị"}
-              </div>
-            </div>
-
-            <div className="rounded-3xl border border-[#c1c9be]/40 bg-white p-5 shadow-xs">
-              <div className="flex items-center justify-between">
-                <span className="text-xs font-semibold text-[#717971] uppercase tracking-wider">Vai trò của bạn</span>
-                <div className="h-9 w-9 rounded-2xl bg-[#ffdf99] text-[#875200] flex items-center justify-center font-bold">
-                  <Icon name="person" className="text-[18px]" />
-                </div>
-              </div>
-              <div className="mt-3 flex items-baseline gap-2">
-                <span className="text-base font-bold text-[#191c19] truncate">
-                  {getRoleLabel(organization.user_role)}
-                </span>
-              </div>
-              <div className="mt-3 text-xs text-[#717971]">
-                Gia nhập: {new Date(organization.user_joined_at).toLocaleDateString("vi-VN")}
-              </div>
-            </div>
+            <StatCard
+              label="Thành viên"
+              value={members.length}
+              unit="người"
+              subtitle={`${stats.regular} thành viên thường`}
+              icon="group"
+              iconTone="primary"
+            />
+            <StatCard
+              label="Quản trị viên"
+              value={stats.managers}
+              unit="quản lý"
+              subtitle="Phụ trách quản trị & vận hành"
+              icon="admin_panel_settings"
+              iconTone="info"
+            />
+            <StatCard
+              label="Phạm vi"
+              value={
+                organization.privacy === "PUBLIC" ? "Công khai" : "Riêng tư"
+              }
+              subtitle={
+                organization.privacy === "PUBLIC"
+                  ? "Mã phòng duyệt tự động"
+                  : "Cần phê duyệt từ quản trị"
+              }
+              icon={organization.privacy === "PUBLIC" ? "public" : "lock"}
+              iconTone={
+                organization.privacy === "PUBLIC" ? "success" : "warning"
+              }
+            />
+            <StatCard
+              label="Vai trò của bạn"
+              value={getRoleLabel(organization.user_role)}
+              subtitle={`Gia nhập: ${new Date(
+                organization.user_joined_at
+              ).toLocaleDateString("vi-VN")}`}
+              icon="person"
+              iconTone="warning"
+            />
           </div>
 
           {/* Overview Information Grid */}
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-            {/* Giới thiệu & Mô tả */}
-            <div className="rounded-3xl border border-[#c1c9be]/40 bg-white p-6 md:p-8 shadow-xs space-y-4">
-              <h2 className="text-base font-bold text-[#191c19] border-b border-[#c1c9be]/30 pb-3">
+            <div className="rounded-2xl border border-border bg-card p-6 md:p-7 shadow-xs space-y-4">
+              <h2 className="text-base font-bold text-foreground border-b border-border pb-3">
                 Giới thiệu & Mô tả phòng thí nghiệm
               </h2>
-              <p className="text-sm text-[#414942] leading-relaxed whitespace-pre-wrap">
-                {organization.description || "Chưa có mô tả chi tiết cho phòng thí nghiệm này. Quản trị viên có thể cập nhật trong mục Cấu hình tổ chức."}
+              <p className="text-sm text-muted-foreground leading-relaxed whitespace-pre-wrap">
+                {organization.description ||
+                  "Chưa có mô tả chi tiết cho phòng thí nghiệm này. Quản trị viên có thể cập nhật trong mục Cấu hình tổ chức."}
               </p>
             </div>
 
-            {/* Thông tin chi tiết */}
-            <div className="rounded-3xl border border-[#c1c9be]/40 bg-white p-6 md:p-8 shadow-xs space-y-4">
-              <h2 className="text-base font-bold text-[#191c19] border-b border-[#c1c9be]/30 pb-3">
+            <div className="rounded-2xl border border-border bg-card p-6 md:p-7 shadow-xs space-y-4">
+              <h2 className="text-base font-bold text-foreground border-b border-border pb-3">
                 Thông tin chi tiết
               </h2>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-xs">
                 <div>
-                  <span className="text-[#717971] font-medium">Tên phòng lab:</span>
-                  <p className="font-semibold text-[#191c19] mt-0.5">{organization.name}</p>
+                  <span className="text-subtle-foreground font-medium">
+                    Tên phòng lab:
+                  </span>
+                  <p className="font-semibold text-foreground mt-0.5">
+                    {organization.name}
+                  </p>
                 </div>
                 <div>
-                  <span className="text-[#717971] font-medium">Mã mời tham gia:</span>
+                  <span className="text-subtle-foreground font-medium">
+                    Mã mời tham gia:
+                  </span>
                   <div className="flex items-center gap-2 mt-0.5">
-                    <span className="font-mono font-bold text-[#191c19] bg-[#ecefe9] px-2.5 py-0.5 rounded-full">
+                    <span className="font-mono font-bold text-foreground bg-muted px-2.5 py-0.5 rounded-lg border border-border">
                       {organization.code}
                     </span>
                     <button
                       type="button"
                       onClick={handleCopyCode}
-                      className="text-[#0f6d3d] hover:underline font-semibold"
+                      className="text-primary hover:underline font-semibold cursor-pointer rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                     >
                       Sao chép
                     </button>
                   </div>
                 </div>
                 <div>
-                  <span className="text-[#717971] font-medium">Người sáng lập / Chủ nhiệm:</span>
-                  <p className="font-semibold text-[#191c19] mt-0.5">
+                  <span className="text-subtle-foreground font-medium">
+                    Người sáng lập / Chủ nhiệm:
+                  </span>
+                  <p className="font-semibold text-foreground mt-0.5">
                     {organization.creator_display_name || "Chủ nhiệm phòng"}
                     {organization.creator_email && (
-                      <span className="text-[#717971] font-normal ml-1">({organization.creator_email})</span>
+                      <span className="text-subtle-foreground font-normal ml-1">
+                        ({organization.creator_email})
+                      </span>
                     )}
                   </p>
                 </div>
                 <div>
-                  <span className="text-[#717971] font-medium">Ngày thành lập:</span>
-                  <p className="font-semibold text-[#191c19] mt-0.5">
-                    {new Date(organization.created_at).toLocaleDateString("vi-VN", {
-                      day: "2-digit",
-                      month: "2-digit",
-                      year: "numeric",
-                    })}
+                  <span className="text-subtle-foreground font-medium">
+                    Ngày thành lập:
+                  </span>
+                  <p className="font-semibold text-foreground mt-0.5">
+                    {new Date(organization.created_at).toLocaleDateString(
+                      "vi-VN",
+                      {
+                        day: "2-digit",
+                        month: "2-digit",
+                        year: "numeric",
+                      }
+                    )}
                   </p>
                 </div>
                 <div>
-                  <span className="text-[#717971] font-medium">Phạm vi truy cập:</span>
-                  <p className="font-semibold text-[#191c19] mt-0.5">
-                    {organization.privacy === "PUBLIC" ? "Công khai" : "Riêng tư"}
+                  <span className="text-subtle-foreground font-medium">
+                    Phạm vi truy cập:
+                  </span>
+                  <p className="font-semibold text-foreground mt-0.5">
+                    {organization.privacy === "PUBLIC"
+                      ? "Công khai"
+                      : "Riêng tư"}
                   </p>
                 </div>
                 <div>
-                  <span className="text-[#717971] font-medium">Vai trò tài khoản:</span>
-                  <p className="font-semibold text-[#191c19] mt-0.5">
+                  <span className="text-subtle-foreground font-medium">
+                    Vai trò tài khoản:
+                  </span>
+                  <p className="font-semibold text-foreground mt-0.5">
                     {getRoleLabel(organization.user_role)}
                   </p>
                 </div>
@@ -818,46 +843,56 @@ export function OrganizationDetailView({
       {/* Tab Content: Members Management */}
       {activeTab === "members" && (
         <div className="space-y-4">
-          {/* Member stats bar */}
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-            <div className="rounded-2xl border border-[#c1c9be]/40 bg-white p-4 shadow-2xs">
-              <div className="text-xs font-medium text-[#717971]">Tổng số thành viên</div>
-              <div className="mt-1 text-2xl font-bold text-[#191c19]">{stats.total}</div>
-            </div>
-            <div className="rounded-2xl border border-[#c1c9be]/40 bg-white p-4 shadow-2xs">
-              <div className="text-xs font-medium text-[#717971]">Chủ sở hữu & Quản lý</div>
-              <div className="mt-1 text-2xl font-bold text-[#0f6d3d]">{stats.managers}</div>
-            </div>
-            <div className="rounded-2xl border border-[#c1c9be]/40 bg-white p-4 shadow-2xs">
-              <div className="text-xs font-medium text-[#717971]">Thành viên thường</div>
-              <div className="mt-1 text-2xl font-bold text-[#414942]">{stats.regular}</div>
-            </div>
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+            <StatCard
+              label="Tổng số thành viên"
+              value={stats.total}
+              icon="group"
+              iconTone="primary"
+            />
+            <StatCard
+              label="Chủ sở hữu & Quản lý"
+              value={stats.managers}
+              icon="admin_panel_settings"
+              iconTone="info"
+              valueClassName="text-primary"
+            />
+            <StatCard
+              label="Thành viên thường"
+              value={stats.regular}
+              icon="person"
+              iconTone="neutral"
+            />
           </div>
 
-          {/* Member Toolbar: Search, Role Filter */}
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 rounded-3xl border border-[#c1c9be]/40 bg-white p-4 shadow-2xs">
+          {/* Member Toolbar */}
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 rounded-2xl border border-border bg-card p-4 shadow-2xs">
             <div className="flex flex-1 flex-col sm:flex-row items-stretch sm:items-center gap-3">
-              {/* Search box */}
               <div className="relative flex-1 max-w-md">
-                <div className="pointer-events-none absolute left-3.5 top-2.5 text-[#717971]">
-                  <Icon name="search" className="text-[18px]" />
+                <div className="pointer-events-none absolute left-3.5 top-2.5 text-subtle-foreground">
+                  <Icon name="search" size={17} />
                 </div>
                 <input
-                  type="text"
+                  type="search"
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}
+                  aria-label="Tìm thành viên theo tên, username hoặc email"
                   placeholder="Tìm theo tên, username hoặc email..."
-                  className="w-full rounded-full border border-transparent bg-[#ecefe9] pl-10 pr-4 py-2 text-xs text-[#191c19] placeholder-[#717971] hover:border-[#0f6d3d]/30 hover:ring-1 hover:ring-[#0f6d3d]/20 focus:border-[#0f6d3d] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#0f6d3d]/20 transition-all duration-150"
+                  className="w-full h-9 rounded-xl border border-border bg-muted/70 pl-10 pr-4 text-xs text-foreground placeholder:text-subtle-foreground hover:border-border-strong focus:border-primary focus:bg-card focus:outline-none focus:ring-2 focus:ring-ring/20 transition-all duration-150"
                 />
               </div>
 
-              {/* Role filter */}
-              <div className="flex items-center gap-1.5 shrink-0 bg-[#ffffff] border border-[#c1c9be]/50 rounded-full px-3 py-1.5">
-                <span className="text-[11px] font-semibold text-[#717971]">Vai trò:</span>
+              <div className="flex items-center gap-1.5 shrink-0 bg-card border border-border rounded-xl px-3 py-1.5 focus-within:ring-2 focus-within:ring-ring/20 focus-within:border-primary">
+                <span className="text-[11px] font-semibold text-subtle-foreground">
+                  Vai trò:
+                </span>
                 <select
+                  aria-label="Lọc theo vai trò thành viên"
                   value={roleFilter}
-                  onChange={(e) => setRoleFilter(e.target.value as OrganizationRole | "ALL")}
-                  className="bg-transparent text-xs font-medium text-[#191c19] focus:outline-none cursor-pointer"
+                  onChange={(e) =>
+                    setRoleFilter(e.target.value as OrganizationRole | "ALL")
+                  }
+                  className="bg-transparent text-xs font-semibold text-foreground focus:outline-none cursor-pointer"
                 >
                   <option value="ALL">Tất cả vai trò</option>
                   <option value="OWNER">Chủ sở hữu</option>
@@ -870,46 +905,55 @@ export function OrganizationDetailView({
           </div>
 
           {/* Members Table */}
-          <div className="rounded-3xl border border-[#c1c9be]/40 bg-white shadow-xs overflow-hidden">
+          <div className="rounded-2xl border border-border bg-card shadow-xs overflow-hidden">
             {loading ? (
-              <div className="flex flex-col items-center justify-center py-16 text-[#717971] space-y-3">
-                <Spinner size="lg" className="text-[#0f6d3d]" />
-                <p className="text-xs font-medium">Đang tải danh sách thành viên...</p>
+              <div
+                role="status"
+                aria-live="polite"
+                className="flex flex-col items-center justify-center py-16 text-subtle-foreground space-y-3"
+              >
+                <Spinner size="lg" className="text-primary" />
+                <p className="text-xs font-medium">
+                  Đang tải danh sách thành viên...
+                </p>
               </div>
             ) : error ? (
-              <div className="p-8 text-center">
-                <div className="rounded-2xl border border-[#ba1a1a]/40 bg-[#ffdad6] p-4 text-xs text-[#410002] max-w-md mx-auto">
+              <div className="p-8 text-center max-w-md mx-auto space-y-3">
+                <Alert variant="error" className="text-left">
                   {error}
-                </div>
-                <div className="mt-3">
-                  <Button variant="text" onClick={fetchMembers}>
-                    Thử tải lại
-                  </Button>
-                </div>
+                </Alert>
+                <Button variant="outlined" size="sm" onClick={fetchMembers}>
+                  Thử tải lại
+                </Button>
               </div>
             ) : filteredMembers.length === 0 ? (
-              <div className="py-16 text-center text-[#717971] space-y-2">
-                <Icon name="group_off" className="text-[40px] text-[#c1c9be]" />
-                <div className="text-xs font-medium">Không tìm thấy thành viên nào phù hợp</div>
+              <div className="p-6">
+                <EmptyState
+                  icon="group_off"
+                  iconTone="neutral"
+                  title="Không tìm thấy thành viên nào phù hợp"
+                  description="Thử thay đổi từ khóa tìm kiếm hoặc bộ lọc vai trò."
+                />
               </div>
             ) : (
               <div className="overflow-x-auto">
                 <table className="w-full text-left border-collapse">
                   <thead>
-                    <tr className="border-b border-[#c1c9be]/30 bg-[#f2f5ef] text-[11px] font-bold uppercase tracking-wider text-[#414942]">
-                      <th className="py-4 pl-6 pr-4">Thành viên</th>
-                      <th className="py-4 px-4">Vai trò</th>
-                      <th className="py-4 px-4">Ngày tham gia</th>
-                      <th className="py-4 pl-4 pr-6 text-right">Thao tác</th>
+                    <tr className="border-b border-border bg-muted/70 text-[11px] font-bold uppercase tracking-wider text-muted-foreground">
+                      <th className="py-3.5 pl-6 pr-4">Thành viên</th>
+                      <th className="py-3.5 px-4">Vai trò</th>
+                      <th className="py-3.5 px-4">Ngày tham gia</th>
+                      <th className="py-3.5 pl-4 pr-6 text-right">Thao tác</th>
                     </tr>
                   </thead>
-                  <tbody className="divide-y divide-[#c1c9be]/20 text-xs">
+                  <tbody className="divide-y divide-border text-xs">
                     {filteredMembers.map((m) => {
-                      const isCurrentUserMember = currentUser?.id === m.user_id;
+                      const isCurrentUserMember =
+                        currentUser?.id === m.user_id;
                       const isMemberOwner = m.role === "OWNER";
-                      const isMemberOrgManager = m.role === "ORGANIZATION_MANAGER";
+                      const isMemberOrgManager =
+                        m.role === "ORGANIZATION_MANAGER";
 
-                      // Permissions
                       const canAssignPermissions = isOwner && !isMemberOwner;
                       const canTransferOwnership = isOwner && !isMemberOwner;
                       const canRemove =
@@ -936,60 +980,50 @@ export function OrganizationDetailView({
                       return (
                         <tr
                           key={m.id}
-                          className="hover:bg-[#191c19]/4 transition-colors"
+                          className="hover:bg-muted/40 transition-colors"
                         >
-                          {/* Member info */}
                           <td className="py-3.5 pl-6 pr-4">
                             <div className="flex items-center gap-3">
                               {m.avatar_url ? (
                                 <img
                                   src={m.avatar_url}
                                   alt={m.display_name || m.username}
-                                  className="h-9 w-9 rounded-full object-cover shrink-0 ring-1 ring-[#c1c9be]/50"
+                                  className="h-9 w-9 rounded-full object-cover shrink-0 ring-1 ring-border"
                                 />
                               ) : (
-                                <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[#191c19] text-xs font-bold text-white shadow-2xs">
+                                <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-slate-800 text-xs font-bold text-white">
                                   {initials}
                                 </div>
                               )}
                               <div className="min-w-0">
                                 <div className="flex items-center gap-1.5">
-                                  <span className="font-bold text-[#191c19] truncate">
+                                  <span className="font-bold text-foreground truncate">
                                     {m.display_name || m.username}
                                   </span>
                                   {isCurrentUserMember && (
-                                    <span className="rounded-full bg-[#d2f6dc] px-2 py-0.2 text-[10px] font-semibold text-[#00210d]">
-                                      Bạn
-                                    </span>
+                                    <Badge variant="primary">Bạn</Badge>
                                   )}
                                 </div>
-                                <div className="text-[11px] text-[#717971] truncate">
-                                  @{m.username} {m.email ? `• ${m.email}` : ""}
+                                <div className="text-[11px] text-subtle-foreground truncate">
+                                  @{m.username}{" "}
+                                  {m.email ? `• ${m.email}` : ""}
                                 </div>
                               </div>
                             </div>
                           </td>
 
-                          {/* Role badge */}
                           <td className="py-3.5 px-4 whitespace-nowrap">
-                            <span
-                              className={`inline-flex items-center rounded-full px-3 py-1 text-[11px] font-semibold ${getRoleBadgeStyle(
-                                m.role
-                              )}`}
-                            >
+                            <Badge variant={ROLE_BADGE_VARIANT[m.role]}>
                               {getRoleLabel(m.role)}
-                            </span>
+                            </Badge>
                           </td>
 
-                          {/* Joined date */}
-                          <td className="py-3.5 px-4 whitespace-nowrap text-[#717971]">
+                          <td className="py-3.5 px-4 whitespace-nowrap text-subtle-foreground">
                             {formattedJoinedDate}
                           </td>
 
-                          {/* Action buttons */}
                           <td className="py-3.5 pl-4 pr-6 text-right whitespace-nowrap">
                             <div className="inline-flex items-center justify-end gap-1.5">
-                              {/* OWNER Action: Phân quyền Dialog */}
                               {canAssignPermissions && (
                                 <Button
                                   variant="tonal"
@@ -1001,7 +1035,6 @@ export function OrganizationDetailView({
                                 </Button>
                               )}
 
-                              {/* OWNER Action: Chuyển quyền Chủ sở hữu */}
                               {canTransferOwnership && (
                                 <IconButton
                                   icon="move_up"
@@ -1014,11 +1047,10 @@ export function OrganizationDetailView({
                                     )
                                   }
                                   aria-label="Chuyển quyền Chủ sở hữu"
-                                  className="text-[#875200] hover:bg-[#875200]/10"
+                                  className="text-warning hover:bg-warning-soft"
                                 />
                               )}
 
-                              {/* Remove Member button */}
                               {canRemove && (
                                 <IconButton
                                   icon="delete"
@@ -1031,12 +1063,12 @@ export function OrganizationDetailView({
                                     )
                                   }
                                   aria-label="Xóa thành viên"
-                                  className="text-[#ba1a1a] hover:bg-[#ba1a1a]/10"
+                                  className="text-destructive hover:bg-destructive-soft"
                                 />
                               )}
 
                               {!canAssignPermissions && !canRemove && (
-                                <span className="text-xs text-[#717971] italic">
+                                <span className="text-xs text-subtle-foreground italic">
                                   {isMemberOwner ? "Chủ sở hữu" : "Xem"}
                                 </span>
                               )}
@@ -1053,16 +1085,16 @@ export function OrganizationDetailView({
         </div>
       )}
 
-      {/* Tab Content: Join Requests (Yêu cầu gia nhập) */}
+      {/* Tab Content: Join Requests */}
       {activeTab === "requests" && (
-        <div className="rounded-3xl border border-[#c1c9be]/40 bg-white p-6 md:p-8 shadow-xs">
-          <div className="flex items-center justify-between pb-4 border-b border-[#c1c9be]/30">
+        <div className="rounded-2xl border border-border bg-card p-6 md:p-8 shadow-xs">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-4 border-b border-border">
             <div>
-              <h2 className="text-lg font-bold text-[#191c19]">
-                Yêu cầu gia nhập phòng lab: {organization.name}
+              <h2 className="text-lg font-bold text-foreground">
+                Yêu cầu gia nhập: {organization.name}
               </h2>
-              <p className="text-xs text-[#717971] mt-0.5">
-                Danh sách người dùng xin tham gia phòng lab này cần được phê duyệt
+              <p className="text-xs text-muted-foreground mt-0.5">
+                Danh sách người dùng xin tham gia tổ chức này cần được phê duyệt
               </p>
             </div>
             <Button
@@ -1076,36 +1108,44 @@ export function OrganizationDetailView({
           </div>
 
           {loadingRequests ? (
-            <div className="flex flex-col items-center justify-center py-12 text-[#717971] space-y-2">
-              <Spinner size="md" className="text-[#0f6d3d]" />
+            <div
+              role="status"
+              aria-live="polite"
+              className="flex flex-col items-center justify-center py-12 text-subtle-foreground space-y-2"
+            >
+              <Spinner size="md" className="text-primary" />
               <span className="text-xs">Đang tải danh sách yêu cầu...</span>
             </div>
           ) : (
-            <div className="mt-6 space-y-4">
+            <div className="mt-6 space-y-3">
               {orgRequests.filter((r) => r.status === "PENDING").length > 0 ? (
                 orgRequests
                   .filter((r) => r.status === "PENDING")
                   .map((req) => (
                     <div
                       key={req.id}
-                      className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 rounded-2xl border border-[#c1c9be]/40 p-4.5 bg-[#f8faf8]"
+                      className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 rounded-xl border border-border p-4 bg-muted/40"
                     >
                       <div className="flex items-start gap-3">
-                        <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-[#ffdf99] text-[#261900] font-bold text-xs">
-                          {(req.creator_user_name || "U").slice(0, 2).toUpperCase()}
+                        <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-warning-soft text-on-warning-soft font-bold text-xs">
+                          {(req.creator_user_name || "U")
+                            .slice(0, 2)
+                            .toUpperCase()}
                         </div>
                         <div>
-                          <div className="text-sm font-bold text-[#191c19]">
+                          <div className="text-sm font-bold text-foreground">
                             {req.creator_user_name}
-                            <span className="text-xs font-normal text-[#717971] ml-2">
+                            <span className="text-xs font-normal text-subtle-foreground ml-2">
                               ({req.creator_user_email})
                             </span>
                           </div>
-                          <div className="text-xs text-[#717971] mt-0.5">
-                            Gửi yêu cầu lúc: {new Date(req.created_at).toLocaleString("vi-VN")}
+                          <div className="text-xs text-subtle-foreground mt-0.5">
+                            Gửi yêu cầu lúc:{" "}
+                            {new Date(req.created_at).toLocaleString("vi-VN")}
                           </div>
-                          <div className="text-xs text-[#414942] mt-1.5 italic bg-white p-2.5 rounded-xl border border-[#c1c9be]/30">
-                            &ldquo;{req.message || "Không có lời nhắn đi kèm."}&rdquo;
+                          <div className="text-xs text-muted-foreground mt-2 italic bg-card p-2.5 rounded-lg border border-border">
+                            &ldquo;{req.message || "Không có lời nhắn đi kèm."}
+                            &rdquo;
                           </div>
                         </div>
                       </div>
@@ -1130,33 +1170,37 @@ export function OrganizationDetailView({
                     </div>
                   ))
               ) : (
-                <div className="py-12 text-center text-[#717971] text-sm">
-                  Không có yêu cầu gia nhập nào đang chờ duyệt cho tổ chức này.
-                </div>
+                <EmptyState
+                  icon="inbox"
+                  iconTone="neutral"
+                  title="Không có yêu cầu gia nhập"
+                  description="Không có yêu cầu gia nhập nào đang chờ duyệt cho tổ chức này."
+                />
               )}
             </div>
           )}
         </div>
       )}
 
-      {/* Tab Content: Invites Management (Mời thành viên) */}
+      {/* Tab Content: Invites Management */}
       {activeTab === "invites" && canManage && (
         <div className="space-y-6">
           {/* Send Invite Form Card */}
           <form
             onSubmit={handleSendInvite}
-            className="rounded-3xl border border-[#c1c9be]/40 bg-white p-6 md:p-8 shadow-xs space-y-4"
+            className="rounded-2xl border border-border bg-card p-6 md:p-7 shadow-xs space-y-4"
           >
-            <div className="flex items-center gap-3 pb-3 border-b border-[#c1c9be]/30">
-              <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-[#d2f6dc] text-[#0f6d3d]">
+            <div className="flex items-center gap-3 pb-3 border-b border-border">
+              <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-primary-soft text-primary">
                 <Icon name="mail" size={20} />
               </div>
               <div>
-                <h2 className="text-base font-bold text-[#191c19]">
+                <h2 className="text-base font-bold text-foreground">
                   Mời thành viên vào tổ chức
                 </h2>
-                <p className="text-xs text-[#717971]">
-                  Nhập tên đăng nhập (username) hoặc địa chỉ email của người dùng trên hệ thống để gửi lời mời
+                <p className="text-xs text-muted-foreground">
+                  Nhập tên đăng nhập (username) hoặc địa chỉ email của người dùng
+                  trên hệ thống để gửi lời mời
                 </p>
               </div>
             </div>
@@ -1190,13 +1234,13 @@ export function OrganizationDetailView({
           </form>
 
           {/* Sent Invites List Card */}
-          <div className="rounded-3xl border border-[#c1c9be]/40 bg-white p-6 md:p-8 shadow-xs space-y-5">
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-4 border-b border-[#c1c9be]/30">
+          <div className="rounded-2xl border border-border bg-card p-6 md:p-7 shadow-xs space-y-5">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-4 border-b border-border">
               <div>
-                <h2 className="text-lg font-bold text-[#191c19]">
+                <h2 className="text-lg font-bold text-foreground">
                   Danh sách lời mời đã gửi
                 </h2>
-                <p className="text-xs text-[#717971] mt-0.5">
+                <p className="text-xs text-muted-foreground mt-0.5">
                   Theo dõi trạng thái phản hồi hoặc hủy các lời mời đang chờ
                 </p>
               </div>
@@ -1210,7 +1254,6 @@ export function OrganizationDetailView({
               </Button>
             </div>
 
-            {/* Filter Chips */}
             <div className="flex flex-wrap items-center gap-2">
               {(
                 [
@@ -1238,23 +1281,27 @@ export function OrganizationDetailView({
             </div>
 
             {loadingInvites ? (
-              <div className="flex flex-col items-center justify-center py-12 text-[#717971] space-y-2">
-                <Spinner size="md" className="text-[#0f6d3d]" />
+              <div
+                role="status"
+                aria-live="polite"
+                className="flex flex-col items-center justify-center py-12 text-subtle-foreground space-y-2"
+              >
+                <Spinner size="md" className="text-primary" />
                 <span className="text-xs">Đang tải danh sách lời mời...</span>
               </div>
             ) : invitesError ? (
-              <div className="p-6 text-center space-y-3">
-                <div className="rounded-2xl border border-[#ba1a1a]/40 bg-[#FEE2E2] p-4 text-xs text-[#991B1B] max-w-md mx-auto">
+              <div className="p-4 text-center max-w-md mx-auto space-y-3">
+                <Alert variant="error" className="text-left">
                   {invitesError}
-                </div>
-                <Button variant="text" onClick={fetchOrgInvites}>
+                </Alert>
+                <Button variant="outlined" size="sm" onClick={fetchOrgInvites}>
                   Thử tải lại
                 </Button>
               </div>
             ) : filteredOrgInvites.length > 0 ? (
               <div className="space-y-3">
                 {filteredOrgInvites.map((invite) => {
-                  const badge = getInviteStatusBadge(invite.status);
+                  const badge = INVITE_STATUS_BADGE[invite.status];
                   const receiverName =
                     invite.receiver_display_name ||
                     invite.receiver_username ||
@@ -1274,40 +1321,41 @@ export function OrganizationDetailView({
                   return (
                     <div
                       key={invite.id}
-                      className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 rounded-2xl border border-[#c1c9be]/40 p-4 bg-[#f8faf8] hover:bg-[#f2f5ef] transition-colors"
+                      className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 rounded-xl border border-border p-4 bg-muted/40 hover:bg-muted/70 transition-colors"
                     >
                       <div className="flex items-start gap-3 min-w-0">
                         {invite.receiver_avatar_url ? (
                           <img
                             src={invite.receiver_avatar_url}
                             alt={receiverName}
-                            className="h-10 w-10 rounded-full object-cover shrink-0 ring-1 ring-[#c1c9be]/50"
+                            className="h-10 w-10 rounded-full object-cover shrink-0 ring-1 ring-border"
                           />
                         ) : (
-                          <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-[#191c19] text-xs font-bold text-white">
+                          <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-slate-800 text-xs font-bold text-white">
                             {initials || "U"}
                           </div>
                         )}
                         <div className="min-w-0 space-y-1">
                           <div className="flex flex-wrap items-center gap-2">
-                            <span className="text-sm font-bold text-[#191c19] truncate">
+                            <span className="text-sm font-bold text-foreground truncate">
                               {receiverName}
                             </span>
-                            <span
-                              className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${badge.className}`}
-                            >
-                              <Icon name={badge.icon} size={13} />
-                              <span>{badge.label}</span>
-                            </span>
+                            <Badge variant={badge.variant} icon={badge.icon}>
+                              {badge.label}
+                            </Badge>
                           </div>
-                          <div className="text-xs text-[#717971] truncate">
+                          <div className="text-xs text-subtle-foreground truncate">
                             @{invite.receiver_username}
                             {invite.receiver_email
                               ? ` • ${invite.receiver_email}`
                               : ""}
                           </div>
-                          <div className="text-[11px] text-[#717971]">
-                            Người gửi: <strong className="text-[#414942]">{senderName}</strong> • Gửi lúc:{" "}
+                          <div className="text-[11px] text-subtle-foreground">
+                            Người gửi:{" "}
+                            <strong className="text-muted-foreground">
+                              {senderName}
+                            </strong>{" "}
+                            • Gửi lúc:{" "}
                             {new Date(invite.sent_at).toLocaleString("vi-VN", {
                               dateStyle: "short",
                               timeStyle: "short",
@@ -1350,15 +1398,12 @@ export function OrganizationDetailView({
                 })}
               </div>
             ) : (
-              <div className="flex flex-col items-center justify-center py-12 text-center text-[#717971]">
-                <Icon name="inbox" size={40} className="text-[#c1c9be]" />
-                <p className="mt-2 text-sm font-medium text-[#414942]">
-                  Chưa có lời mời nào trong trạng thái này.
-                </p>
-                <p className="mt-1 text-xs text-[#717971]">
-                  Sử dụng biểu mẫu phía trên để gửi lời mời tham gia tổ chức tới thành viên mới.
-                </p>
-              </div>
+              <EmptyState
+                icon="inbox"
+                iconTone="neutral"
+                title="Chưa có lời mời nào trong trạng thái này"
+                description="Sử dụng biểu mẫu phía trên để gửi lời mời tham gia tổ chức tới thành viên mới."
+              />
             )}
           </div>
         </div>

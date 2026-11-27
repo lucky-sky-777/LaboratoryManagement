@@ -1,4 +1,4 @@
-import React from "react";
+import React, { useId } from "react";
 import { Icon } from "./Icon";
 
 export interface TextFieldProps {
@@ -25,6 +25,9 @@ export interface TextFieldProps {
   autoComplete?: string;
 }
 
+/**
+ * Accessible form input / textarea primitive with auto-linked labels and validation states.
+ */
 export function TextField({
   label,
   error,
@@ -48,38 +51,42 @@ export function TextField({
   autoFocus,
   autoComplete,
 }: TextFieldProps) {
+  const generatedId = useId();
+  const fieldId = id || generatedId;
+  const helperId = `${fieldId}-helper`;
   const effectiveLeadingIcon = leadingIcon || icon;
   const hasError = Boolean(error);
+  const hasHelper = hasError || Boolean(supportingText);
 
   return (
     <div className={`w-full ${className}`}>
       {label && (
         <label
-          htmlFor={id}
-          className="block text-xs font-semibold text-[#191c19] mb-1.5"
+          htmlFor={fieldId}
+          className="block text-xs font-semibold text-foreground mb-1.5"
         >
-          {label} {required && <span className="text-[#ba1a1a]">*</span>}
+          {label} {required && <span className="text-destructive">*</span>}
         </label>
       )}
 
       <div
-        className={`relative flex items-center rounded-2xl bg-white border transition-all duration-150 ${
+        className={`relative flex items-center rounded-xl border transition-all duration-150 ${
           disabled
-            ? "border-[#c1c9be] bg-[#f0f4ef] text-[#717971] cursor-not-allowed"
+            ? "border-border bg-muted text-subtle-foreground cursor-not-allowed"
             : hasError
-            ? "border-[#ba1a1a] ring-2 ring-[#ba1a1a]/15"
-            : "border-[#717971] hover:border-[#0f6d3d] hover:ring-1 hover:ring-[#0f6d3d]/25 focus-within:border-[#0f6d3d] focus-within:ring-2 focus-within:ring-[#0f6d3d]/20"
+            ? "border-destructive bg-card ring-2 ring-destructive/15"
+            : "border-border-strong bg-card hover:border-slate-400 focus-within:border-primary focus-within:ring-2 focus-within:ring-ring/20"
         }`}
       >
         {effectiveLeadingIcon && (
-          <div className="pl-3.5 pr-1 flex items-center text-[#717971] pointer-events-none shrink-0">
-            <Icon name={effectiveLeadingIcon} size={20} />
+          <div className="pl-3.5 pr-1 flex items-center text-subtle-foreground pointer-events-none shrink-0">
+            <Icon name={effectiveLeadingIcon} size={18} />
           </div>
         )}
 
         {multiline ? (
           <textarea
-            id={id}
+            id={fieldId}
             name={name}
             rows={rows}
             value={value}
@@ -90,11 +97,13 @@ export function TextField({
             required={required}
             maxLength={maxLength}
             autoFocus={autoFocus}
-            className="w-full bg-transparent px-3.5 py-2.5 text-sm text-[#191c19] placeholder:text-[#717971] focus:outline-none resize-none disabled:cursor-not-allowed"
+            aria-invalid={hasError || undefined}
+            aria-describedby={hasHelper ? helperId : undefined}
+            className="w-full bg-transparent px-3.5 py-2.5 text-sm text-foreground placeholder:text-subtle-foreground focus:outline-none resize-none disabled:cursor-not-allowed"
           />
         ) : (
           <input
-            id={id}
+            id={fieldId}
             name={name}
             type={type}
             value={value}
@@ -106,7 +115,9 @@ export function TextField({
             maxLength={maxLength}
             autoFocus={autoFocus}
             autoComplete={autoComplete}
-            className="w-full bg-transparent px-3.5 py-2.5 text-sm text-[#191c19] placeholder:text-[#717971] focus:outline-none disabled:cursor-not-allowed"
+            aria-invalid={hasError || undefined}
+            aria-describedby={hasHelper ? helperId : undefined}
+            className="w-full bg-transparent px-3.5 py-2.5 text-sm text-foreground placeholder:text-subtle-foreground focus:outline-none disabled:cursor-not-allowed"
           />
         )}
 
@@ -118,12 +129,14 @@ export function TextField({
       </div>
 
       {hasError ? (
-        <p className="mt-1 text-xs text-[#ba1a1a] flex items-center gap-1 font-medium">
-          <Icon name="error" size={14} className="text-[#ba1a1a]" />
+        <p id={helperId} className="mt-1.5 text-xs text-destructive flex items-center gap-1 font-medium">
+          <Icon name="error" size={14} className="text-destructive" />
           <span>{error}</span>
         </p>
       ) : supportingText ? (
-        <p className="mt-1 text-[11px] text-[#717971]">{supportingText}</p>
+        <p id={helperId} className="mt-1.5 text-xs text-subtle-foreground">
+          {supportingText}
+        </p>
       ) : null}
     </div>
   );

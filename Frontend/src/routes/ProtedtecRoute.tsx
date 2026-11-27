@@ -2,6 +2,7 @@ import React from "react";
 import { Navigate, Outlet, useLocation } from "react-router";
 import { ACCESS_TOKEN, REFRESH_TOKEN } from "../constants/StorageKey";
 import { useAuth } from "../features/auth/context/AuthContext";
+import { Spinner } from "../components/ui";
 
 export const ProtectedRoute: React.FC = () => {
     const { isInitializing } = useAuth();
@@ -18,9 +19,13 @@ export const ProtectedRoute: React.FC = () => {
 
     if (isInitializing) {
         return (
-            <div className="min-h-screen bg-[#f8faf8] flex flex-col items-center justify-center gap-4">
-                <div className="h-10 w-10 animate-spin rounded-full border-3 border-[#0f6d3d] border-t-transparent" />
-                <p className="text-sm font-medium text-[#414942]">Đang tải thông tin người dùng...</p>
+            <div
+                role="status"
+                aria-live="polite"
+                className="min-h-screen bg-background flex flex-col items-center justify-center gap-3 text-muted-foreground"
+            >
+                <Spinner size="lg" className="text-primary" />
+                <p className="text-sm font-medium">Đang tải thông tin người dùng...</p>
             </div>
         );
     }

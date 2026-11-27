@@ -1,6 +1,6 @@
 import { useState, useRef, useEffect } from "react";
 import type { UserProfile } from "../../auth/types/AuthType";
-import { IconButton, Icon } from "../../../components/ui";
+import { IconButton, Icon, Badge } from "../../../components/ui";
 
 interface HeaderProps {
   user: UserProfile | null;
@@ -20,6 +20,7 @@ export function Header({
   user,
   onLogout,
   onToggleSidebar,
+  isSidebarOpen,
   searchQuery,
   onSearchChange,
   onOpenCreateModal,
@@ -34,7 +35,7 @@ export function Header({
   const addMenuRef = useRef<HTMLDivElement>(null);
   const userMenuRef = useRef<HTMLDivElement>(null);
 
-  // Close dropdowns when clicking outside
+  // Close dropdowns when clicking outside or pressing Escape
   useEffect(() => {
     const handleClickOutside = (event: MouseEvent) => {
       const target = event.target as Node;
@@ -46,8 +47,19 @@ export function Header({
       }
     };
 
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        setShowAddMenu(false);
+        setShowUserMenu(false);
+      }
+    };
+
     document.addEventListener("mousedown", handleClickOutside);
-    return () => document.removeEventListener("mousedown", handleClickOutside);
+    document.addEventListener("keydown", handleKeyDown);
+    return () => {
+      document.removeEventListener("mousedown", handleClickOutside);
+      document.removeEventListener("keydown", handleKeyDown);
+    };
   }, []);
 
   const displayName = user?.display_name || user?.username || "Nghiên cứu viên";
@@ -60,47 +72,49 @@ export function Header({
     .toUpperCase();
 
   return (
-    <header className="sticky top-0 z-30 flex h-16 w-full items-center justify-between border-b border-[#c1c9be]/40 bg-[#f8faf8]/95 px-3 md:px-5 backdrop-blur-md transition-colors">
-      {/* Left: Navigation Icon (Hamburger) + Brand Identity */}
+    <header className="sticky top-0 z-30 flex h-16 w-full items-center justify-between border-b border-border bg-card/85 px-3 md:px-5 backdrop-blur-md transition-colors">
+      {/* Left: Navigation Toggle + Brand Identity */}
       <div className="flex items-center gap-2 sm:gap-3">
         <IconButton
           icon="menu"
           onClick={onToggleSidebar}
+          aria-expanded={isSidebarOpen}
           aria-label="Thu gọn hoặc mở thanh điều hướng"
         />
 
-        {/* Brand Logo & Name */}
-        <div
+        <button
+          type="button"
           onClick={onNavigateHome}
-          className="flex items-center gap-2.5 cursor-pointer select-none group"
           title="Trang chủ LabClass"
+          className="flex items-center gap-2.5 cursor-pointer select-none group rounded-xl p-1 -m-1 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
         >
-          <div className="flex h-9 w-9 items-center justify-center rounded-2xl bg-[#0f6d3d] text-white shadow-xs transition-transform group-hover:scale-105">
-            <Icon name="science" className="text-[20px]" />
+          <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-primary text-on-primary shadow-xs transition-transform group-hover:scale-105">
+            <Icon name="science" size={20} />
           </div>
-          <div className="flex flex-col">
-            <span className="text-base font-bold tracking-tight text-[#191c19]">
-              Lab<span className="text-[#0f6d3d]">Class</span>
+          <div className="flex flex-col text-left">
+            <span className="text-base font-bold tracking-tight text-foreground leading-none">
+              Lab<span className="text-primary">Class</span>
             </span>
-            <span className="text-[10px] font-medium uppercase tracking-wider text-[#717971] hidden sm:block">
+            <span className="text-[10px] font-semibold uppercase tracking-wider text-subtle-foreground hidden sm:block mt-0.5">
               Quản lý Phòng Thí Nghiệm
             </span>
           </div>
-        </div>
+        </button>
       </div>
 
       {/* Middle: Search Bar */}
       <div className="mx-3 max-w-xl flex-1 hidden md:block">
         <div className="relative flex items-center">
-          <div className="pointer-events-none absolute left-3 flex items-center text-[#414942]">
-            <Icon name="search" className="text-[20px]" />
+          <div className="pointer-events-none absolute left-3.5 flex items-center text-subtle-foreground">
+            <Icon name="search" size={18} />
           </div>
           <input
-            type="text"
+            type="search"
             value={searchQuery}
             onChange={(e) => onSearchChange(e.target.value)}
+            aria-label="Tìm kiếm phòng lab, tổ chức, mã phòng"
             placeholder="Tìm kiếm phòng lab, tổ chức, mã phòng..."
-            className="w-full h-11 rounded-full border border-transparent bg-[#ecefe9] py-2 pl-11 pr-10 text-sm text-[#191c19] placeholder-[#717971] transition-all duration-150 hover:bg-[#e6e9e3] hover:border-[#0f6d3d]/30 hover:ring-1 hover:ring-[#0f6d3d]/20 focus:border-[#0f6d3d] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#0f6d3d]/20"
+            className="w-full h-10 rounded-xl border border-border bg-muted/70 py-2 pl-10 pr-10 text-sm text-foreground placeholder:text-subtle-foreground transition-all duration-150 hover:bg-muted hover:border-border-strong focus:border-primary focus:bg-card focus:outline-none focus:ring-2 focus:ring-ring/20"
           />
           {searchQuery && (
             <div className="absolute right-1">
@@ -115,141 +129,167 @@ export function Header({
         </div>
       </div>
 
-      {/* Right: Actions & User Profile Avatar */}
-      <div className="flex items-center gap-1.5 sm:gap-2">
-        {/* Add/Create Dropdown */}
+      {/* Right: Quick Actions & User Profile */}
+      <div className="flex items-center gap-2">
+        {/* Add/Join Dropdown */}
         <div className="relative" ref={addMenuRef}>
           <IconButton
             variant="tonal"
             icon="add"
-            onClick={() => setShowAddMenu((prev) => !prev)}
+            onClick={() => {
+              setShowAddMenu((prev) => !prev);
+              setShowUserMenu(false);
+            }}
+            aria-expanded={showAddMenu}
+            aria-haspopup="menu"
             aria-label="Tạo hoặc tham gia tổ chức"
           />
 
           {showAddMenu && (
-            <div className="absolute right-0 mt-2 w-60 rounded-3xl border border-[#c1c9be]/50 bg-[#ffffff] p-2 shadow-xl z-40">
+            <div
+              role="menu"
+              aria-label="Thao tác tổ chức"
+              className="absolute right-0 mt-2 w-64 rounded-2xl border border-border bg-card p-1.5 shadow-xl z-40 animate-scale-in"
+            >
               <button
                 type="button"
+                role="menuitem"
                 onClick={() => {
                   setShowAddMenu(false);
                   onOpenJoinModal();
                 }}
-                className="flex w-full items-center gap-3 rounded-2xl px-3.5 py-2.5 text-left text-sm text-[#191c19] hover:bg-[#ecefe9] transition-colors"
+                className="flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left text-sm text-foreground hover:bg-muted transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
               >
-                <div className="flex h-8 w-8 items-center justify-center rounded-xl bg-[#d2f6dc] text-[#0f6d3d]">
-                  <Icon name="group_add" className="text-[18px]" />
+                <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-info-soft text-on-info-soft">
+                  <Icon name="group_add" size={18} />
                 </div>
                 <div>
-                  <div className="font-medium">Tham gia tổ chức</div>
-                  <div className="text-xs text-[#717971]">Nhập mã mời từ lab</div>
+                  <div className="font-semibold text-sm">Tham gia tổ chức</div>
+                  <div className="text-xs text-subtle-foreground">
+                    Nhập mã mời từ lab
+                  </div>
                 </div>
               </button>
 
               <button
                 type="button"
+                role="menuitem"
                 onClick={() => {
                   setShowAddMenu(false);
                   onOpenCreateModal();
                 }}
-                className="flex w-full items-center gap-3 rounded-2xl px-3.5 py-2.5 text-left text-sm text-[#191c19] hover:bg-[#ecefe9] transition-colors"
+                className="flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left text-sm text-foreground hover:bg-muted transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
               >
-                <div className="flex h-8 w-8 items-center justify-center rounded-xl bg-[#d2f6dc] text-[#0f6d3d]">
-                  <Icon name="add_business" className="text-[18px]" />
+                <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-primary-soft text-primary">
+                  <Icon name="add_business" size={18} />
                 </div>
                 <div>
-                  <div className="font-medium">Tạo tổ chức mới</div>
-                  <div className="text-xs text-[#717971]">Thiết lập phòng lab hoặc nhóm</div>
+                  <div className="font-semibold text-sm">Tạo tổ chức mới</div>
+                  <div className="text-xs text-subtle-foreground">
+                    Thiết lập phòng lab hoặc nhóm
+                  </div>
                 </div>
               </button>
             </div>
           )}
         </div>
 
-        {/* Google Apps style Grid Icon Button */}
-        <div className="hidden sm:block">
-          <IconButton icon="apps" aria-label="Ứng dụng liên kết" />
-        </div>
-
         {/* User Profile Avatar Dropdown */}
         <div className="relative" ref={userMenuRef}>
           <button
             type="button"
-            onClick={() => setShowUserMenu((prev) => !prev)}
+            onClick={() => {
+              setShowUserMenu((prev) => !prev);
+              setShowAddMenu(false);
+            }}
+            aria-expanded={showUserMenu}
+            aria-haspopup="menu"
             aria-label="Tài khoản người dùng"
-            className="flex items-center gap-2 rounded-full p-0.5 transition hover:ring-2 hover:ring-[#0f6d3d]/30 focus-visible:outline-none"
+            className="flex items-center gap-2 rounded-full p-0.5 cursor-pointer transition hover:ring-2 hover:ring-primary/30 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
           >
             {user?.avatar_url ? (
               <img
                 src={user.avatar_url}
                 alt={displayName}
-                className="h-9 w-9 rounded-full object-cover ring-2 ring-[#0f6d3d]/20"
+                className="h-9 w-9 rounded-full object-cover ring-1 ring-border"
               />
             ) : (
-              <div className="flex h-9 w-9 items-center justify-center rounded-full bg-[#0f6d3d] text-xs font-bold text-white shadow-xs">
+              <div className="flex h-9 w-9 items-center justify-center rounded-full bg-primary text-xs font-bold text-on-primary shadow-xs">
                 {userInitials || "U"}
               </div>
             )}
           </button>
 
           {showUserMenu && (
-            <div className="absolute right-0 mt-2 w-72 rounded-3xl border border-[#c1c9be]/50 bg-[#ffffff] p-3 shadow-xl z-40">
-              <div className="flex items-center gap-3 border-b border-[#c1c9be]/30 pb-3 px-1">
+            <div
+              role="menu"
+              aria-label="Menu tài khoản"
+              className="absolute right-0 mt-2 w-72 rounded-2xl border border-border bg-card p-2 shadow-xl z-40 animate-scale-in"
+            >
+              <div className="flex items-center gap-3 border-b border-border pb-3 px-2 pt-1">
                 {user?.avatar_url ? (
                   <img
                     src={user.avatar_url}
                     alt={displayName}
-                    className="h-11 w-11 rounded-full object-cover ring-2 ring-[#0f6d3d]/20"
+                    className="h-11 w-11 rounded-full object-cover ring-1 ring-border shrink-0"
                   />
                 ) : (
-                  <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-[#0f6d3d] text-sm font-bold text-white">
+                  <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-primary text-sm font-bold text-on-primary">
                     {userInitials || "U"}
                   </div>
                 )}
                 <div className="min-w-0 flex-1">
-                  <p className="truncate text-sm font-semibold text-[#191c19]">{displayName}</p>
-                  <p className="truncate text-xs text-[#717971]">{user?.email || "Chưa có email"}</p>
-                  <span className="mt-1 inline-flex items-center rounded-full bg-[#d2f6dc] px-2 py-0.5 text-[10px] font-medium text-[#00210d]">
-                    Nghiên cứu viên
-                  </span>
+                  <p className="truncate text-sm font-semibold text-foreground">
+                    {displayName}
+                  </p>
+                  <p className="truncate text-xs text-subtle-foreground">
+                    {user?.email || "Chưa có email"}
+                  </p>
+                  <div className="mt-1.5">
+                    <Badge variant="primary">Nghiên cứu viên</Badge>
+                  </div>
                 </div>
               </div>
 
-              <div className="py-2 text-xs text-[#191c19] space-y-1">
+              <div className="py-1.5 space-y-0.5">
                 <button
                   type="button"
+                  role="menuitem"
                   onClick={() => {
                     setShowUserMenu(false);
                     onNavigateProfile?.();
                   }}
-                  className="flex w-full items-center gap-3 rounded-full px-3.5 py-2 hover:bg-[#ecefe9] text-[#191c19] transition-colors"
+                  className="flex w-full items-center gap-3 rounded-xl px-3 py-2 text-sm font-medium text-foreground hover:bg-muted transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                 >
-                  <Icon name="person" className="text-[18px] text-[#717971]" />
-                  <span className="font-medium text-sm">Hồ sơ cá nhân</span>
+                  <Icon name="person" size={18} className="text-subtle-foreground" />
+                  <span>Hồ sơ cá nhân</span>
                 </button>
                 <button
                   type="button"
+                  role="menuitem"
                   onClick={() => {
                     setShowUserMenu(false);
                     onNavigateSettings?.();
                   }}
-                  className="flex w-full items-center gap-3 rounded-full px-3.5 py-2 hover:bg-[#ecefe9] text-[#191c19] transition-colors"
+                  className="flex w-full items-center gap-3 rounded-xl px-3 py-2 text-sm font-medium text-foreground hover:bg-muted transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                 >
-                  <Icon name="settings" className="text-[18px] text-[#717971]" />
-                  <span className="font-medium text-sm">Cài đặt hệ thống</span>
+                  <Icon name="settings" size={18} className="text-subtle-foreground" />
+                  <span>Cài đặt hệ thống</span>
                 </button>
               </div>
 
-              <div className="border-t border-[#c1c9be]/30 pt-1.5 px-1">
+              <div className="border-t border-border pt-1.5">
                 <button
                   type="button"
+                  role="menuitem"
                   onClick={() => {
                     setShowUserMenu(false);
                     onLogout();
                   }}
-                  className="flex w-full items-center gap-3 rounded-full px-3.5 py-2 text-[#ba1a1a] transition-colors hover:bg-[#ba1a1a]/8"
+                  className="flex w-full items-center gap-3 rounded-xl px-3 py-2 text-sm font-medium text-destructive transition-colors hover:bg-destructive-soft cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-destructive"
                 >
-                  <Icon name="logout" className="text-[18px] text-[#ba1a1a]" />
-                  <span className="font-medium text-sm">Đăng xuất</span>
+                  <Icon name="logout" size={18} className="text-destructive" />
+                  <span>Đăng xuất</span>
                 </button>
               </div>
             </div>

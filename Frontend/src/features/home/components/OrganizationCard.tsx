@@ -1,6 +1,6 @@
 import type { OrganizationItemDTO } from "../types/organization";
 import { isManagerRole, getRoleLabel } from "../types/organization";
-import { Button, Icon } from "../../../components/ui";
+import { Badge, Button, Icon, type BadgeVariant } from "../../../components/ui";
 
 interface OrganizationCardProps {
   organization: OrganizationItemDTO;
@@ -12,46 +12,39 @@ interface OrganizationCardProps {
   onEditOrg?: (org: OrganizationItemDTO) => void;
 }
 
+const ROLE_BADGE_VARIANT: Record<
+  OrganizationItemDTO["user_role"],
+  BadgeVariant
+> = {
+  OWNER: "warning",
+  ORGANIZATION_MANAGER: "primary",
+  LABORATORY_MANAGER: "info",
+  MEMBER: "neutral",
+};
+
+const THEME_GRADIENTS: Record<
+  NonNullable<OrganizationItemDTO["theme_color"]>,
+  string
+> = {
+  emerald: "from-emerald-600 via-emerald-700 to-emerald-900",
+  blue: "from-blue-600 via-blue-700 to-blue-900",
+  indigo: "from-indigo-600 via-indigo-700 to-indigo-900",
+  purple: "from-violet-600 via-violet-700 to-violet-900",
+  amber: "from-amber-600 via-amber-700 to-amber-900",
+  teal: "from-teal-600 via-teal-700 to-teal-900",
+};
+
 export function OrganizationCard({
   organization,
   onEnter,
+  onCopyCode,
   onViewRequests,
 }: OrganizationCardProps) {
   const isManager = isManagerRole(organization.user_role);
 
-  // Role Badge Styling
-  const getRoleBadgeStyle = (role: OrganizationItemDTO["user_role"]) => {
-    switch (role) {
-      case "OWNER":
-        return "bg-[#ffdf99] text-[#261900]";
-      case "ORGANIZATION_MANAGER":
-        return "bg-[#d2f6dc] text-[#00210d]";
-      case "LABORATORY_MANAGER":
-        return "bg-[#c0e9f8] text-[#001f27]";
-      case "MEMBER":
-        return "bg-[#ecefe9] text-[#414942]";
-    }
-  };
-
-  // Themed Gradients
-  const getThemeGradient = (theme?: OrganizationItemDTO["theme_color"]) => {
-    switch (theme) {
-      case "emerald":
-        return "from-[#0f6d3d] via-[#09522c] to-[#04331a]";
-      case "blue":
-        return "from-[#006399] via-[#004b75] to-[#003250]";
-      case "indigo":
-        return "from-[#3e5aa9] via-[#2d4380] to-[#1a2d59]";
-      case "purple":
-        return "from-[#7c4d7e] via-[#603962] to-[#442345]";
-      case "amber":
-        return "from-[#875200] via-[#693f00] to-[#4b2c00]";
-      case "teal":
-        return "from-[#006a6a] via-[#005050] to-[#003737]";
-      default:
-        return "from-[#4f6354] via-[#3a4b3e] to-[#27342b]";
-    }
-  };
+  const bannerGradient = organization.theme_color
+    ? THEME_GRADIENTS[organization.theme_color]
+    : "from-slate-600 via-slate-700 to-slate-900";
 
   const creatorName = organization.creator_display_name || "Chủ nhiệm phòng";
   const creatorInitials = creatorName
@@ -71,35 +64,28 @@ export function OrganizationCard({
     : "Mới tham gia";
 
   return (
-    <div className="group relative flex flex-col justify-between rounded-3xl border border-[#c1c9be]/40 bg-[#ffffff] shadow-xs transition-all duration-200 hover:-translate-y-1 hover:shadow-md z-10">
+    <article className="group relative flex flex-col justify-between rounded-2xl border border-border bg-card shadow-xs transition-all duration-200 hover:-translate-y-0.5 hover:border-primary/30 hover:shadow-md">
       {/* Top Banner */}
       <div
-        className={`relative flex h-38 flex-col justify-between rounded-t-3xl p-4 bg-gradient-to-br ${getThemeGradient(
-          organization.theme_color
-        )} text-white`}
+        className={`relative flex h-36 flex-col justify-between rounded-t-2xl p-4 bg-gradient-to-br ${bannerGradient} text-white overflow-hidden`}
       >
-        {/* Subtle decorative background pattern */}
-        <div className="pointer-events-none absolute inset-0 overflow-hidden rounded-t-3xl">
-          <div className="pointer-events-none absolute -right-6 -bottom-6 opacity-10">
-            <svg className="h-32 w-32" fill="currentColor" viewBox="0 0 24 24">
-              <path d="M19 8l-4 4h3c0 3.31-2.69 6-6 6-1.01 0-1.97-.25-2.8-.7l-1.46 1.46C8.97 19.54 10.43 20 12 20c4.42 0 8-3.58 8-8h3l-4-4zM6 12c0-3.31 2.69-6 6-6 1.01 0 1.97.25 2.8.7l1.46-1.46C15.03 4.46 13.57 4 12 4c-4.42 0-8 3.58-8 8H1l4 4 4-4H6z" />
-            </svg>
-          </div>
-        </div>
+        {/* Subtle geometric accent */}
+        <div className="pointer-events-none absolute -right-8 -top-8 h-32 w-32 rounded-full bg-white/10" />
+        <div className="pointer-events-none absolute -right-4 -bottom-10 h-24 w-24 rounded-full bg-black/10" />
 
-        {/* Top Header Row: Chips */}
-        <div className="flex items-start justify-between gap-2 z-10">
+        {/* Privacy & Code Pills */}
+        <div className="relative z-10 flex items-center justify-between gap-2">
           <div className="flex items-center gap-1.5 flex-wrap">
-            {/* Privacy Chip */}
-            <span className="inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[11px] font-medium tracking-wide bg-black/25 backdrop-blur-md text-white border border-white/20">
+            <span className="inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[11px] font-medium bg-black/25 backdrop-blur-md text-white border border-white/20">
               <Icon
                 name={organization.privacy === "PUBLIC" ? "public" : "lock"}
-                className="text-[14px]"
+                size={13}
               />
-              <span>{organization.privacy === "PUBLIC" ? "Công khai" : "Riêng tư"}</span>
+              <span>
+                {organization.privacy === "PUBLIC" ? "Công khai" : "Riêng tư"}
+              </span>
             </span>
 
-            {/* Code Chip */}
             <span className="font-mono text-[11px] font-bold tracking-wider bg-black/25 backdrop-blur-md px-2.5 py-0.5 rounded-full text-white border border-white/20">
               {organization.code}
             </span>
@@ -107,101 +93,109 @@ export function OrganizationCard({
         </div>
 
         {/* Title */}
-        <div className="z-10 mt-1">
+        <div className="relative z-10 mt-1">
           <button
             type="button"
             onClick={() => onEnter(organization)}
-            className="group/title block text-left"
+            className="group/title block w-full text-left rounded-lg cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white focus-visible:ring-offset-2 focus-visible:ring-offset-slate-900"
           >
-            <h3 className="line-clamp-2 text-lg font-bold leading-tight tracking-tight text-white transition-opacity group-hover/title:opacity-90">
+            <h3 className="line-clamp-2 text-base sm:text-lg font-bold leading-snug tracking-tight text-white transition-opacity group-hover/title:opacity-90">
               {organization.name}
             </h3>
           </button>
         </div>
 
-        {/* Bottom Banner Row: Creator Display Name & Overlapping Avatar */}
-        <div className="flex items-end justify-between z-10 pt-1">
+        {/* Creator Info */}
+        <div className="relative z-10 flex items-end justify-between pt-1">
           <div className="truncate pr-2">
-            <span className="text-[10px] uppercase tracking-wider text-white/70 block">
+            <span className="text-[10px] uppercase tracking-wider text-white/75 block">
               Người tạo
             </span>
-            <span className="truncate text-xs font-semibold text-white drop-shadow-xs">
+            <span className="truncate text-xs font-semibold text-white">
               {creatorName}
             </span>
           </div>
 
-          <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full border-2 border-white bg-[#191c19] text-xs font-bold text-white shadow-md">
+          <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full border-2 border-white/90 bg-slate-900 text-xs font-bold text-white shadow-sm">
             {creatorInitials}
           </div>
         </div>
       </div>
 
-      {/* Middle Card Content */}
+      {/* Card Body */}
       <div className="flex flex-1 flex-col justify-between p-4 space-y-3.5">
         <div>
-          <div className="flex items-center justify-between gap-2 mb-2">
-            {/* Role Chip */}
-            <span
-              className={`inline-flex items-center rounded-full px-3 py-1 text-[11px] font-semibold tracking-wide ${getRoleBadgeStyle(
-                organization.user_role
-              )}`}
-            >
+          <div className="flex items-center justify-between gap-2 mb-2.5">
+            <Badge variant={ROLE_BADGE_VARIANT[organization.user_role]}>
               {getRoleLabel(organization.user_role)}
-            </span>
+            </Badge>
 
-            <span className="text-[11px] text-[#717971]">
+            <span className="text-[11px] text-subtle-foreground">
               Gia nhập: {formattedJoinedDate}
             </span>
           </div>
 
-          {/* Description */}
-          <p className="line-clamp-2 text-xs text-[#414942] leading-relaxed">
+          <p className="line-clamp-2 text-xs text-muted-foreground leading-relaxed min-h-[2.4rem]">
             {organization.description || "Chưa có mô tả cho tổ chức này."}
           </p>
         </div>
 
-        {/* Statistics container */}
-        <div className="grid grid-cols-2 gap-2 rounded-2xl bg-[#f2f5ef] p-2.5 text-center">
+        {/* Quick Stats Strip */}
+        <div className="grid grid-cols-2 gap-2 rounded-xl bg-muted/70 border border-border/60 p-2.5 text-center">
           <div>
-            <div className="text-base font-bold text-[#191c19]">{organization.members_count}</div>
-            <div className="text-[10px] font-medium text-[#717971]">Thành viên</div>
+            <div className="text-base font-bold text-foreground">
+              {organization.members_count}
+            </div>
+            <div className="text-[10px] font-medium text-subtle-foreground uppercase tracking-wide">
+              Thành viên
+            </div>
           </div>
-          <div className="border-l border-[#c1c9be]/50">
-            <div className="text-base font-bold text-[#191c19] capitalize">
+          <div className="border-l border-border">
+            <div className="text-base font-bold text-foreground">
               {organization.privacy === "PUBLIC" ? "Công khai" : "Riêng tư"}
             </div>
-            <div className="text-[10px] font-medium text-[#717971]">Phạm vi</div>
+            <div className="text-[10px] font-medium text-subtle-foreground uppercase tracking-wide">
+              Phạm vi
+            </div>
           </div>
         </div>
 
-        {/* Notification Banner for Pending Join Requests */}
-        {isManager && organization.pending_requests_count && organization.pending_requests_count > 0 ? (
-          <div
+        {/* Pending Join Requests Alert Button */}
+        {isManager &&
+        organization.pending_requests_count &&
+        organization.pending_requests_count > 0 ? (
+          <button
+            type="button"
             onClick={() => onViewRequests && onViewRequests(organization)}
-            className="flex cursor-pointer items-center justify-between gap-2 rounded-2xl bg-[#ffdad6] p-2.5 transition hover:brightness-95"
+            className="flex w-full cursor-pointer items-center justify-between gap-2 rounded-xl border border-destructive/20 bg-destructive-soft px-3 py-2 text-left transition hover:brightness-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-destructive"
           >
-            <div className="flex items-center gap-2">
-              <span className="flex h-5 w-5 items-center justify-center rounded-full bg-[#ba1a1a] text-xs text-white font-bold">
+            <div className="flex items-center gap-2 min-w-0">
+              <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-destructive text-[11px] text-white font-bold">
                 !
               </span>
-              <span className="text-xs font-semibold text-[#410002]">
-                {organization.pending_requests_count} yêu cầu tham gia chờ duyệt
+              <span className="text-xs font-semibold text-on-destructive-soft truncate">
+                {organization.pending_requests_count} yêu cầu chờ duyệt
               </span>
             </div>
-            <span className="text-xs font-bold text-[#ba1a1a] underline">Duyệt ngay →</span>
-          </div>
+            <span className="text-xs font-bold text-destructive shrink-0">
+              Duyệt ngay →
+            </span>
+          </button>
         ) : null}
       </div>
 
       {/* Card Footer */}
-      <div className="flex items-center justify-between border-t border-[#c1c9be]/30 bg-[#f8faf8] px-4 py-3 rounded-b-3xl">
-        <div className="flex items-center gap-1.5 text-xs text-[#717971]">
-          <span className="font-mono text-[11px] font-semibold text-[#414942] bg-[#ffffff] px-2.5 py-1 rounded-full border border-[#c1c9be]/50">
-            Mã: {organization.code}
-          </span>
-        </div>
+      <div className="flex items-center justify-between border-t border-border bg-muted/35 px-4 py-3 rounded-b-2xl">
+        <button
+          type="button"
+          onClick={() => onCopyCode?.(organization.code)}
+          title="Sao chép mã tổ chức"
+          className="inline-flex items-center gap-1.5 font-mono text-[11px] font-semibold text-muted-foreground bg-card px-2.5 py-1 rounded-lg border border-border hover:border-border-strong hover:text-foreground transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+        >
+          <span>{organization.code}</span>
+          <Icon name="content_copy" size={12} className="text-subtle-foreground" />
+        </button>
 
-        {/* Button */}
         <Button
           variant="filled"
           trailingIcon="arrow_forward"
@@ -211,6 +205,6 @@ export function OrganizationCard({
           Vào tổ chức
         </Button>
       </div>
-    </div>
+    </article>
   );
 }
