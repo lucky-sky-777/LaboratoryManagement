@@ -25,6 +25,7 @@ function App() {
 						<Route path="/laboratories/:id" element={<HomePage />} />
 						<Route path="/laboratories/:id/:tab" element={<HomePage />} />
 						<Route path="/requests" element={<HomePage />} />
+						<Route path="/invites" element={<HomePage />} />
 						<Route path="/laboratories/requests" element={<Navigate to="/requests" replace />} />
 						<Route path="/join-requests" element={<Navigate to="/requests" replace />} />
 						<Route path="/settings" element={<HomePage />} />

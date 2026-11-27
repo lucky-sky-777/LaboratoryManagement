@@ -35,6 +35,16 @@ export class OrganizationJoinRequestApi {
   }
 
   /**
+   * Alias cho getOrgJoinRequests: Lấy danh sách yêu cầu gia nhập theo tổ chức
+   */
+  public static async getByOrganization(
+    orgId: number,
+    status?: JoinRequestStatus
+  ): Promise<ResponseDTO<JoinRequestResponse[]>> {
+    return this.getOrgJoinRequests(orgId, status);
+  }
+
+  /**
    * Lấy danh sách các yêu cầu gia nhập do chính mình gửi
    */
   public static async getMyJoinRequests(

@@ -17,7 +17,12 @@ export const ProtectedRoute: React.FC = () => {
     }
 
     if (isInitializing) {
-        return <div>Đang tải thông tin người dùng...</div>;
+        return (
+            <div className="min-h-screen bg-[#f8faf8] flex flex-col items-center justify-center gap-4">
+                <div className="h-10 w-10 animate-spin rounded-full border-3 border-[#0f6d3d] border-t-transparent" />
+                <p className="text-sm font-medium text-[#414942]">Đang tải thông tin người dùng...</p>
+            </div>
+        );
     }
 
     return <Outlet />;

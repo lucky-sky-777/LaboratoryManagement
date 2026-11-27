@@ -17,7 +17,11 @@ import {
 import { OrganizationApi } from "../../organizations/api/OrganizationApi";
 import { OrganizationUserApi } from "../../organizations/api/OrganizationUserApi";
 import { OrganizationJoinRequestApi } from "../../organizations/api/OrganizationJoinRequestApi";
+import { OrganizationInviteApi } from "../../organizations/api/OrganizationInviteApi";
+import { MyInvitesView } from "../../organizations/components/MyInvitesView";
+import { Button, Icon, FilterChip, Spinner } from "../../../components/ui";
 import type {
+  OrganizationInviteResponse,
   OrganizationItemDTO,
   OrganizationJoinRequestEntity,
   OrganizationPrivacy,
@@ -41,7 +45,7 @@ function getThemeForOrg(orgId: number): NonNullable<OrganizationItemDTO["theme_c
   return THEME_COLORS[Math.abs(orgId) % THEME_COLORS.length];
 }
 
-function HomePage() {
+export function HomePage() {
   const { user, signout } = useAuth();
   const navigate = useNavigate();
   const location = useLocation();
@@ -49,16 +53,19 @@ function HomePage() {
 
   // Route-derived active states
   const selectedOrgId = id ? Number(id) : null;
-  const activeView: "all" | "requests" | "settings" | "profile" = useMemo(() => {
+  const activeView: "all" | "requests" | "invites" | "settings" | "profile" = useMemo(() => {
     if (location.pathname.startsWith("/requests")) return "requests";
+    if (location.pathname.startsWith("/invites")) return "invites";
     if (location.pathname.startsWith("/settings")) return "settings";
     if (location.pathname.startsWith("/profile")) return "profile";
     return "all";
   }, [location.pathname]);
 
   const activeTab: OrganizationDetailTab = useMemo(() => {
+    if (tab === "labs") return "labs";
     if (tab === "members") return "members";
     if (tab === "requests") return "requests";
+    if (tab === "invites") return "invites";
     return "overview";
   }, [tab]);
 
@@ -66,6 +73,7 @@ function HomePage() {
   const [organizations, setOrganizations] = useState<OrganizationItemDTO[]>([]);
   const [directOrg, setDirectOrg] = useState<OrganizationItemDTO | null>(null);
   const [joinRequests, setJoinRequests] = useState<OrganizationJoinRequestEntity[]>([]);
+  const [myInvites, setMyInvites] = useState<OrganizationInviteResponse[]>([]);
   const [isLoading, setIsLoading] = useState(true);
 
   // Filters & Search
@@ -121,28 +129,23 @@ function HomePage() {
               orgDetail = orgRes.data;
             }
           } catch {
-            // Ignore individual fetch failure
+            // Ignore single fetch failure
           }
 
-          // Count members
           try {
-            const memRes = await OrganizationUserApi.getMembers(m.organization_id);
-            if (memRes.success && memRes.data) {
-              membersCount = memRes.data.length;
+            const membersRes = await OrganizationUserApi.getMembers(m.organization_id);
+            if (membersRes.success && membersRes.data) {
+              membersCount = membersRes.data.length;
             }
           } catch {
             // Ignore
           }
 
-          // If manager/owner, fetch pending requests count
           if (isManagerRole(m.role)) {
             try {
-              const reqRes = await OrganizationJoinRequestApi.getOrgJoinRequests(
-                m.organization_id,
-                "PENDING"
-              );
+              const reqRes = await OrganizationJoinRequestApi.getByOrganization(m.organization_id);
               if (reqRes.success && reqRes.data) {
-                pendingRequestsCount = reqRes.data.length;
+                pendingRequestsCount = reqRes.data.filter((r) => r.status === "PENDING").length;
               }
             } catch {
               // Ignore
@@ -151,13 +154,13 @@ function HomePage() {
 
           return {
             id: m.organization_id,
-            name: orgDetail?.name || m.organization_name,
+            name: orgDetail?.name || `Tổ chức #${m.organization_id}`,
             description: orgDetail?.description || "",
-            code: orgDetail?.code || m.organization_code,
+            code: orgDetail?.code || "LAB",
             privacy: orgDetail?.privacy || "PRIVATE",
             creator_user_id: orgDetail?.creator_id || 0,
             created_at: orgDetail?.created_at || m.joined_at,
-            user_role: m.role as OrganizationRole,
+            user_role: m.role,
             user_joined_at: m.joined_at,
             creator_display_name: orgDetail?.creator?.display_name || orgDetail?.creator?.username || "Chủ nhiệm phòng",
             creator_email: orgDetail?.creator?.email || "",
@@ -171,27 +174,27 @@ function HomePage() {
 
       setOrganizations(orgItems);
 
-      // 3. Fetch all join requests for organizations managed by this user
-      const managedOrgIds = orgItems
-        .filter((o) => isManagerRole(o.user_role))
-        .map((o) => o.id);
-
+      // 3. Collect pending join requests across all managed organizations
       const allRequests: OrganizationJoinRequestEntity[] = [];
       await Promise.all(
-        managedOrgIds.map(async (orgId) => {
+        orgItems.map(async (org) => {
           try {
-            const reqRes = await OrganizationJoinRequestApi.getOrgJoinRequests(orgId);
+            if (!isManagerRole(org.user_role)) return;
+            const reqRes = await OrganizationJoinRequestApi.getByOrganization(org.id);
             if (reqRes.success && reqRes.data) {
               reqRes.data.forEach((r) => {
                 allRequests.push({
                   id: r.id,
                   organization_id: r.organization_id,
-                  message: r.message,
                   creator_user_id: r.creator_user_id,
-                  creator_user_name: r.creator_display_name || r.creator_username,
-                  creator_user_email: r.creator_email,
-                  created_at: r.created_at,
                   status: r.status,
+                  message: r.message,
+                  created_at: r.created_at,
+                  creator_user_name:
+                    r.creator_display_name ||
+                    r.creator_username ||
+                    `Người dùng #${r.creator_user_id}`,
+                  creator_user_email: r.creator_email || "Chưa có email",
                   actor_user_id: r.actor_user_id,
                   actor_username: r.actor_username,
                   actor_display_name: r.actor_display_name,
@@ -207,6 +210,16 @@ function HomePage() {
       );
 
       setJoinRequests(allRequests);
+
+      // 4. Fetch received organization invitations for the current user
+      try {
+        const myInvitesRes = await OrganizationInviteApi.getMyInvites();
+        if (myInvitesRes.success && myInvitesRes.data) {
+          setMyInvites(myInvitesRes.data);
+        }
+      } catch {
+        // Ignore
+      }
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : "Không thể tải dữ liệu tổ chức.";
       showToast(msg);
@@ -220,12 +233,11 @@ function HomePage() {
   }, [loadData]);
 
   // Handlers for organization actions
-  const handleCreateOrg = async (newOrgData: Omit<OrganizationItemDTO, "id">) => {
+  const handleCreateOrg = async (newOrgData: Omit<OrganizationItemDTO, "id" | "code">) => {
     try {
       const res = await OrganizationApi.create({
         name: newOrgData.name,
         description: newOrgData.description,
-        code: newOrgData.code,
         privacy: newOrgData.privacy,
       });
 
@@ -306,6 +318,36 @@ function HomePage() {
       }
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : "Từ chối yêu cầu thất bại.";
+      showToast(msg);
+    }
+  };
+
+  const handleApproveInvite = async (inviteId: number) => {
+    try {
+      const res = await OrganizationInviteApi.approve(inviteId);
+      if (res.success) {
+        showToast("Đã chấp nhận lời mời và gia nhập tổ chức thành công!");
+        await loadData();
+      } else {
+        showToast(res.message || "Chấp nhận lời mời thất bại.");
+      }
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : "Chấp nhận lời mời thất bại.";
+      showToast(msg);
+    }
+  };
+
+  const handleRejectInvite = async (inviteId: number) => {
+    try {
+      const res = await OrganizationInviteApi.reject(inviteId);
+      if (res.success) {
+        showToast("Đã từ chối lời mời tham gia tổ chức.");
+        await loadData();
+      } else {
+        showToast(res.message || "Từ chối lời mời thất bại.");
+      }
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : "Từ chối lời mời thất bại.";
       showToast(msg);
     }
   };
@@ -417,9 +459,13 @@ function HomePage() {
       .reduce((sum, o) => sum + (o.pending_requests_count || 0), 0);
   }, [organizations]);
 
+  const totalPendingInvites = useMemo(() => {
+    return myInvites.filter((inv) => inv.status === "PENDING").length;
+  }, [myInvites]);
+
   return (
-    <div className="min-h-screen bg-[#F8FAFC] text-slate-800 flex flex-col antialiased">
-      {/* Top Google Classroom Navigation Header */}
+    <div className="min-h-screen bg-[#f8faf8] text-[#191c19] flex flex-col antialiased">
+      {/* Top Navigation Header */}
       <Header
         user={user}
         onLogout={handleLogout}
@@ -434,9 +480,9 @@ function HomePage() {
         onNavigateProfile={() => navigate("/profile")}
       />
 
-      {/* Main Container with Left Sidebar & Right Grid */}
+      {/* Main Container with Left Sidebar & Right Content */}
       <div className="flex flex-1 items-start">
-        {/* Left Navigation Sidebar */}
+        {/* Left Navigation Drawer */}
         <Sidebar
           organizations={organizations}
           isOpen={isSidebarOpen}
@@ -453,6 +499,8 @@ function HomePage() {
           onSelectView={(view) => {
             if (view === "requests") {
               navigate("/requests");
+            } else if (view === "invites") {
+              navigate("/invites");
             } else if (view === "settings") {
               navigate("/settings");
             } else if (view === "profile") {
@@ -462,39 +510,34 @@ function HomePage() {
             }
           }}
           totalPendingRequests={totalPendingRequests}
+          totalPendingInvites={totalPendingInvites}
         />
 
         {/* Right Main Content Area */}
         <main className="flex-1 w-full min-w-0 p-4 sm:p-6 lg:p-8">
-          {/* Toast Notification */}
+          {/* Snackbar Notification */}
           {toastMessage && (
-            <div className="fixed bottom-6 right-6 z-50 flex items-center gap-2.5 rounded-xl bg-slate-900 px-4 py-3 text-sm font-medium text-white shadow-2xl animate-in slide-in-from-bottom-3 duration-200">
-              <svg className="h-4 w-4 text-emerald-400 shrink-0" fill="none" viewBox="0 0 24 24" strokeWidth="2.5" stroke="currentColor">
-                <path strokeLinecap="round" strokeLinejoin="round" d="m4.5 12.75 6 6 9-13.5" />
-              </svg>
+            <div className="fixed bottom-6 right-6 z-50 flex items-center gap-3 rounded-2xl bg-[#2e312e] px-4 py-3 text-sm font-medium text-[#eff1eb] shadow-xl">
+              <Icon name="check_circle" size={18} className="text-[#85d89b]" />
               <span>{toastMessage}</span>
             </div>
           )}
 
-          {/* View: Join Requests Management (organization_join_requests) */}
+          {/* View: Join Requests Management */}
           {activeView === "requests" && (
-            <div className="rounded-2xl border border-slate-200 bg-white p-6 md:p-8 shadow-xs">
-              <div className="flex items-center justify-between pb-4 border-b border-slate-100">
+            <div className="rounded-3xl border border-[#c1c9be]/40 bg-white p-6 md:p-8 shadow-xs">
+              <div className="flex items-center justify-between pb-4 border-b border-[#c1c9be]/30">
                 <div>
-                  <h1 className="text-xl font-bold text-slate-900">
+                  <h1 className="text-xl font-bold text-[#191c19]">
                     Quản lý yêu cầu gia nhập
                   </h1>
-                  <p className="text-sm text-slate-500">
+                  <p className="text-sm text-[#717971]">
                     Danh sách người dùng xin tham gia các tổ chức mà bạn quản lý
                   </p>
                 </div>
-                <button
-                  type="button"
-                  onClick={() => navigate("/")}
-                  className="rounded-xl border border-slate-200 px-3.5 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50 transition"
-                >
-                  ← Về danh sách tổ chức
-                </button>
+                <Button variant="outlined" icon="arrow_back" onClick={() => navigate("/")}>
+                  Về danh sách tổ chức
+                </Button>
               </div>
 
               <div className="mt-6 space-y-4">
@@ -506,49 +549,41 @@ function HomePage() {
                       return (
                         <div
                           key={req.id}
-                          className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 rounded-xl border border-slate-200/90 p-4 bg-slate-50/50"
+                          className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 rounded-2xl border border-[#c1c9be]/40 p-4 bg-[#f2f5ef]"
                         >
                           <div className="flex items-start gap-3">
-                            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-emerald-100 text-emerald-800 font-bold text-xs">
+                            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-[#d2f6dc] text-[#00210d] font-bold text-xs">
                               {(req.creator_user_name || "U").slice(0, 2).toUpperCase()}
                             </div>
                             <div>
-                              <div className="text-sm font-bold text-slate-900">
+                              <div className="text-sm font-bold text-[#191c19]">
                                 {req.creator_user_name}
-                                <span className="text-xs font-normal text-slate-400 ml-2">
+                                <span className="text-xs font-normal text-[#717971] ml-2">
                                   ({req.creator_user_email})
                                 </span>
                               </div>
-                              <div className="text-xs font-semibold text-emerald-700 mt-0.5">
+                              <div className="text-xs font-semibold text-[#0f6d3d] mt-0.5">
                                 Tổ chức: {org?.name} [{org?.code}]
                               </div>
-                              <div className="text-xs text-slate-600 mt-1 italic bg-white p-2 rounded border border-slate-100">
-                                "{req.message || "Không có lời nhắn đi kèm."}"
+                              <div className="text-xs text-[#414942] mt-1 italic bg-white p-2.5 rounded-xl border border-[#c1c9be]/30">
+                                &ldquo;{req.message || "Không có lời nhắn đi kèm."}&rdquo;
                               </div>
                             </div>
                           </div>
 
                           <div className="flex items-center gap-2 shrink-0 self-end sm:self-center">
-                            <button
-                              type="button"
-                              onClick={() => handleRejectRequest(req.id, "Từ chối")}
-                              className="rounded-lg border border-red-200 px-3 py-1.5 text-xs font-semibold text-red-600 hover:bg-red-50 transition"
-                            >
+                            <Button variant="outlined" onClick={() => handleRejectRequest(req.id, "Từ chối")}>
                               Từ chối
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => handleApproveRequest(req.id)}
-                              className="rounded-lg bg-emerald-600 px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-emerald-700 transition"
-                            >
+                            </Button>
+                            <Button variant="filled" icon="check" onClick={() => handleApproveRequest(req.id)}>
                               Phê duyệt
-                            </button>
+                            </Button>
                           </div>
                         </div>
                       );
                     })
                 ) : (
-                  <div className="py-12 text-center text-slate-400">
+                  <div className="py-12 text-center text-[#717971]">
                     Không có yêu cầu gia nhập nào đang chờ duyệt.
                   </div>
                 )}
@@ -556,42 +591,49 @@ function HomePage() {
             </div>
           )}
 
+          {/* View: User Received Invitations */}
+          {activeView === "invites" && (
+            <MyInvitesView
+              invites={myInvites}
+              isLoading={isLoading}
+              onBack={() => navigate("/")}
+              onApprove={handleApproveInvite}
+              onReject={handleRejectInvite}
+            />
+          )}
+
           {/* View: Settings */}
           {activeView === "settings" && (
-            <div className="rounded-2xl border border-slate-200 bg-white p-6 md:p-8 shadow-xs">
-              <div className="flex items-center justify-between pb-4 border-b border-slate-100 mb-6">
+            <div className="rounded-3xl border border-[#c1c9be]/40 bg-white p-6 md:p-8 shadow-xs">
+              <div className="flex items-center justify-between pb-4 border-b border-[#c1c9be]/30 mb-6">
                 <div>
-                  <h1 className="text-xl font-bold text-slate-900">Cài đặt hệ thống Laboratory</h1>
-                  <p className="text-sm text-slate-500">Tùy chỉnh phân quyền, phạm vi truy cập và thông báo</p>
+                  <h1 className="text-xl font-bold text-[#191c19]">Cài đặt hệ thống LabClass</h1>
+                  <p className="text-sm text-[#717971]">Tùy chỉnh phân quyền, phạm vi truy cập và thông báo</p>
                 </div>
-                <button
-                  type="button"
-                  onClick={() => navigate("/")}
-                  className="rounded-xl border border-slate-200 px-3.5 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50 transition"
-                >
-                  ← Về danh sách tổ chức
-                </button>
+                <Button variant="outlined" icon="arrow_back" onClick={() => navigate("/")}>
+                  Về danh sách tổ chức
+                </Button>
               </div>
 
               <div className="space-y-6 max-w-2xl">
-                <div className="flex items-center justify-between border-b border-slate-100 pb-4">
+                <div className="flex items-center justify-between border-b border-[#c1c9be]/20 pb-4">
                   <div>
-                    <div className="text-sm font-semibold text-slate-800">Tự động duyệt yêu cầu phòng PUBLIC</div>
-                    <div className="text-xs text-slate-500">
+                    <div className="text-sm font-semibold text-[#191c19]">Tự động duyệt yêu cầu phòng PUBLIC</div>
+                    <div className="text-xs text-[#717971]">
                       Cho phép người dùng có mã phòng PUBLIC tham gia trực tiếp không cần tạo yêu cầu chờ duyệt
                     </div>
                   </div>
-                  <input type="checkbox" defaultChecked className="h-4 w-4 rounded accent-emerald-600" />
+                  <input type="checkbox" defaultChecked className="h-5 w-5 rounded-md accent-[#0f6d3d] cursor-pointer" />
                 </div>
 
-                <div className="flex items-center justify-between border-b border-slate-100 pb-4">
+                <div className="flex items-center justify-between border-b border-[#c1c9be]/20 pb-4">
                   <div>
-                    <div className="text-sm font-semibold text-slate-800">Thông báo khi có yêu cầu mới</div>
-                    <div className="text-xs text-slate-500">
-                      Hiển thị biểu tượng badge số lượng yêu cầu trên thẻ tổ chức và sidebar
+                    <div className="text-sm font-semibold text-[#191c19]">Thông báo khi có yêu cầu mới</div>
+                    <div className="text-xs text-[#717971]">
+                      Hiển thị biểu tượng badge số lượng yêu cầu trên thẻ tổ chức và thanh điều hướng
                     </div>
                   </div>
-                  <input type="checkbox" defaultChecked className="h-4 w-4 rounded accent-emerald-600" />
+                  <input type="checkbox" defaultChecked className="h-5 w-5 rounded-md accent-[#0f6d3d] cursor-pointer" />
                 </div>
               </div>
             </div>
@@ -609,8 +651,8 @@ function HomePage() {
           {activeView === "all" && (
             selectedOrgId !== null ? (
               isLoading && !accessedOrg ? (
-                <div className="flex flex-col items-center justify-center py-20 text-slate-400 space-y-3">
-                  <div className="h-8 w-8 animate-spin rounded-full border-2 border-emerald-600 border-t-transparent" />
+                <div className="flex flex-col items-center justify-center py-20 text-[#717971] space-y-3">
+                  <Spinner size="lg" className="text-[#0f6d3d]" />
                   <p className="text-xs font-medium">Đang tải thông tin tổ chức...</p>
                 </div>
               ) : accessedOrg ? (
@@ -632,86 +674,61 @@ function HomePage() {
                   onViewRequests={handleOpenRequestsModal}
                 />
               ) : (
-                <div className="flex flex-col items-center justify-center rounded-2xl border-2 border-dashed border-slate-200 bg-white p-12 text-center">
-                  <div className="flex h-16 w-16 items-center justify-center rounded-2xl bg-amber-50 text-amber-600 mb-4">
-                    <svg className="h-8 w-8" fill="none" viewBox="0 0 24 24" strokeWidth="1.75" stroke="currentColor">
-                      <path strokeLinecap="round" strokeLinejoin="round" d="M12 9v3.75m9-.75a9 9 0 1 1-18 0 9 9 0 0 1 18 0Zm-9 3.75h.008v.008H12v-.008Z" />
-                    </svg>
+                <div className="flex flex-col items-center justify-center rounded-3xl border-2 border-dashed border-[#c1c9be] bg-white p-12 text-center">
+                  <div className="flex h-16 w-16 items-center justify-center rounded-2xl bg-[#ffdad6] text-[#ba1a1a] mb-4">
+                    <Icon name="error" size={32} className="text-[#ba1a1a]" />
                   </div>
-                  <h3 className="text-base font-bold text-slate-800">Không tìm thấy tổ chức</h3>
-                  <p className="mt-1 text-xs sm:text-sm text-slate-500 max-w-md">
+                  <h3 className="text-base font-bold text-[#191c19]">Không tìm thấy tổ chức</h3>
+                  <p className="mt-1 text-xs sm:text-sm text-[#717971] max-w-md">
                     Tổ chức với mã số #{selectedOrgId} không tồn tại hoặc bạn chưa được thêm vào tổ chức này.
                   </p>
-                  <button
-                    type="button"
-                    onClick={() => navigate("/")}
-                    className="mt-5 rounded-xl bg-emerald-600 px-4 py-2 text-xs font-semibold text-white hover:bg-emerald-700 transition"
-                  >
-                    ← Quay lại danh sách tổ chức
-                  </button>
+                  <div className="mt-5">
+                    <Button variant="filled" icon="arrow_back" onClick={() => navigate("/")}>
+                      Quay lại danh sách tổ chức
+                    </Button>
+                  </div>
                 </div>
               )
             ) : (
               <div className="space-y-6">
-                {/* Header Toolbar: Filter Tabs & Sorting */}
+                {/* Header Toolbar: Filter Chips & Sorting */}
                 <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
                   <div>
-                    <div className="flex items-center gap-2">
-                      <h1 className="text-xl sm:text-2xl font-bold tracking-tight text-slate-900">
-                        Tất cả tổ chức & Phòng thí nghiệm
-                      </h1>
-                    </div>
-                    <p className="mt-1 text-xs sm:text-sm text-slate-500">
+                    <h1 className="text-xl sm:text-2xl font-bold tracking-tight text-[#191c19]">
+                      Tất cả tổ chức & Phòng thí nghiệm
+                    </h1>
+                    <p className="mt-1 text-xs sm:text-sm text-[#717971]">
                       Phân loại theo vai trò và phạm vi truy cập
                     </p>
                   </div>
 
-                  {/* Filter Controls */}
-                  <div className="flex flex-wrap items-center gap-2">
-                    {/* Segmented Role Tabs */}
-                    <div className="inline-flex rounded-xl bg-slate-100 p-1 border border-slate-200/80">
-                      <button
-                        type="button"
+                  {/* Filter Controls with Chips */}
+                  <div className="flex flex-wrap items-center gap-3">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <FilterChip
+                        label={`Tất cả (${organizations.length})`}
+                        selected={filterTab === "all"}
                         onClick={() => setFilterTab("all")}
-                        className={`rounded-lg px-3 py-1.5 text-xs font-semibold transition ${
-                          filterTab === "all"
-                            ? "bg-white text-slate-900 shadow-xs"
-                            : "text-slate-600 hover:text-slate-900"
-                        }`}
-                      >
-                        Tất cả ({organizations.length})
-                      </button>
-                      <button
-                        type="button"
+                      />
+                      <FilterChip
+                        label={`Đang quản lý (${managedCount})`}
+                        selected={filterTab === "managed"}
                         onClick={() => setFilterTab("managed")}
-                        className={`rounded-lg px-3 py-1.5 text-xs font-semibold transition ${
-                          filterTab === "managed"
-                            ? "bg-white text-emerald-800 shadow-xs"
-                            : "text-slate-600 hover:text-slate-900"
-                        }`}
-                      >
-                        Đang quản lý ({managedCount})
-                      </button>
-                      <button
-                        type="button"
+                      />
+                      <FilterChip
+                        label={`Đã tham gia (${joinedCount})`}
+                        selected={filterTab === "joined"}
                         onClick={() => setFilterTab("joined")}
-                        className={`rounded-lg px-3 py-1.5 text-xs font-semibold transition ${
-                          filterTab === "joined"
-                            ? "bg-white text-emerald-800 shadow-xs"
-                            : "text-slate-600 hover:text-slate-900"
-                        }`}
-                      >
-                        Đã tham gia ({joinedCount})
-                      </button>
+                      />
                     </div>
 
-                    {/* Privacy Filter Dropdown (PUBLIC / PRIVATE) */}
-                    <div className="flex items-center gap-1.5 bg-white border border-slate-200 rounded-xl px-2.5 py-1.5">
-                      <span className="text-[11px] font-semibold text-slate-400">Phạm vi:</span>
+                    {/* Privacy Filter Dropdown */}
+                    <div className="flex items-center gap-1.5 bg-white border border-[#c1c9be]/50 rounded-full px-3 py-1.5 shadow-2xs">
+                      <span className="text-[11px] font-semibold text-[#717971]">Phạm vi:</span>
                       <select
                         value={privacyFilter}
                         onChange={(e) => setPrivacyFilter(e.target.value as OrganizationPrivacy | "ALL")}
-                        className="bg-transparent text-xs font-medium text-slate-700 focus:outline-none cursor-pointer"
+                        className="bg-transparent text-xs font-medium text-[#191c19] focus:outline-none cursor-pointer"
                       >
                         <option value="ALL">Tất cả</option>
                         <option value="PUBLIC">Công khai</option>
@@ -720,39 +737,25 @@ function HomePage() {
                     </div>
 
                     {/* Sort Dropdown */}
-                    <div className="flex items-center gap-1.5 bg-white border border-slate-200 rounded-xl px-2.5 py-1.5">
-                      <svg className="h-4 w-4 text-slate-400" fill="none" viewBox="0 0 24 24" strokeWidth="2" stroke="currentColor">
-                        <path strokeLinecap="round" strokeLinejoin="round" d="M3 7.5 7.5 3m0 0L12 7.5M7.5 3v13.5m13.5 0L16.5 21m0 0L12 16.5m4.5 4.5V7.5" />
-                      </svg>
+                    <div className="flex items-center gap-1.5 bg-white border border-[#c1c9be]/50 rounded-full px-3 py-1.5 shadow-2xs">
+                      <Icon name="sort" size={16} className="text-[#717971]" />
                       <select
                         value={sortBy}
                         onChange={(e) => setSortBy(e.target.value as SortOption)}
-                        className="bg-transparent text-xs font-medium text-slate-700 focus:outline-none cursor-pointer"
+                        className="bg-transparent text-xs font-medium text-[#191c19] focus:outline-none cursor-pointer"
                       >
                         <option value="name">Tên tổ chức A-Z</option>
                         <option value="members">Nhiều thành viên nhất</option>
                         <option value="joined_at">Mới tham gia gần đây</option>
                       </select>
                     </div>
-
-                    {/* Quick Action Button */}
-                    <button
-                      type="button"
-                      onClick={() => setIsCreateModalOpen(true)}
-                      className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-600 px-3.5 py-2 text-xs font-semibold text-white shadow-sm hover:bg-emerald-700 transition"
-                    >
-                      <svg className="h-4 w-4" fill="none" viewBox="0 0 24 24" strokeWidth="2.5" stroke="currentColor">
-                        <path strokeLinecap="round" strokeLinejoin="round" d="M12 4.5v15m7.5-7.5h-15" />
-                      </svg>
-                      <span>Tạo tổ chức</span>
-                    </button>
                   </div>
                 </div>
 
                 {/* Grid or Loading / Empty */}
                 {isLoading ? (
-                  <div className="flex flex-col items-center justify-center py-20 text-slate-400 space-y-3">
-                    <div className="h-8 w-8 animate-spin rounded-full border-2 border-emerald-600 border-t-transparent" />
+                  <div className="flex flex-col items-center justify-center py-20 text-[#717971] space-y-3">
+                    <Spinner size="lg" className="text-[#0f6d3d]" />
                     <p className="text-xs font-medium">Đang tải danh sách tổ chức...</p>
                   </div>
                 ) : filteredOrganizations.length > 0 ? (
@@ -771,35 +774,28 @@ function HomePage() {
                     ))}
                   </div>
                 ) : (
-                  <div className="flex flex-col items-center justify-center rounded-2xl border-2 border-dashed border-slate-200 bg-white p-12 text-center">
-                    <div className="flex h-16 w-16 items-center justify-center rounded-2xl bg-emerald-50 text-emerald-600 mb-4">
-                      <svg className="h-8 w-8" fill="none" viewBox="0 0 24 24" strokeWidth="1.75" stroke="currentColor">
-                        <path strokeLinecap="round" strokeLinejoin="round" d="M21 21l-5.197-5.197m0 0A7.5 7.5 0 105.196 5.196a7.5 7.5 0 0010.607 10.607z" />
-                      </svg>
+                  <div className="flex flex-col items-center justify-center rounded-3xl border-2 border-dashed border-[#c1c9be] bg-white p-12 text-center">
+                    <div className="flex h-16 w-16 items-center justify-center rounded-2xl bg-[#d2f6dc] text-[#0f6d3d] mb-4">
+                      <Icon name="search_off" size={36} className="text-[#0f6d3d]" />
                     </div>
-                    <h3 className="text-base font-bold text-slate-800">Không tìm thấy tổ chức phù hợp</h3>
-                    <p className="mt-1 text-xs sm:text-sm text-slate-500 max-w-md">
+                    <h3 className="text-base font-bold text-[#191c19]">Không tìm thấy tổ chức phù hợp</h3>
+                    <p className="mt-1 text-xs sm:text-sm text-[#717971] max-w-md">
                       Không có tổ chức nào khớp với bộ lọc vai trò, phạm vi truy cập hoặc từ khóa tìm kiếm.
                     </p>
                     <div className="mt-5 flex gap-3">
-                      <button
-                        type="button"
+                      <Button
+                        variant="outlined"
                         onClick={() => {
                           setSearchQuery("");
                           setFilterTab("all");
                           setPrivacyFilter("ALL");
                         }}
-                        className="rounded-xl border border-slate-200 px-4 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50"
                       >
                         Xóa bộ lọc
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => setIsCreateModalOpen(true)}
-                        className="rounded-xl bg-emerald-600 px-4 py-2 text-xs font-semibold text-white hover:bg-emerald-700"
-                      >
-                        + Tạo tổ chức mới
-                      </button>
+                      </Button>
+                      <Button icon="add" onClick={() => setIsCreateModalOpen(true)}>
+                        Tạo tổ chức mới
+                      </Button>
                     </div>
                   </div>
                 )}
@@ -808,6 +804,18 @@ function HomePage() {
           )}
         </main>
       </div>
+
+      {/* Floating Action Button (FAB) - Clean single element */}
+      {activeView === "all" && selectedOrgId === null && (
+        <button
+          type="button"
+          onClick={() => setIsCreateModalOpen(true)}
+          className="fixed bottom-6 right-6 z-30 hidden sm:inline-flex items-center gap-2.5 rounded-2xl bg-[#0f6d3d] text-white px-5 py-3.5 text-sm font-semibold shadow-md hover:shadow-lg hover:bg-[#0c5931] active:scale-95 transition-all cursor-pointer"
+        >
+          <Icon name="add" size={20} />
+          <span>Tạo tổ chức</span>
+        </button>
+      )}
 
       {/* Modals */}
       <CreateOrgModal

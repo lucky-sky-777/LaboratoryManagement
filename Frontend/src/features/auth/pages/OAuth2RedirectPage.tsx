@@ -1,8 +1,9 @@
 import { useEffect, useState, useRef } from "react";
-import { useSearchParams, useNavigate, Link } from "react-router";
+import { useSearchParams, useNavigate } from "react-router";
 import { useAuth } from "../context/AuthContext";
 import { AuthApi } from "../api/AuthApi";
 import { HttpError } from "../../../services/http/HttpError";
+import { Button, Icon, Spinner } from "../../../components/ui";
 
 function OAuth2RedirectPage() {
     const [searchParams] = useSearchParams();
@@ -64,86 +65,48 @@ function OAuth2RedirectPage() {
     }, [searchParams, loginWithTokens, navigate]);
 
     return (
-        <main className="min-h-screen bg-[#F8FAF9] flex flex-col justify-center items-center py-12 px-4 sm:px-6 lg:px-8 font-sans antialiased selection:bg-green-100 selection:text-green-800">
-            <div className="w-full max-w-md bg-white rounded-2xl shadow-sm border border-[#E2E8E4] p-8 text-center">
+        <main className="min-h-screen bg-[#f8faf8] flex flex-col justify-center items-center py-12 px-4 sm:px-6 lg:px-8 font-sans antialiased selection:bg-[#d2f6dc] selection:text-[#00210d]">
+            <div className="w-full max-w-md bg-white rounded-3xl shadow-sm border border-[#c1c9be]/50 p-8 text-center">
                 {isProcessing ? (
                     <div className="py-8 space-y-4">
-                        <div className="inline-flex items-center justify-center w-14 h-14 rounded-full bg-green-50 border border-green-200 text-green-600 mb-2">
-                            <svg
-                                className="animate-spin h-7 w-7 text-green-600"
-                                fill="none"
-                                viewBox="0 0 24 24"
-                                aria-hidden="true"
-                            >
-                                <circle
-                                    className="opacity-25"
-                                    cx="12"
-                                    cy="12"
-                                    r="10"
-                                    stroke="currentColor"
-                                    strokeWidth="4"
-                                />
-                                <path
-                                    className="opacity-75"
-                                    fill="currentColor"
-                                    d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"
-                                />
-                            </svg>
+                        <div className="inline-flex items-center justify-center w-16 h-16 rounded-2xl bg-[#d2f6dc] text-[#0f6d3d] mb-2 shadow-xs">
+                            <Spinner size="lg" className="text-[#0f6d3d]" />
                         </div>
-                        <h2 className="text-xl font-bold text-[#17211B]">
+                        <h2 className="text-xl font-bold text-[#191c19]">
                             Đang xử lý đăng nhập Google...
                         </h2>
-                        <p className="text-sm text-[#647067]">
+                        <p className="text-sm text-[#717971]">
                             Vui lòng đợi trong giây lát, hệ thống đang đồng bộ và xác thực thông tin tài khoản của bạn.
                         </p>
                     </div>
                 ) : (
                     <div className="py-4 space-y-5">
-                        <div className="inline-flex items-center justify-center w-14 h-14 rounded-full bg-red-50 border border-red-200 text-red-600 mb-1">
-                            <svg
-                                className="w-7 h-7 text-red-600"
-                                fill="none"
-                                viewBox="0 0 24 24"
-                                strokeWidth="2"
-                                stroke="currentColor"
-                                aria-hidden="true"
-                            >
-                                <path
-                                    strokeLinecap="round"
-                                    strokeLinejoin="round"
-                                    d="M12 9v3.75m9-.75a9 9 0 1 1-18 0 9 9 0 0 1 18 0Zm-9 3.75h.008v.008H12v-.008Z"
-                                />
-                            </svg>
+                        <div className="inline-flex items-center justify-center w-16 h-16 rounded-2xl bg-[#ffdad6] text-[#ba1a1a] mb-1">
+                            <Icon name="error" className="text-[36px] text-[#ba1a1a]" />
                         </div>
                         <div>
-                            <h2 className="text-xl font-bold text-[#17211B]">
+                            <h2 className="text-xl font-bold text-[#191c19]">
                                 Đăng nhập Google không thành công
                             </h2>
-                            <p className="mt-2 text-sm text-red-600 bg-red-50 border border-red-100 rounded-lg p-3">
+                            <p className="mt-2 text-sm text-[#ba1a1a] bg-[#ffdad6] border border-[#ba1a1a]/30 rounded-2xl p-3.5">
                                 {errorMessage}
                             </p>
                         </div>
 
                         <div className="flex flex-col gap-2.5 pt-2">
-                            <Link
-                                to="/signin"
-                                className="w-full h-11 px-4 flex items-center justify-center rounded-lg text-sm font-medium text-white bg-green-600 hover:bg-green-700 active:bg-green-800 transition-colors shadow-xs"
-                            >
+                            <Button variant="filled" icon="login" onClick={() => navigate("/signin")}>
                                 Về trang Đăng nhập
-                            </Link>
-                            <Link
-                                to="/signup"
-                                className="w-full h-11 px-4 flex items-center justify-center rounded-lg text-sm font-medium text-[#17211B] bg-white border border-[#E2E8E4] hover:bg-[#F8FAF9] transition-colors"
-                            >
+                            </Button>
+                            <Button variant="outlined" icon="person_add" onClick={() => navigate("/signup")}>
                                 Về trang Đăng ký
-                            </Link>
+                            </Button>
                         </div>
                     </div>
                 )}
             </div>
 
-            <footer className="mt-8 text-center text-xs text-[#8A948D]">
-                Hệ thống Quản lý Phòng thí nghiệm &bull; An toàn &amp; Bảo mật
+            <footer className="mt-8 text-center text-xs text-[#717971]">
+                Hệ thống Quản lý Phòng thí nghiệm LabClass
             </footer>
         </main>
     );

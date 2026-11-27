@@ -1,5 +1,6 @@
 import type { OrganizationItemDTO } from "../types/organization";
 import { isManagerRole, getRoleLabel } from "../types/organization";
+import { Icon, Divider } from "../../../components/ui";
 
 interface SidebarProps {
   organizations: OrganizationItemDTO[];
@@ -7,9 +8,10 @@ interface SidebarProps {
   onCloseMobile: () => void;
   selectedOrgId: number | null;
   onSelectOrg: (id: number | null) => void;
-  activeView: "all" | "requests" | "settings" | "profile";
-  onSelectView: (view: "all" | "requests" | "settings" | "profile") => void;
+  activeView: "all" | "requests" | "invites" | "settings" | "profile";
+  onSelectView: (view: "all" | "requests" | "invites" | "settings" | "profile") => void;
   totalPendingRequests?: number;
+  totalPendingInvites?: number;
 }
 
 export function Sidebar({
@@ -21,29 +23,27 @@ export function Sidebar({
   activeView,
   onSelectView,
   totalPendingRequests: _totalPendingRequests,
+  totalPendingInvites = 0,
 }: SidebarProps) {
-  // Categorize based on database schema role:
-  // Managers: OWNER, ORGANIZATION_MANAGER, LABORATORY_MANAGER
-  // Members: MEMBER
   const managedOrgs = organizations.filter((org) => isManagerRole(org.user_role));
   const joinedOrgs = organizations.filter((org) => org.user_role === "MEMBER");
 
   const getThemeBgColor = (theme?: OrganizationItemDTO["theme_color"]) => {
     switch (theme) {
       case "emerald":
-        return "bg-emerald-600";
+        return "bg-[#0f6d3d]";
       case "blue":
-        return "bg-blue-600";
+        return "bg-[#006399]";
       case "indigo":
-        return "bg-indigo-600";
+        return "bg-[#3e5aa9]";
       case "purple":
-        return "bg-purple-600";
+        return "bg-[#7c4d7e]";
       case "amber":
-        return "bg-amber-600";
+        return "bg-[#875200]";
       case "teal":
-        return "bg-teal-600";
+        return "bg-[#006a6a]";
       default:
-        return "bg-slate-600";
+        return "bg-[#4f6354]";
     }
   };
 
@@ -66,10 +66,10 @@ export function Sidebar({
           onSelectView("all");
         }}
         title={`${org.name} (${org.code}) - ${getRoleLabel(org.user_role)}`}
-        className={`group flex w-full items-center gap-3 rounded-r-full py-2.5 pl-4 pr-3 text-left transition-colors duration-150 ${
+        className={`group mx-2 flex w-[calc(100%-1rem)] items-center gap-3 rounded-full py-2.5 px-3.5 text-left transition-colors duration-150 ${
           isSelected
-            ? "bg-emerald-50 text-emerald-900 font-semibold border-l-4 border-emerald-600"
-            : "text-slate-700 hover:bg-slate-100/80 border-l-4 border-transparent"
+            ? "bg-[#d2f6dc] text-[#00210d] font-semibold shadow-xs"
+            : "text-[#414942] hover:bg-[#191c19]/8 hover:text-[#191c19]"
         }`}
       >
         {/* Circle with initial letters */}
@@ -83,11 +83,11 @@ export function Sidebar({
 
         {/* Text info: Name & Schema properties */}
         <div className="min-w-0 flex-1">
-          <div className="truncate text-sm font-medium leading-snug group-hover:text-slate-900">
+          <div className="truncate text-sm leading-snug group-hover:text-[#191c19]">
             {org.name}
           </div>
-          <div className="flex items-center gap-1.5 text-xs text-slate-400 group-hover:text-slate-500">
-            <span className="font-mono text-[11px] font-semibold text-slate-600">
+          <div className="flex items-center gap-1.5 text-xs text-[#717971]">
+            <span className="font-mono text-[11px] font-semibold text-[#414942]">
               [{org.code}]
             </span>
             <span>•</span>
@@ -95,11 +95,11 @@ export function Sidebar({
           </div>
         </div>
 
-        {/* Pending Requests Badge if manager and has pending requests */}
+        {/* Pending Requests Badge */}
         {org.pending_requests_count && org.pending_requests_count > 0 ? (
           <span
             title={`${org.pending_requests_count} yêu cầu tham gia chờ duyệt`}
-            className="flex h-5 min-w-5 items-center justify-center rounded-full bg-amber-500 px-1.5 text-[10px] font-bold text-white shadow-xs"
+            className="flex h-5 min-w-5 items-center justify-center rounded-full bg-[#ba1a1a] px-1.5 text-[10px] font-bold text-white shadow-xs"
           >
             {org.pending_requests_count}
           </span>
@@ -119,156 +119,114 @@ export function Sidebar({
         />
       )}
 
-      {/* Vertical Navigation Bar */}
+      {/* Navigation Drawer */}
       <aside
-        className={`fixed top-16 bottom-0 left-0 z-40 w-72 transform overflow-y-auto border-r border-slate-200 bg-white transition-transform duration-200 ease-in-out lg:sticky lg:top-16 lg:h-[calc(100vh-4rem)] lg:translate-x-0 ${
+        className={`fixed top-16 bottom-0 left-0 z-40 w-72 transform overflow-y-auto border-r border-[#c1c9be]/40 bg-[#f8faf8] transition-transform duration-200 ease-in-out lg:sticky lg:top-16 lg:h-[calc(100vh-4rem)] lg:translate-x-0 ${
           isOpen ? "translate-x-0 shadow-2xl lg:shadow-none" : "-translate-x-full lg:hidden"
         }`}
       >
         <div className="flex flex-col py-3">
           {/* Main system nav items */}
-          <div className="space-y-1 pr-2">
+          <div className="space-y-1">
             <button
               type="button"
               onClick={() => {
                 onSelectOrg(null);
                 onSelectView("all");
               }}
-              className={`flex w-full items-center gap-3.5 rounded-r-full py-2.5 pl-4 pr-3 text-sm font-medium transition-colors ${
+              className={`mx-2 flex w-[calc(100%-1rem)] items-center gap-3.5 rounded-full py-2.5 px-4 text-sm font-medium transition-colors ${
                 activeView === "all" && selectedOrgId === null
-                  ? "bg-emerald-50 text-emerald-900 font-semibold border-l-4 border-emerald-600"
-                  : "text-slate-700 hover:bg-slate-100/80 border-l-4 border-transparent"
+                  ? "bg-[#d2f6dc] text-[#00210d] font-semibold shadow-xs"
+                  : "text-[#414942] hover:bg-[#191c19]/8 hover:text-[#191c19]"
               }`}
             >
-              <svg
-                className={`h-5 w-5 ${
-                  activeView === "all" && selectedOrgId === null
-                    ? "text-emerald-700"
-                    : "text-slate-500"
+              <Icon
+                name="home"
+                className={`text-[20px] ${
+                  activeView === "all" && selectedOrgId === null ? "text-[#0f6d3d]" : "text-[#717971]"
                 }`}
-                fill="none"
-                viewBox="0 0 24 24"
-                strokeWidth="2"
-                stroke="currentColor"
-              >
-                <path
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                  d="m2.25 12 8.954-8.955c.44-.439 1.152-.439 1.591 0L21.75 12M4.5 9.75v10.125c0 .621.504 1.125 1.125 1.125H9.75v-4.875c0-.621.504-1.125 1.125-1.125h2.25c.621 0 1.125.504 1.125 1.125V21h4.125c.621 0 1.125-.504 1.125-1.125V9.75M8.25 21h8.25"
-                />
-              </svg>
+              />
               <span>Trang chủ</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => {
+                onSelectOrg(null);
+                onSelectView("invites");
+              }}
+              className={`mx-2 flex w-[calc(100%-1rem)] items-center justify-between rounded-full py-2.5 px-4 text-sm font-medium transition-colors ${
+                activeView === "invites"
+                  ? "bg-[#d2f6dc] text-[#00210d] font-semibold shadow-xs"
+                  : "text-[#414942] hover:bg-[#191c19]/8 hover:text-[#191c19]"
+              }`}
+            >
+              <span className="flex items-center gap-3.5 min-w-0">
+                <Icon
+                  name="mail"
+                  className={`text-[20px] ${
+                    activeView === "invites" ? "text-[#0f6d3d]" : "text-[#717971]"
+                  }`}
+                />
+                <span className="truncate">Lời mời tham gia</span>
+              </span>
+              {totalPendingInvites > 0 && (
+                <span
+                  title={`${totalPendingInvites} lời mời đang chờ phản hồi`}
+                  className="flex h-5 min-w-5 items-center justify-center rounded-full bg-[#0f6d3d] px-1.5 text-[10px] font-bold text-white shadow-xs"
+                >
+                  {totalPendingInvites}
+                </span>
+              )}
             </button>
           </div>
 
-          <div className="my-2 border-t border-slate-200" />
+          <div className="my-2 px-3">
+            <Divider />
+          </div>
 
-          {/* Section: Đang quản lý (OWNER, ORGANIZATION_MANAGER, LABORATORY_MANAGER) */}
+          {/* Section: Đang quản lý */}
           <div className="py-1">
-            <div className="flex items-center justify-between px-4 py-1.5 text-xs font-semibold tracking-wider text-slate-500 uppercase">
+            <div className="flex items-center justify-between px-5 py-1.5 text-xs font-semibold tracking-wider text-[#717971] uppercase">
               <span>Đang quản lý</span>
-              <span className="rounded-full bg-slate-100 px-1.5 py-0.5 text-[10px] text-slate-600 font-bold">
+              <span className="rounded-full bg-[#ecefe9] px-2 py-0.5 text-[10px] text-[#414942] font-bold">
                 {managedOrgs.length}
               </span>
             </div>
 
-            <div className="mt-1 space-y-0.5 pr-2">
+            <div className="mt-1 space-y-0.5">
               {managedOrgs.length > 0 ? (
                 managedOrgs.map(renderOrgItem)
               ) : (
-                <div className="px-4 py-2 text-xs text-slate-400 italic">
+                <div className="px-5 py-2 text-xs text-[#717971] italic">
                   Chưa quản lý tổ chức nào
                 </div>
               )}
             </div>
           </div>
 
-          <div className="my-2 border-t border-slate-200" />
+          <div className="my-2 px-3">
+            <Divider />
+          </div>
 
-          {/* Section: Đã tham gia (MEMBER) */}
+          {/* Section: Đã tham gia */}
           <div className="py-1">
-            <div className="flex items-center justify-between px-4 py-1.5 text-xs font-semibold tracking-wider text-slate-500 uppercase">
+            <div className="flex items-center justify-between px-5 py-1.5 text-xs font-semibold tracking-wider text-[#717971] uppercase">
               <span>Đã tham gia</span>
-              <span className="rounded-full bg-slate-100 px-1.5 py-0.5 text-[10px] text-slate-600 font-bold">
+              <span className="rounded-full bg-[#ecefe9] px-2 py-0.5 text-[10px] text-[#414942] font-bold">
                 {joinedOrgs.length}
               </span>
             </div>
 
-            <div className="mt-1 space-y-0.5 pr-2">
+            <div className="mt-1 space-y-0.5">
               {joinedOrgs.length > 0 ? (
                 joinedOrgs.map(renderOrgItem)
               ) : (
-                <div className="px-4 py-2 text-xs text-slate-400 italic">
+                <div className="px-5 py-2 text-xs text-[#717971] italic">
                   Chưa tham gia tổ chức nào
                 </div>
               )}
             </div>
-          </div>
-
-          <div className="my-2 border-t border-slate-200" />
-
-          {/* Bottom Profile & Settings Links */}
-          <div className="space-y-1 pr-2">
-            <button
-              type="button"
-              onClick={() => {
-                onSelectView("profile");
-                onSelectOrg(null);
-              }}
-              className={`flex w-full items-center gap-3.5 rounded-r-full py-2.5 pl-4 pr-3 text-sm font-medium transition-colors ${
-                activeView === "profile"
-                  ? "bg-emerald-50 text-emerald-900 font-semibold border-l-4 border-emerald-600"
-                  : "text-slate-700 hover:bg-slate-100/80 border-l-4 border-transparent"
-              }`}
-            >
-              <svg
-                className={`h-5 w-5 ${
-                  activeView === "profile" ? "text-emerald-700" : "text-slate-500"
-                }`}
-                fill="none"
-                viewBox="0 0 24 24"
-                strokeWidth="2"
-                stroke="currentColor"
-              >
-                <path
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                  d="M15.75 6a3.75 3.75 0 1 1-7.5 0 3.75 3.75 0 0 1 7.5 0ZM4.501 20.118a7.5 7.5 0 0 1 14.998 0A17.933 17.933 0 0 1 12 21.75c-2.676 0-5.216-.584-7.499-1.632Z"
-                />
-              </svg>
-              <span>Tài khoản cá nhân</span>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => {
-                onSelectView("settings");
-                onSelectOrg(null);
-              }}
-              className={`flex w-full items-center gap-3.5 rounded-r-full py-2.5 pl-4 pr-3 text-sm font-medium transition-colors ${
-                activeView === "settings"
-                  ? "bg-emerald-50 text-emerald-900 font-semibold border-l-4 border-emerald-600"
-                  : "text-slate-700 hover:bg-slate-100/80 border-l-4 border-transparent"
-              }`}
-            >
-              <svg
-                className={`h-5 w-5 ${
-                  activeView === "settings" ? "text-emerald-700" : "text-slate-500"
-                }`}
-                fill="none"
-                viewBox="0 0 24 24"
-                strokeWidth="2"
-                stroke="currentColor"
-              >
-                <path
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                  d="M9.594 3.94c.09-.542.56-.94 1.11-.94h2.593c.55 0 1.02.398 1.11.94l.213 1.281c.063.374.313.686.645.87.074.04.147.083.22.127.325.196.72.257 1.075.124l1.217-.456a1.125 1.125 0 0 1 1.37.49l1.296 2.247a1.125 1.125 0 0 1-.26 1.431l-1.003.827c-.293.241-.438.613-.43.992a7.723 7.723 0 0 1 0 .255c-.008.378.137.75.43.991l1.004.827c.424.35.534.955.26 1.43l-1.298 2.247a1.125 1.125 0 0 1-1.369.491l-1.217-.456c-.355-.133-.75-.072-1.076.124a6.47 6.47 0 0 1-.22.128c-.331.183-.581.495-.644.869l-.213 1.281c-.09.543-.56.94-1.11.94h-2.594c-.55 0-1.019-.398-1.11-.94l-.213-1.281c-.062-.374-.312-.686-.644-.87a6.52 6.52 0 0 1-.22-.127c-.325-.196-.72-.257-1.076-.124l-1.217.456a1.125 1.125 0 0 1-1.369-.49l-1.297-2.247a1.125 1.125 0 0 1 .26-1.431l1.004-.827c.292-.24.437-.613.43-.991a6.932 6.932 0 0 1 0-.255c.007-.38-.138-.751-.43-.992l-1.004-.827a1.125 1.125 0 0 1-.26-1.43l1.297-2.247a1.125 1.125 0 0 1 1.37-.491l1.216.456c.356.133.751.072 1.076-.124.072-.044.146-.086.22-.128.332-.183.582-.495.644-.869l.214-1.28Z"
-                />
-                <path strokeLinecap="round" strokeLinejoin="round" d="M15 12a3 3 0 1 1-6 0 3 3 0 0 1 6 0Z" />
-              </svg>
-              <span>Cài đặt hệ thống</span>
-            </button>
           </div>
         </div>
       </aside>

@@ -10,6 +10,10 @@ export type OrganizationRole =
 
 export type JoinRequestStatus = "PENDING" | "APPROVED" | "REJECTED" | "CANCELLED";
 
+export type InviteStatus = "PENDING" | "APPROVED" | "REJECTED" | "CANCELLED";
+
+export type LaboratoryStatus = "ACTIVE" | "INACTIVE";
+
 export interface Page<T> {
   content: T[];
   totalElements: number;
@@ -37,7 +41,6 @@ export interface OrganizationResponse {
 export interface CreateOrganizationRequest {
   name: string;
   description?: string;
-  code?: string;
   privacy?: OrganizationPrivacy;
 }
 
@@ -113,6 +116,72 @@ export interface JoinResultResponse {
   message: string;
   organization_user?: OrganizationUserResponse;
   join_request?: JoinRequestResponse;
+}
+
+// ================= Org Invite Domain =================
+
+export interface CreateInviteRequest {
+  user_id?: number;
+  username?: string;
+  email?: string;
+  identifier?: string;
+}
+
+export interface OrganizationInviteResponse {
+  id: number;
+  organization_id: number;
+  organization_name: string;
+  organization_code: string;
+  sender_user_id: number;
+  sender_username: string;
+  sender_display_name: string;
+  sender_avatar_url: string;
+  sender_email: string;
+  receiver_user_id: number;
+  receiver_username: string;
+  receiver_display_name: string;
+  receiver_avatar_url: string;
+  receiver_email: string;
+  status: InviteStatus;
+  sent_at: string;
+  responded_at?: string | null;
+}
+
+// ================= Laboratory Domain =================
+
+export interface LaboratoryResponse {
+  id: number;
+  organization_id: number;
+  organization_name: string;
+  organization_code: string;
+  name: string;
+  description?: string | null;
+  location?: string | null;
+  status: LaboratoryStatus;
+  creator_user_id: number;
+  creator_username: string;
+  creator_display_name: string;
+  creator_avatar_url?: string | null;
+  creator_email?: string | null;
+  created_at: string;
+}
+
+export interface CreateLaboratoryRequest {
+  name: string;
+  description?: string;
+  location?: string;
+  status?: LaboratoryStatus;
+}
+
+export interface UpdateLaboratoryRequest {
+  name?: string;
+  description?: string;
+  location?: string;
+  status?: LaboratoryStatus;
+}
+
+export interface UpdateLaboratoryStatusRequest {
+  status: LaboratoryStatus;
 }
 
 /**

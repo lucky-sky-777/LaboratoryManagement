@@ -1,10 +1,11 @@
 import { useState, type FormEvent } from "react";
 import type { OrganizationItemDTO, OrganizationPrivacy } from "../types/organization";
+import { Button, IconButton, Icon, TextField, FilterChip, Divider } from "../../../components/ui";
 
 interface CreateOrgModalProps {
   isOpen: boolean;
   onClose: () => void;
-  onCreate: (newOrg: Omit<OrganizationItemDTO, "id">) => void;
+  onCreate: (newOrg: Omit<OrganizationItemDTO, "id" | "code">) => void;
   currentUserId?: number;
 }
 
@@ -16,7 +17,6 @@ export function CreateOrgModal({
 }: CreateOrgModalProps) {
   const [name, setName] = useState("");
   const [description, setDescription] = useState("");
-  const [code, setCode] = useState("");
   const [privacy, setPrivacy] = useState<OrganizationPrivacy>("PUBLIC");
   const [themeColor, setThemeColor] = useState<OrganizationItemDTO["theme_color"]>("emerald");
 
@@ -26,23 +26,15 @@ export function CreateOrgModal({
     e.preventDefault();
     if (!name.trim()) return;
 
-    // Generate code if empty: max 10 chars, uppercase
-    const finalCode = (
-      code.trim() || `ORG${Math.floor(1000 + Math.random() * 9000)}`
-    )
-      .slice(0, 10)
-      .toUpperCase();
-
     const nowIso = new Date().toISOString();
 
     onCreate({
       name: name.trim(),
       description: description.trim(),
-      code: finalCode, // varchar(10)
-      privacy, // 'PUBLIC' | 'PRIVATE'
+      privacy,
       creator_user_id: currentUserId,
       created_at: nowIso,
-      user_role: "OWNER", // creator gets OWNER role
+      user_role: "OWNER",
       user_joined_at: nowIso,
       creator_display_name: "Bạn (Chủ sở hữu)",
       members_count: 1,
@@ -53,183 +45,144 @@ export function CreateOrgModal({
 
     setName("");
     setDescription("");
-    setCode("");
     setPrivacy("PUBLIC");
     onClose();
   };
 
   const themeOptions: { value: OrganizationItemDTO["theme_color"]; label: string; colorClass: string }[] = [
-    { value: "emerald", label: "Xanh lá ngọc", colorClass: "bg-emerald-600" },
-    { value: "blue", label: "Xanh dương", colorClass: "bg-blue-600" },
-    { value: "indigo", label: "Chàm Indigo", colorClass: "bg-indigo-600" },
-    { value: "purple", label: "Tím violet", colorClass: "bg-purple-600" },
-    { value: "amber", label: "Hổ phách", colorClass: "bg-amber-600" },
-    { value: "teal", label: "Xanh cổ vịt", colorClass: "bg-teal-600" },
+    { value: "emerald", label: "Xanh lục", colorClass: "bg-[#0f6d3d]" },
+    { value: "blue", label: "Xanh lam", colorClass: "bg-[#006399]" },
+    { value: "indigo", label: "Chàm", colorClass: "bg-[#3e5aa9]" },
+    { value: "purple", label: "Tím đậm", colorClass: "bg-[#7c4d7e]" },
+    { value: "amber", label: "Hổ phách", colorClass: "bg-[#875200]" },
+    { value: "teal", label: "Xanh ngọc", colorClass: "bg-[#006a6a]" },
   ];
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 backdrop-blur-xs animate-in fade-in duration-150">
-      <div className="w-full max-w-lg rounded-2xl bg-white shadow-2xl ring-1 ring-black/10 overflow-hidden">
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/40 backdrop-blur-xs animate-in fade-in duration-150">
+      <div className="w-full max-w-lg rounded-3xl bg-white shadow-2xl border border-[#c1c9be]/50 overflow-hidden">
         {/* Header */}
-        <div className="flex items-center justify-between border-b border-slate-100 px-6 py-4">
-          <div className="flex items-center gap-2.5">
-            <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-emerald-100 text-emerald-700">
-              <svg className="h-5 w-5" fill="none" viewBox="0 0 24 24" strokeWidth="2" stroke="currentColor">
-                <path strokeLinecap="round" strokeLinejoin="round" d="M12 4.5v15m7.5-7.5h-15" />
-              </svg>
+        <div className="flex items-center justify-between border-b border-[#c1c9be]/30 px-6 py-5">
+          <div className="flex items-center gap-3">
+            <div className="flex h-10 w-10 items-center justify-center rounded-2xl bg-[#d2f6dc] text-[#0f6d3d]">
+              <Icon name="add_business" size={22} className="text-[#0f6d3d]" />
             </div>
             <div>
-              <h2 className="text-lg font-bold text-slate-800">Tạo tổ chức mới</h2>
-              <p className="text-xs text-slate-400">Thiết lập thông tin tổ chức theo cơ sở dữ liệu hệ thống</p>
+              <h2 className="text-lg font-bold text-[#191c19]">Tạo tổ chức mới</h2>
+              <p className="text-xs text-[#717971]">Thiết lập thông tin tổ chức phòng thí nghiệm</p>
             </div>
           </div>
-          <button
-            type="button"
-            onClick={onClose}
-            className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-600"
-          >
-            <svg className="h-5 w-5" fill="none" viewBox="0 0 24 24" strokeWidth="2" stroke="currentColor">
-              <path strokeLinecap="round" strokeLinejoin="round" d="M6 18 18 6M6 6l12 12" />
-            </svg>
-          </button>
+          <IconButton icon="close" onClick={onClose} ariaLabel="Đóng" />
         </div>
 
         {/* Form */}
         <form onSubmit={handleSubmit} className="p-6 space-y-4">
-          {/* organizations.name */}
-          <div>
-            <label className="block text-xs font-semibold text-slate-700 mb-1.5">
-              Tên tổ chức (name) <span className="text-red-500">*</span>
-            </label>
-            <input
-              type="text"
-              required
-              value={name}
-              onChange={(e) => setName(e.target.value)}
-              placeholder="VD: Phòng Thí Nghiệm Hóa Sinh Phân Tử"
-              className="w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-sm text-slate-800 placeholder-slate-400 focus:border-emerald-600 focus:outline-none focus:ring-2 focus:ring-emerald-500/20"
-            />
-          </div>
+          <TextField
+            label="Tên tổ chức"
+            required
+            value={name}
+            onChange={(e) => setName(e.target.value)}
+            placeholder="VD: Phòng Thí Nghiệm Hóa Sinh Phân Tử"
+            leadingIcon="domain"
+          />
 
-          {/* organizations.code */}
+          {/* Privacy Selector */}
           <div>
-            <div className="flex items-center justify-between mb-1.5">
-              <label className="block text-xs font-semibold text-slate-700">
-                Mã tham gia tổ chức (code) <span className="text-red-500">*</span>
-              </label>
-              <span className="text-[11px] text-slate-400">Tối đa 10 ký tự [varchar(10)]</span>
-            </div>
-            <input
-              type="text"
-              maxLength={10}
-              value={code}
-              onChange={(e) => setCode(e.target.value.toUpperCase())}
-              placeholder="VD: BIO401 (tối đa 10 ký tự)"
-              className="w-full font-mono uppercase tracking-wider rounded-xl border border-slate-200 px-3.5 py-2.5 text-sm text-slate-800 placeholder-slate-400 focus:border-emerald-600 focus:outline-none focus:ring-2 focus:ring-emerald-500/20"
-            />
-          </div>
-
-          {/* organizations.privacy */}
-          <div>
-            <label className="block text-xs font-semibold text-slate-700 mb-2">
-              Phạm vi truy cập (privacy) <span className="text-red-500">*</span>
+            <label className="block text-xs font-semibold text-[#191c19] mb-2">
+              Phạm vi truy cập <span className="text-[#ba1a1a]">*</span>
             </label>
-            <div className="grid grid-cols-2 gap-3">
-              <button
-                type="button"
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <label
                 onClick={() => setPrivacy("PUBLIC")}
-                className={`flex items-start gap-2.5 rounded-xl border p-3 text-left transition ${
+                className={`flex items-start gap-3 rounded-2xl border p-3.5 cursor-pointer transition select-none ${
                   privacy === "PUBLIC"
-                    ? "border-emerald-600 bg-emerald-50/70 text-emerald-900 ring-2 ring-emerald-500/20"
-                    : "border-slate-200 hover:bg-slate-50 text-slate-700"
+                    ? "border-[#0f6d3d] bg-[#d2f6dc]/30 text-[#00210d] ring-1 ring-[#0f6d3d]"
+                    : "border-[#c1c9be]/60 hover:bg-[#ecefe9]/50 text-[#191c19]"
                 }`}
               >
-                <div className="mt-0.5 flex h-4 w-4 items-center justify-center rounded-full border border-slate-400">
-                  {privacy === "PUBLIC" && <span className="h-2 w-2 rounded-full bg-emerald-600" />}
-                </div>
+                <input
+                  type="radio"
+                  name="privacy"
+                  checked={privacy === "PUBLIC"}
+                  onChange={() => setPrivacy("PUBLIC")}
+                  className="mt-0.5 h-4 w-4 accent-[#0f6d3d] cursor-pointer"
+                />
                 <div>
-                  <div className="text-xs font-bold">Công khai</div>
-                  <div className="text-[11px] text-slate-500 mt-0.5">
-                    Bất kỳ người dùng nào có mã đều có thể tham gia.
+                  <div className="text-xs font-bold flex items-center gap-1.5">
+                    <Icon name="public" size={16} className="text-[#0f6d3d]" />
+                    <span>Công khai (Public)</span>
+                  </div>
+                  <div className="text-[11px] text-[#717971] mt-0.5">
+                    Bất kỳ ai có mã đều có thể tham gia ngay.
                   </div>
                 </div>
-              </button>
+              </label>
 
-              <button
-                type="button"
+              <label
                 onClick={() => setPrivacy("PRIVATE")}
-                className={`flex items-start gap-2.5 rounded-xl border p-3 text-left transition ${
+                className={`flex items-start gap-3 rounded-2xl border p-3.5 cursor-pointer transition select-none ${
                   privacy === "PRIVATE"
-                    ? "border-emerald-600 bg-emerald-50/70 text-emerald-900 ring-2 ring-emerald-500/20"
-                    : "border-slate-200 hover:bg-slate-50 text-slate-700"
+                    ? "border-[#0f6d3d] bg-[#d2f6dc]/30 text-[#00210d] ring-1 ring-[#0f6d3d]"
+                    : "border-[#c1c9be]/60 hover:bg-[#ecefe9]/50 text-[#191c19]"
                 }`}
               >
-                <div className="mt-0.5 flex h-4 w-4 items-center justify-center rounded-full border border-slate-400">
-                  {privacy === "PRIVATE" && <span className="h-2 w-2 rounded-full bg-emerald-600" />}
-                </div>
+                <input
+                  type="radio"
+                  name="privacy"
+                  checked={privacy === "PRIVATE"}
+                  onChange={() => setPrivacy("PRIVATE")}
+                  className="mt-0.5 h-4 w-4 accent-[#0f6d3d] cursor-pointer"
+                />
                 <div>
-                  <div className="text-xs font-bold">Riêng tư</div>
-                  <div className="text-[11px] text-slate-500 mt-0.5">
-                    Cần phê duyệt yêu cầu tham gia hoặc nhận lời mời.
+                  <div className="text-xs font-bold flex items-center gap-1.5">
+                    <Icon name="lock" size={16} className="text-[#875200]" />
+                    <span>Riêng tư (Private)</span>
+                  </div>
+                  <div className="text-[11px] text-[#717971] mt-0.5">
+                    Cần gửi yêu cầu và quản lý phê duyệt.
                   </div>
                 </div>
-              </button>
+              </label>
             </div>
           </div>
 
-          {/* organizations.description */}
-          <div>
-            <label className="block text-xs font-semibold text-slate-700 mb-1.5">
-              Mô tả tổ chức (description)
-            </label>
-            <textarea
-              rows={3}
-              value={description}
-              onChange={(e) => setDescription(e.target.value)}
-              placeholder="Mô tả mục tiêu, nhiệm vụ và chức năng của tổ chức..."
-              className="w-full rounded-xl border border-slate-200 px-3.5 py-2 text-sm text-slate-800 placeholder-slate-400 focus:border-emerald-600 focus:outline-none focus:ring-2 focus:ring-emerald-500/20"
-            />
-          </div>
+          <TextField
+            multiline
+            rows={3}
+            label="Mô tả tổ chức"
+            value={description}
+            onChange={(e) => setDescription(e.target.value)}
+            placeholder="Mô tả mục tiêu, nhiệm vụ và phòng thí nghiệm..."
+            leadingIcon="description"
+          />
 
           {/* Theme Color Selector */}
           <div>
-            <label className="block text-xs font-semibold text-slate-700 mb-2">
-              Màu sắc hiển thị thẻ
+            <label className="block text-xs font-semibold text-[#191c19] mb-2">
+              Bảng màu thương hiệu
             </label>
-            <div className="flex flex-wrap gap-2.5">
+            <div className="flex flex-wrap gap-2">
               {themeOptions.map((opt) => (
-                <button
+                <FilterChip
                   key={opt.value}
-                  type="button"
+                  label={opt.label}
+                  leadingColorDot={opt.colorClass}
+                  selected={themeColor === opt.value}
                   onClick={() => setThemeColor(opt.value)}
-                  className={`flex items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-medium border transition-all ${
-                    themeColor === opt.value
-                      ? "border-emerald-600 bg-emerald-50 text-emerald-900 ring-2 ring-emerald-500/20"
-                      : "border-slate-200 hover:bg-slate-50 text-slate-600"
-                  }`}
-                >
-                  <span className={`h-3 w-3 rounded-full ${opt.colorClass}`} />
-                  <span>{opt.label}</span>
-                </button>
+                />
               ))}
             </div>
           </div>
 
           {/* Footer buttons */}
-          <div className="flex items-center justify-end gap-3 pt-4 border-t border-slate-100">
-            <button
-              type="button"
-              onClick={onClose}
-              className="rounded-xl px-4 py-2.5 text-sm font-medium text-slate-600 hover:bg-slate-100 transition-colors"
-            >
+          <Divider />
+          <div className="flex items-center justify-end gap-3 pt-1">
+            <Button variant="text" onClick={onClose}>
               Hủy
-            </button>
-            <button
-              type="submit"
-              className="rounded-xl bg-emerald-600 px-5 py-2.5 text-sm font-semibold text-white shadow-sm hover:bg-emerald-700 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
-            >
+            </Button>
+            <Button variant="filled" type="submit" icon="add">
               Tạo tổ chức
-            </button>
+            </Button>
           </div>
         </form>
       </div>

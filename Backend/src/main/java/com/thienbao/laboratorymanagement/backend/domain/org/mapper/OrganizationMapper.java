@@ -21,6 +21,7 @@ import java.util.List;
 public interface OrganizationMapper {
 
 	@Mapping(target = "id", ignore = true)
+	@Mapping(target = "code", ignore = true)
 	@Mapping(target = "creator", ignore = true)
 	@Mapping(target = "createdAt", ignore = true)
 	Organization toOrganization(CreateOrganizationRequestDto request);

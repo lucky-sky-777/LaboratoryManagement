@@ -6,6 +6,7 @@ import type {
   OrganizationUserResponse,
 } from "../types/OrganizationType";
 import { getRoleLabel } from "../types/OrganizationType";
+import { Button, IconButton, Icon, Divider } from "../../../components/ui";
 
 interface MemberRoleDialogProps {
   isOpen: boolean;
@@ -28,7 +29,7 @@ const ASSIGNABLE_ROLES: RoleOption[] = [
   {
     role: "MEMBER",
     title: "Thành viên",
-    badgeClass: "bg-slate-100 text-slate-700 border-slate-200",
+    badgeClass: "bg-[#ecefe9] text-[#414942]",
     description: "Thành viên thông thường trong tổ chức.",
     permissions: [
       "Xem danh sách phòng thí nghiệm và thiết bị",
@@ -39,7 +40,7 @@ const ASSIGNABLE_ROLES: RoleOption[] = [
   {
     role: "LABORATORY_MANAGER",
     title: "Quản lý phòng lab",
-    badgeClass: "bg-sky-100 text-sky-800 border-sky-300",
+    badgeClass: "bg-[#c0e9f8] text-[#001f27]",
     description: "Phụ trách quản trị các phòng thí nghiệm và trang thiết bị.",
     permissions: [
       "Tất cả quyền hạn của Thành viên",
@@ -50,7 +51,7 @@ const ASSIGNABLE_ROLES: RoleOption[] = [
   {
     role: "ORGANIZATION_MANAGER",
     title: "Quản lý tổ chức",
-    badgeClass: "bg-emerald-100 text-emerald-800 border-emerald-300",
+    badgeClass: "bg-[#d2f6dc] text-[#00210d]",
     description: "Hỗ trợ Chủ sở hữu quản trị vận hành tổ chức.",
     permissions: [
       "Tất cả quyền hạn của Quản lý phòng lab",
@@ -74,7 +75,6 @@ export function MemberRoleDialog({
   );
   const [isLoading, setIsLoading] = useState(false);
 
-  // Sync selectedRole if member prop changes
   if (!isOpen || !member) return null;
 
   const currentRole = member.role;
@@ -123,85 +123,55 @@ export function MemberRoleDialog({
     .toUpperCase();
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 backdrop-blur-xs animate-in fade-in duration-150">
-      <div className="w-full max-w-lg rounded-2xl bg-white shadow-2xl ring-1 ring-black/10 overflow-hidden flex flex-col max-h-[90vh]">
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/40 backdrop-blur-xs animate-in fade-in duration-150">
+      <div className="w-full max-w-lg rounded-3xl bg-white shadow-2xl border border-[#c1c9be]/50 overflow-hidden flex flex-col max-h-[90vh]">
         {/* Header */}
-        <div className="flex items-center justify-between border-b border-slate-100 px-6 py-4 bg-slate-50/50">
+        <div className="flex items-center justify-between border-b border-[#c1c9be]/30 px-6 py-5">
           <div className="flex items-center gap-3">
-            <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-emerald-100 text-emerald-800 font-bold">
-              <svg
-                className="h-5 w-5"
-                fill="none"
-                viewBox="0 0 24 24"
-                strokeWidth="2"
-                stroke="currentColor"
-              >
-                <path
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                  d="M9 12.75 11.25 15 15 9.75m-3-7.036A11.959 11.959 0 0 1 3.598 6 11.99 11.99 0 0 0 3 9.749c0 5.592 3.824 10.29 9 11.623 5.176-1.332 9-6.03 9-11.622 0-1.31-.21-2.571-.598-3.751h-.152c-3.196 0-6.1-1.248-8.25-3.285Z"
-                />
-              </svg>
+            <div className="flex h-10 w-10 items-center justify-center rounded-2xl bg-[#d2f6dc] text-[#0f6d3d] font-bold">
+              <Icon name="shield_person" size={22} className="text-[#0f6d3d]" />
             </div>
             <div>
-              <h2 className="text-base font-bold text-slate-900">
+              <h2 className="text-base font-bold text-[#191c19]">
                 Phân quyền thành viên
               </h2>
-              <p className="text-xs text-slate-500">
+              <p className="text-xs text-[#717971]">
                 Chỉ định vai trò và phạm vi quyền hạn trong tổ chức
               </p>
             </div>
           </div>
-          <button
-            type="button"
-            onClick={onClose}
-            className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-600 transition"
-          >
-            <svg
-              className="h-5 w-5"
-              fill="none"
-              viewBox="0 0 24 24"
-              strokeWidth="2"
-              stroke="currentColor"
-            >
-              <path
-                strokeLinecap="round"
-                strokeLinejoin="round"
-                d="M6 18 18 6M6 6l12 12"
-              />
-            </svg>
-          </button>
+          <IconButton icon="close" onClick={onClose} ariaLabel="Đóng" />
         </div>
 
         {/* Member Profile Summary */}
-        <div className="border-b border-slate-100 bg-white px-6 py-3.5">
+        <div className="border-b border-[#c1c9be]/20 bg-[#f8faf8] px-6 py-3.5">
           <div className="flex items-center gap-3">
             {member.avatar_url ? (
               <img
                 src={member.avatar_url}
                 alt={member.display_name || member.username}
-                className="h-10 w-10 rounded-full object-cover shrink-0 border border-slate-200"
+                className="h-10 w-10 rounded-full object-cover shrink-0 border border-[#c1c9be]/50"
               />
             ) : (
-              <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-slate-900 text-xs font-bold text-white shadow-xs">
+              <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-[#191c19] text-xs font-bold text-white shadow-xs">
                 {memberInitials}
               </div>
             )}
             <div className="min-w-0 flex-1">
               <div className="flex items-center gap-2">
-                <span className="truncate text-sm font-bold text-slate-900">
+                <span className="truncate text-sm font-bold text-[#191c19]">
                   {member.display_name || member.username}
                 </span>
-                <span className="text-xs text-slate-400 font-normal">
+                <span className="text-xs text-[#717971] font-normal">
                   (@{member.username})
                 </span>
               </div>
-              <div className="flex items-center gap-2 mt-0.5 text-xs text-slate-500">
+              <div className="flex items-center gap-2 mt-0.5 text-xs text-[#717971]">
                 <span className="truncate">{member.email || "Không có email"}</span>
                 <span>•</span>
                 <span>
                   Hiện tại:{" "}
-                  <strong className="text-slate-700">
+                  <strong className="text-[#191c19]">
                     {getRoleLabel(currentRole)}
                   </strong>
                 </span>
@@ -212,7 +182,7 @@ export function MemberRoleDialog({
 
         {/* Roles List */}
         <div className="flex-1 overflow-y-auto px-6 py-4 space-y-3">
-          <label className="block text-xs font-bold uppercase tracking-wider text-slate-500">
+          <label className="block text-xs font-semibold uppercase tracking-wider text-[#717971]">
             Chọn vai trò phân quyền
           </label>
 
@@ -223,69 +193,55 @@ export function MemberRoleDialog({
                 <div
                   key={opt.role}
                   onClick={() => setSelectedRole(opt.role)}
-                  className={`group relative cursor-pointer rounded-xl border p-3.5 transition-all duration-150 ${
+                  className={`group relative cursor-pointer rounded-2xl border p-3.5 transition-all duration-150 select-none ${
                     isSelected
-                      ? "border-emerald-600 bg-emerald-50/40 ring-1 ring-emerald-600/30"
-                      : "border-slate-200 bg-white hover:border-slate-300 hover:bg-slate-50/50"
+                      ? "border-[#0f6d3d] bg-[#d2f6dc]/30 ring-1 ring-[#0f6d3d]"
+                      : "border-[#c1c9be]/50 bg-white hover:bg-[#ecefe9]/40"
                   }`}
                 >
-                  <div className="flex items-start justify-between gap-3">
-                    <div className="flex items-start gap-3">
-                      <input
-                        type="radio"
-                        name="memberRole"
-                        checked={isSelected}
-                        onChange={() => setSelectedRole(opt.role)}
-                        className="mt-1 h-4 w-4 accent-emerald-600 cursor-pointer"
-                      />
-                      <div>
-                        <div className="flex items-center gap-2">
-                          <span className="text-xs font-bold text-slate-900">
-                            {opt.title}
-                          </span>
-                          <span
-                            className={`rounded-full border px-2 py-0.5 text-[10px] font-semibold ${opt.badgeClass}`}
-                          >
-                            {getRoleLabel(opt.role)}
-                          </span>
-                        </div>
-                        <p className="mt-0.5 text-xs text-slate-600">
-                          {opt.description}
-                        </p>
+                  <div className="flex items-start gap-3">
+                    <input
+                      type="radio"
+                      name="memberRole"
+                      checked={isSelected}
+                      onChange={() => setSelectedRole(opt.role)}
+                      className="mt-1 h-4 w-4 accent-[#0f6d3d] cursor-pointer"
+                    />
+                    <div className="flex-1">
+                      <div className="flex items-center gap-2">
+                        <span className="text-xs font-bold text-[#191c19]">
+                          {opt.title}
+                        </span>
+                        <span
+                          className={`rounded-full px-2 py-0.5 text-[10px] font-semibold ${opt.badgeClass}`}
+                        >
+                          {getRoleLabel(opt.role)}
+                        </span>
+                      </div>
+                      <p className="mt-0.5 text-xs text-[#414942]">
+                        {opt.description}
+                      </p>
 
-                        {/* Permissions list */}
-                        <div className="mt-2.5 space-y-1">
-                          <div className="text-[11px] font-semibold text-slate-500">
-                            Quyền hạn bao gồm:
-                          </div>
-                          <ul className="space-y-1">
-                            {opt.permissions.map((p, idx) => (
-                              <li
-                                key={idx}
-                                className="flex items-center gap-1.5 text-[11px] text-slate-600"
-                              >
-                                <svg
-                                  className={`h-3.5 w-3.5 shrink-0 ${
-                                    isSelected
-                                      ? "text-emerald-600"
-                                      : "text-slate-400"
-                                  }`}
-                                  fill="none"
-                                  viewBox="0 0 24 24"
-                                  strokeWidth="2.5"
-                                  stroke="currentColor"
-                                >
-                                  <path
-                                    strokeLinecap="round"
-                                    strokeLinejoin="round"
-                                    d="m4.5 12.75 6 6 9-13.5"
-                                  />
-                                </svg>
-                                <span>{p}</span>
-                              </li>
-                            ))}
-                          </ul>
+                      {/* Permissions list */}
+                      <div className="mt-2.5 space-y-1">
+                        <div className="text-[11px] font-semibold text-[#717971]">
+                          Quyền hạn bao gồm:
                         </div>
+                        <ul className="space-y-1">
+                          {opt.permissions.map((p, idx) => (
+                            <li
+                              key={idx}
+                              className="flex items-center gap-1.5 text-[11px] text-[#414942]"
+                            >
+                              <Icon
+                                name="check"
+                                size={14}
+                                className={isSelected ? "text-[#0f6d3d]" : "text-[#717971]"}
+                              />
+                              <span>{p}</span>
+                            </li>
+                          ))}
+                        </ul>
                       </div>
                     </div>
                   </div>
@@ -295,20 +251,8 @@ export function MemberRoleDialog({
           </div>
 
           {/* System note */}
-          <div className="rounded-xl border border-amber-200 bg-amber-50/70 p-3 text-xs text-amber-900 flex items-start gap-2 mt-3">
-            <svg
-              className="h-4 w-4 text-amber-600 shrink-0 mt-0.5"
-              fill="none"
-              viewBox="0 0 24 24"
-              strokeWidth="2"
-              stroke="currentColor"
-            >
-              <path
-                strokeLinecap="round"
-                strokeLinejoin="round"
-                d="M12 9v3.75m9-.75a9 9 0 1 1-18 0 9 9 0 0 1 18 0Zm-9 3.75h.008v.008H12v-.008Z"
-              />
-            </svg>
+          <div className="rounded-2xl border border-[#875200]/30 bg-[#ffdf99]/30 p-3 text-xs text-[#261900] flex items-start gap-2 mt-3">
+            <Icon name="info" size={18} className="text-[#875200] shrink-0 mt-0.5" />
             <div>
               <span className="font-semibold">Lưu ý:</span> Chỉ Chủ sở hữu mới
               có quyền phân quyền này. Mọi thay đổi vai trò sẽ có hiệu lực ngay
@@ -318,45 +262,20 @@ export function MemberRoleDialog({
         </div>
 
         {/* Footer */}
-        <div className="flex items-center justify-end gap-2.5 border-t border-slate-100 bg-slate-50/60 px-6 py-3.5">
-          <button
-            type="button"
-            onClick={onClose}
-            disabled={isLoading}
-            className="rounded-xl border border-slate-200 bg-white px-4 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 transition"
-          >
+        <Divider />
+        <div className="flex items-center justify-end gap-2.5 px-6 py-4">
+          <Button variant="text" onClick={onClose} disabled={isLoading}>
             Hủy
-          </button>
-          <button
-            type="button"
+          </Button>
+          <Button
+            variant="filled"
+            icon="check"
             onClick={handleSave}
-            disabled={isLoading || isUnchanged}
-            className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-600 px-4 py-2 text-xs font-semibold text-white shadow-sm hover:bg-emerald-700 transition disabled:opacity-50 disabled:cursor-not-allowed"
+            loading={isLoading}
+            disabled={isUnchanged}
           >
-            {isLoading ? (
-              <>
-                <div className="h-3.5 w-3.5 animate-spin rounded-full border-2 border-white border-t-transparent" />
-                <span>Đang lưu...</span>
-              </>
-            ) : (
-              <>
-                <svg
-                  className="h-4 w-4"
-                  fill="none"
-                  viewBox="0 0 24 24"
-                  strokeWidth="2"
-                  stroke="currentColor"
-                >
-                  <path
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                    d="m4.5 12.75 6 6 9-13.5"
-                  />
-                </svg>
-                <span>Xác nhận phân quyền</span>
-              </>
-            )}
-          </button>
+            Xác nhận phân quyền
+          </Button>
         </div>
       </div>
     </div>

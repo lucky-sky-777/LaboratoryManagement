@@ -26,9 +26,6 @@ public class CreateOrganizationRequestDto {
 	@JsonProperty(value = "description")
 	String description;
 
-	@JsonProperty(value = "code")
-	String code;
-
 	@JsonProperty(value = "privacy")
 	Organization.Privacy privacy;
 

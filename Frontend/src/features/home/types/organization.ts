@@ -2,12 +2,10 @@ import type {
   OrganizationPrivacy,
   OrganizationRole,
   JoinRequestStatus,
+  InviteStatus,
 } from "../../organizations/types/OrganizationType";
 
 export * from "../../organizations/types/OrganizationType";
-
-// 3.5. Bảng organization_invites: status = [PENDING, APPROVED, REJECTED, CANCELLED]
-export type InviteStatus = "PENDING" | "APPROVED" | "REJECTED" | "CANCELLED";
 
 /**
  * 3.2. Bảng `organizations`

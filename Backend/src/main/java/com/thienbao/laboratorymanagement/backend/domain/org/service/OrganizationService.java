@@ -33,10 +33,6 @@ public class OrganizationService {
 	public OrganizationResponseDto createOrganization(CreateOrganizationRequestDto request, Long currentUserId) {
 		User creator = userService.findByIdOrThrow(currentUserId);
 
-		if (request.getCode() != null && !request.getCode().isBlank()) {
-			throwIfExistsByCode(request.getCode().trim().toUpperCase());
-		}
-
 		Organization organization = organizationMapper.toOrganization(request);
 		organization.setCreator(creator);
 

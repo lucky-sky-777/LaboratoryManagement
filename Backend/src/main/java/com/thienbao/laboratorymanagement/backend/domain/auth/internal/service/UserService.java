@@ -120,6 +120,29 @@ public class UserService {
 	}
 
 	@Transactional(readOnly = true)
+	public User findByEmailOrThrow(String email) {
+		return userRepository
+				.findFirstByEmailIgnoreCase(email)
+				.orElseThrow(() ->
+						new GlobalException(GlobalException.Type.NOT_FOUND, "User not found")
+				);
+	}
+
+	@Transactional(readOnly = true)
+	public User findByUsernameOrEmailOrThrow(String identifier) {
+		if (identifier == null || identifier.trim().isEmpty()) {
+			throw new GlobalException(GlobalException.Type.INVALID_REQUEST, "User identifier must not be empty");
+		}
+		String trimmed = identifier.trim();
+		return userRepository
+				.findByUsername(trimmed)
+				.or(() -> userRepository.findFirstByEmailIgnoreCase(trimmed))
+				.orElseThrow(() ->
+						new GlobalException(GlobalException.Type.NOT_FOUND, "User not found")
+				);
+	}
+
+	@Transactional(readOnly = true)
 	public User findByIdOrThrow(Long userId) {
 		return userRepository
 				.findById(userId)
