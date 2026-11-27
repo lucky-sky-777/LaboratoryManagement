@@ -7,7 +7,7 @@ export interface IconButtonProps
   extends React.ButtonHTMLAttributes<HTMLButtonElement> {
   icon: string;
   variant?: IconButtonVariant;
-  size?: number | string;
+  size?: "sm" | "md" | "lg" | number | string;
   iconSize?: number;
   title?: string;
   ariaLabel?: string;
@@ -16,8 +16,8 @@ export interface IconButtonProps
 export function IconButton({
   icon,
   variant = "standard",
-  size = 40,
-  iconSize = 20,
+  size = "md",
+  iconSize,
   title,
   ariaLabel,
   disabled,
@@ -27,38 +27,58 @@ export function IconButton({
   ...props
 }: IconButtonProps) {
   const baseClasses =
-    "inline-flex items-center justify-center rounded-full transition-all duration-150 select-none cursor-pointer focus:outline-none disabled:opacity-50 disabled:cursor-not-allowed disabled:pointer-events-none active:scale-95 shrink-0";
+    "inline-flex items-center justify-center rounded-lg transition-[transform,background-color,border-color,color] duration-150 ease-[var(--ease-out)] select-none cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-brand)]/40 focus-visible:ring-offset-1 disabled:opacity-45 disabled:cursor-not-allowed disabled:pointer-events-none active:scale-[0.95] shrink-0";
 
   let variantClasses = "";
   switch (variant) {
     case "standard":
-      variantClasses = "text-[#414942] hover:bg-[#191c19]/8 active:bg-[#191c19]/12";
+      variantClasses =
+        "text-[var(--color-ink-secondary)] hover:text-[var(--color-ink)] hover:bg-[var(--color-surface-subtle)] active:bg-[var(--color-surface-hover)]";
       break;
     case "tonal":
-      variantClasses = "bg-[#d2f6dc] text-[#00210d] hover:bg-[#bfeecb]";
+      variantClasses =
+        "bg-[var(--color-brand-soft)] text-[var(--color-brand-ink)] hover:bg-[var(--color-brand-soft-hover)]";
       break;
     case "filled":
-      variantClasses = "bg-[#0f6d3d] text-white hover:bg-[#0c5931] shadow-xs";
+      variantClasses =
+        "bg-[var(--color-brand)] text-white hover:bg-[var(--color-brand-hover)] shadow-2xs";
       break;
     case "outlined":
       variantClasses =
-        "border border-[#c1c9be] text-[#414942] hover:bg-[#191c19]/8 bg-white";
+        "border border-[var(--color-border-strong)] bg-[var(--color-surface)] text-[var(--color-ink-secondary)] hover:bg-[var(--color-surface-subtle)] hover:text-[var(--color-ink)]";
       break;
   }
 
-  const dimensionPx = typeof size === "number" ? `${size}px` : size;
+  let resolvedSizePx: string;
+  let resolvedIconSize = iconSize ?? 18;
+  if (typeof size === "number") {
+    resolvedSizePx = `${size}px`;
+  } else if (size === "sm") {
+    resolvedSizePx = "32px";
+    resolvedIconSize = iconSize ?? 16;
+  } else if (size === "md") {
+    resolvedSizePx = "38px";
+    resolvedIconSize = iconSize ?? 19;
+  } else if (size === "lg") {
+    resolvedSizePx = "44px";
+    resolvedIconSize = iconSize ?? 20;
+  } else {
+    resolvedSizePx = size;
+  }
+
+  const resolvedLabel = ariaLabel || props["aria-label"] || title;
 
   return (
     <button
       type={type}
       disabled={disabled}
-      title={title || ariaLabel}
-      aria-label={ariaLabel || title}
+      title={title || resolvedLabel}
+      aria-label={resolvedLabel}
       className={`${baseClasses} ${variantClasses} ${className}`}
-      style={{ width: dimensionPx, height: dimensionPx, ...style }}
+      style={{ width: resolvedSizePx, height: resolvedSizePx, ...style }}
       {...props}
     >
-      <Icon name={icon} size={iconSize} />
+      <Icon name={icon} size={resolvedIconSize} />
     </button>
   );
 }

@@ -1,4 +1,3 @@
-/* eslint-disable react-hooks/set-state-in-effect */
 import { useState, useMemo, useEffect, useCallback } from "react";
 import { useNavigate, useParams, useLocation } from "react-router";
 import { useAuth } from "../../auth/context/AuthContext";
@@ -19,7 +18,17 @@ import { OrganizationUserApi } from "../../organizations/api/OrganizationUserApi
 import { OrganizationJoinRequestApi } from "../../organizations/api/OrganizationJoinRequestApi";
 import { OrganizationInviteApi } from "../../organizations/api/OrganizationInviteApi";
 import { MyInvitesView } from "../../organizations/components/MyInvitesView";
-import { Button, Icon, FilterChip, Spinner } from "../../../components/ui";
+import {
+  Avatar,
+  Badge,
+  Button,
+  EmptyState,
+  FilterChip,
+  Select,
+  Spinner,
+  Toast,
+  type ToastType,
+} from "../../../components/ui";
 import type {
   OrganizationInviteResponse,
   OrganizationItemDTO,
@@ -41,7 +50,9 @@ const THEME_COLORS: Array<NonNullable<OrganizationItemDTO["theme_color"]>> = [
   "teal",
 ];
 
-function getThemeForOrg(orgId: number): NonNullable<OrganizationItemDTO["theme_color"]> {
+function getThemeForOrg(
+  orgId: number
+): NonNullable<OrganizationItemDTO["theme_color"]> {
   return THEME_COLORS[Math.abs(orgId) % THEME_COLORS.length];
 }
 
@@ -53,13 +64,14 @@ export function HomePage() {
 
   // Route-derived active states
   const selectedOrgId = id ? Number(id) : null;
-  const activeView: "all" | "requests" | "invites" | "settings" | "profile" = useMemo(() => {
-    if (location.pathname.startsWith("/requests")) return "requests";
-    if (location.pathname.startsWith("/invites")) return "invites";
-    if (location.pathname.startsWith("/settings")) return "settings";
-    if (location.pathname.startsWith("/profile")) return "profile";
-    return "all";
-  }, [location.pathname]);
+  const activeView: "all" | "requests" | "invites" | "settings" | "profile" =
+    useMemo(() => {
+      if (location.pathname.startsWith("/requests")) return "requests";
+      if (location.pathname.startsWith("/invites")) return "invites";
+      if (location.pathname.startsWith("/settings")) return "settings";
+      if (location.pathname.startsWith("/profile")) return "profile";
+      return "all";
+    }, [location.pathname]);
 
   const activeTab: OrganizationDetailTab = useMemo(() => {
     if (tab === "labs") return "labs";
@@ -72,34 +84,48 @@ export function HomePage() {
   // Core API State
   const [organizations, setOrganizations] = useState<OrganizationItemDTO[]>([]);
   const [directOrg, setDirectOrg] = useState<OrganizationItemDTO | null>(null);
-  const [joinRequests, setJoinRequests] = useState<OrganizationJoinRequestEntity[]>([]);
+  const [joinRequests, setJoinRequests] = useState<
+    OrganizationJoinRequestEntity[]
+  >([]);
   const [myInvites, setMyInvites] = useState<OrganizationInviteResponse[]>([]);
   const [isLoading, setIsLoading] = useState(true);
 
   // Filters & Search
   const [searchQuery, setSearchQuery] = useState("");
   const [filterTab, setFilterTab] = useState<FilterTab>("all");
-  const [privacyFilter, setPrivacyFilter] = useState<OrganizationPrivacy | "ALL">("ALL");
+  const [privacyFilter, setPrivacyFilter] = useState<
+    OrganizationPrivacy | "ALL"
+  >("ALL");
   const [sortBy, setSortBy] = useState<SortOption>("name");
-  const [isSidebarOpen, setIsSidebarOpen] = useState(true);
+  const [isSidebarOpen, setIsSidebarOpen] = useState(() =>
+    typeof window !== "undefined" ? window.innerWidth >= 1024 : true
+  );
 
   // Modals & Feedback
   const [isCreateModalOpen, setIsCreateModalOpen] = useState(false);
   const [isJoinModalOpen, setIsJoinModalOpen] = useState(false);
-  const [currentOrgForRequests, setCurrentOrgForRequests] = useState<OrganizationItemDTO | null>(null);
+  const [currentOrgForRequests, setCurrentOrgForRequests] =
+    useState<OrganizationItemDTO | null>(null);
   const [isJoinRequestsModalOpen, setIsJoinRequestsModalOpen] = useState(false);
 
-  const [currentOrgForEdit, setCurrentOrgForEdit] = useState<OrganizationItemDTO | null>(null);
+  const [currentOrgForEdit, setCurrentOrgForEdit] =
+    useState<OrganizationItemDTO | null>(null);
   const [isEditModalOpen, setIsEditModalOpen] = useState(false);
 
-  const [toastMessage, setToastMessage] = useState<string | null>(null);
+  const [toast, setToast] = useState<{
+    message: string;
+    type: ToastType;
+  } | null>(null);
 
-  const showToast = useCallback((message: string) => {
-    setToastMessage(message);
-    setTimeout(() => {
-      setToastMessage((prev) => (prev === message ? null : prev));
-    }, 3500);
-  }, []);
+  const showToast = useCallback(
+    (message: string, type: ToastType = "success") => {
+      setToast({ message, type });
+      setTimeout(() => {
+        setToast((prev) => (prev?.message === message ? null : prev));
+      }, 3800);
+    },
+    []
+  );
 
   const handleLogout = async () => {
     await signout();
@@ -109,131 +135,170 @@ export function HomePage() {
   /**
    * Fetch all organizations and related join requests from real backend APIs
    */
+  const fetchHomeData = useCallback(async () => {
+    const joinedRes = await OrganizationUserApi.getJoinedOrganizations();
+    const memberships =
+      joinedRes.success && joinedRes.data ? joinedRes.data : [];
+
+    const orgItems: OrganizationItemDTO[] = await Promise.all(
+      memberships.map(async (m) => {
+        let orgDetail = null;
+        let membersCount = 1;
+        let pendingRequestsCount = 0;
+
+        try {
+          const orgRes = await OrganizationApi.getById(m.organization_id);
+          if (orgRes.success && orgRes.data) {
+            orgDetail = orgRes.data;
+          }
+        } catch {
+          // Ignore single fetch failure
+        }
+
+        try {
+          const membersRes = await OrganizationUserApi.getMembers(
+            m.organization_id
+          );
+          if (membersRes.success && membersRes.data) {
+            membersCount = membersRes.data.length;
+          }
+        } catch {
+          // Ignore
+        }
+
+        if (isManagerRole(m.role)) {
+          try {
+            const reqRes = await OrganizationJoinRequestApi.getByOrganization(
+              m.organization_id
+            );
+            if (reqRes.success && reqRes.data) {
+              pendingRequestsCount = reqRes.data.filter(
+                (r) => r.status === "PENDING"
+              ).length;
+            }
+          } catch {
+            // Ignore
+          }
+        }
+
+        return {
+          id: m.organization_id,
+          name: orgDetail?.name || `Tổ chức #${m.organization_id}`,
+          description: orgDetail?.description || "",
+          code: orgDetail?.code || "LAB",
+          privacy: orgDetail?.privacy || "PRIVATE",
+          creator_user_id: orgDetail?.creator_id || 0,
+          created_at: orgDetail?.created_at || m.joined_at,
+          user_role: m.role,
+          user_joined_at: m.joined_at,
+          creator_display_name:
+            orgDetail?.creator?.display_name ||
+            orgDetail?.creator?.username ||
+            "Chủ nhiệm phòng",
+          creator_email: orgDetail?.creator?.email || "",
+          members_count: membersCount,
+          pending_requests_count: pendingRequestsCount,
+          theme_color: getThemeForOrg(m.organization_id),
+          is_pinned: false,
+        };
+      })
+    );
+
+    const allRequests: OrganizationJoinRequestEntity[] = [];
+    await Promise.all(
+      orgItems.map(async (org) => {
+        try {
+          if (!isManagerRole(org.user_role)) return;
+          const reqRes = await OrganizationJoinRequestApi.getByOrganization(
+            org.id
+          );
+          if (reqRes.success && reqRes.data) {
+            reqRes.data.forEach((r) => {
+              allRequests.push({
+                id: r.id,
+                organization_id: r.organization_id,
+                creator_user_id: r.creator_user_id,
+                status: r.status,
+                message: r.message,
+                created_at: r.created_at,
+                creator_user_name:
+                  r.creator_display_name ||
+                  r.creator_username ||
+                  `Người dùng #${r.creator_user_id}`,
+                creator_user_email: r.creator_email || "Chưa có email",
+                actor_user_id: r.actor_user_id,
+                actor_username: r.actor_username,
+                actor_display_name: r.actor_display_name,
+                acted_at: r.acted_at,
+                reject_reason: r.reject_reason,
+              });
+            });
+          }
+        } catch {
+          // Ignore
+        }
+      })
+    );
+
+    let invitesData: OrganizationInviteResponse[] = [];
+    try {
+      const myInvitesRes = await OrganizationInviteApi.getMyInvites();
+      if (myInvitesRes.success && myInvitesRes.data) {
+        invitesData = myInvitesRes.data;
+      }
+    } catch {
+      // Ignore
+    }
+
+    return { orgItems, allRequests, invitesData };
+  }, []);
+
   const loadData = useCallback(async () => {
     setIsLoading(true);
     try {
-      // 1. Fetch joined organizations
-      const joinedRes = await OrganizationUserApi.getJoinedOrganizations();
-      const memberships = (joinedRes.success && joinedRes.data) ? joinedRes.data : [];
-
-      // 2. Map into OrganizationItemDTO array
-      const orgItems: OrganizationItemDTO[] = await Promise.all(
-        memberships.map(async (m) => {
-          let orgDetail = null;
-          let membersCount = 1;
-          let pendingRequestsCount = 0;
-
-          try {
-            const orgRes = await OrganizationApi.getById(m.organization_id);
-            if (orgRes.success && orgRes.data) {
-              orgDetail = orgRes.data;
-            }
-          } catch {
-            // Ignore single fetch failure
-          }
-
-          try {
-            const membersRes = await OrganizationUserApi.getMembers(m.organization_id);
-            if (membersRes.success && membersRes.data) {
-              membersCount = membersRes.data.length;
-            }
-          } catch {
-            // Ignore
-          }
-
-          if (isManagerRole(m.role)) {
-            try {
-              const reqRes = await OrganizationJoinRequestApi.getByOrganization(m.organization_id);
-              if (reqRes.success && reqRes.data) {
-                pendingRequestsCount = reqRes.data.filter((r) => r.status === "PENDING").length;
-              }
-            } catch {
-              // Ignore
-            }
-          }
-
-          return {
-            id: m.organization_id,
-            name: orgDetail?.name || `Tổ chức #${m.organization_id}`,
-            description: orgDetail?.description || "",
-            code: orgDetail?.code || "LAB",
-            privacy: orgDetail?.privacy || "PRIVATE",
-            creator_user_id: orgDetail?.creator_id || 0,
-            created_at: orgDetail?.created_at || m.joined_at,
-            user_role: m.role,
-            user_joined_at: m.joined_at,
-            creator_display_name: orgDetail?.creator?.display_name || orgDetail?.creator?.username || "Chủ nhiệm phòng",
-            creator_email: orgDetail?.creator?.email || "",
-            members_count: membersCount,
-            pending_requests_count: pendingRequestsCount,
-            theme_color: getThemeForOrg(m.organization_id),
-            is_pinned: false,
-          };
-        })
-      );
-
+      const { orgItems, allRequests, invitesData } = await fetchHomeData();
       setOrganizations(orgItems);
-
-      // 3. Collect pending join requests across all managed organizations
-      const allRequests: OrganizationJoinRequestEntity[] = [];
-      await Promise.all(
-        orgItems.map(async (org) => {
-          try {
-            if (!isManagerRole(org.user_role)) return;
-            const reqRes = await OrganizationJoinRequestApi.getByOrganization(org.id);
-            if (reqRes.success && reqRes.data) {
-              reqRes.data.forEach((r) => {
-                allRequests.push({
-                  id: r.id,
-                  organization_id: r.organization_id,
-                  creator_user_id: r.creator_user_id,
-                  status: r.status,
-                  message: r.message,
-                  created_at: r.created_at,
-                  creator_user_name:
-                    r.creator_display_name ||
-                    r.creator_username ||
-                    `Người dùng #${r.creator_user_id}`,
-                  creator_user_email: r.creator_email || "Chưa có email",
-                  actor_user_id: r.actor_user_id,
-                  actor_username: r.actor_username,
-                  actor_display_name: r.actor_display_name,
-                  acted_at: r.acted_at,
-                  reject_reason: r.reject_reason,
-                });
-              });
-            }
-          } catch {
-            // Ignore
-          }
-        })
-      );
-
       setJoinRequests(allRequests);
-
-      // 4. Fetch received organization invitations for the current user
-      try {
-        const myInvitesRes = await OrganizationInviteApi.getMyInvites();
-        if (myInvitesRes.success && myInvitesRes.data) {
-          setMyInvites(myInvitesRes.data);
-        }
-      } catch {
-        // Ignore
-      }
+      setMyInvites(invitesData);
     } catch (err: unknown) {
-      const msg = err instanceof Error ? err.message : "Không thể tải dữ liệu tổ chức.";
-      showToast(msg);
+      const msg =
+        err instanceof Error ? err.message : "Không thể tải dữ liệu tổ chức.";
+      showToast(msg, "error");
     } finally {
       setIsLoading(false);
     }
-  }, [showToast]);
+  }, [fetchHomeData, showToast]);
 
   useEffect(() => {
-    loadData();
-  }, [loadData]);
+    let active = true;
+    fetchHomeData()
+      .then(({ orgItems, allRequests, invitesData }) => {
+        if (!active) return;
+        setOrganizations(orgItems);
+        setJoinRequests(allRequests);
+        setMyInvites(invitesData);
+      })
+      .catch((err: unknown) => {
+        if (!active) return;
+        const msg =
+          err instanceof Error
+            ? err.message
+            : "Không thể tải dữ liệu tổ chức.";
+        showToast(msg, "error");
+      })
+      .finally(() => {
+        if (active) setIsLoading(false);
+      });
+
+    return () => {
+      active = false;
+    };
+  }, [fetchHomeData, showToast]);
 
   // Handlers for organization actions
-  const handleCreateOrg = async (newOrgData: Omit<OrganizationItemDTO, "id" | "code">) => {
+  const handleCreateOrg = async (
+    newOrgData: Omit<OrganizationItemDTO, "id" | "code">
+  ) => {
     try {
       const res = await OrganizationApi.create({
         name: newOrgData.name,
@@ -242,12 +307,15 @@ export function HomePage() {
       });
 
       if (res.success && res.data) {
-        showToast(`Đã tạo thành công tổ chức "${res.data.name}" [Mã: ${res.data.code}]!`);
+        showToast(
+          `Đã tạo thành công tổ chức "${res.data.name}" [Mã: ${res.data.code}]!`
+        );
         await loadData();
       }
     } catch (err: unknown) {
-      const msg = err instanceof Error ? err.message : "Tạo tổ chức thất bại.";
-      showToast(msg);
+      const msg =
+        err instanceof Error ? err.message : "Tạo tổ chức thất bại.";
+      showToast(msg, "error");
     }
   };
 
@@ -263,8 +331,9 @@ export function HomePage() {
         await loadData();
       }
     } catch (err: unknown) {
-      const msg = err instanceof Error ? err.message : "Tham gia tổ chức thất bại.";
-      showToast(msg);
+      const msg =
+        err instanceof Error ? err.message : "Tham gia tổ chức thất bại.";
+      showToast(msg, "error");
     }
   };
 
@@ -273,13 +342,15 @@ export function HomePage() {
       await navigator.clipboard.writeText(code);
       showToast(`Đã sao chép mã tổ chức "${code}" vào clipboard!`);
     } catch {
-      showToast(`Mã tham gia tổ chức: ${code}`);
+      showToast(`Mã tham gia tổ chức: ${code}`, "info");
     }
   };
 
-  const handleTogglePin = (id: number) => {
+  const handleTogglePin = (orgId: number) => {
     setOrganizations((prev) =>
-      prev.map((org) => (org.id === id ? { ...org, is_pinned: !org.is_pinned } : org))
+      prev.map((org) =>
+        org.id === orgId ? { ...org, is_pinned: !org.is_pinned } : org
+      )
     );
   };
 
@@ -304,8 +375,9 @@ export function HomePage() {
         await loadData();
       }
     } catch (err: unknown) {
-      const msg = err instanceof Error ? err.message : "Phê duyệt thất bại.";
-      showToast(msg);
+      const msg =
+        err instanceof Error ? err.message : "Phê duyệt thất bại.";
+      showToast(msg, "error");
     }
   };
 
@@ -313,12 +385,13 @@ export function HomePage() {
     try {
       const res = await OrganizationJoinRequestApi.reject(requestId, reason);
       if (res.success) {
-        showToast("Đã từ chối yêu cầu gia nhập.");
+        showToast("Đã từ chối yêu cầu gia nhập.", "info");
         await loadData();
       }
     } catch (err: unknown) {
-      const msg = err instanceof Error ? err.message : "Từ chối yêu cầu thất bại.";
-      showToast(msg);
+      const msg =
+        err instanceof Error ? err.message : "Từ chối yêu cầu thất bại.";
+      showToast(msg, "error");
     }
   };
 
@@ -329,11 +402,12 @@ export function HomePage() {
         showToast("Đã chấp nhận lời mời và gia nhập tổ chức thành công!");
         await loadData();
       } else {
-        showToast(res.message || "Chấp nhận lời mời thất bại.");
+        showToast(res.message || "Chấp nhận lời mời thất bại.", "error");
       }
     } catch (err: unknown) {
-      const msg = err instanceof Error ? err.message : "Chấp nhận lời mời thất bại.";
-      showToast(msg);
+      const msg =
+        err instanceof Error ? err.message : "Chấp nhận lời mời thất bại.";
+      showToast(msg, "error");
     }
   };
 
@@ -341,97 +415,105 @@ export function HomePage() {
     try {
       const res = await OrganizationInviteApi.reject(inviteId);
       if (res.success) {
-        showToast("Đã từ chối lời mời tham gia tổ chức.");
+        showToast("Đã từ chối lời mời tham gia tổ chức.", "info");
         await loadData();
       } else {
-        showToast(res.message || "Từ chối lời mời thất bại.");
+        showToast(res.message || "Từ chối lời mời thất bại.", "error");
       }
     } catch (err: unknown) {
-      const msg = err instanceof Error ? err.message : "Từ chối lời mời thất bại.";
-      showToast(msg);
+      const msg =
+        err instanceof Error ? err.message : "Từ chối lời mời thất bại.";
+      showToast(msg, "error");
     }
   };
 
   // If accessing a lab by URL directly that wasn't in organizations state yet, fetch it
   useEffect(() => {
     if (!selectedOrgId) {
-      setDirectOrg(null);
       return;
     }
 
     const found = organizations.find((o) => o.id === selectedOrgId);
-    if (found) {
-      setDirectOrg(found);
+    if (found || isLoading) {
       return;
     }
 
-    if (!isLoading && !found) {
-      OrganizationApi.getById(selectedOrgId)
-        .then(async (res) => {
-          if (res.success && res.data) {
-            const orgData = res.data;
-            let membersCount = 1;
-            let userRole: OrganizationRole = "MEMBER";
+    let active = true;
+    OrganizationApi.getById(selectedOrgId)
+      .then(async (res) => {
+        if (!active) return;
+        if (res.success && res.data) {
+          const orgData = res.data;
+          let membersCount = 1;
+          let userRole: OrganizationRole = "MEMBER";
 
-            try {
-              const memRes = await OrganizationUserApi.getMembers(selectedOrgId);
-              if (memRes.success && memRes.data) {
-                membersCount = memRes.data.length;
-                const myMem = memRes.data.find((m) => m.user_id === user?.id);
-                if (myMem) {
-                  userRole = myMem.role;
-                }
+          try {
+            const memRes = await OrganizationUserApi.getMembers(selectedOrgId);
+            if (memRes.success && memRes.data) {
+              membersCount = memRes.data.length;
+              const myMem = memRes.data.find((m) => m.user_id === user?.id);
+              if (myMem) {
+                userRole = myMem.role;
               }
-            } catch {
-              // Ignore
             }
-
-            setDirectOrg({
-              id: orgData.id,
-              name: orgData.name,
-              description: orgData.description || "",
-              code: orgData.code,
-              privacy: orgData.privacy || "PRIVATE",
-              creator_user_id: orgData.creator_id || 0,
-              created_at: orgData.created_at,
-              user_role: userRole,
-              user_joined_at: orgData.created_at,
-              creator_display_name: orgData.creator?.display_name || orgData.creator?.username || "Chủ nhiệm phòng",
-              creator_email: orgData.creator?.email || "",
-              members_count: membersCount,
-              pending_requests_count: 0,
-              theme_color: getThemeForOrg(orgData.id),
-              is_pinned: false,
-            });
+          } catch {
+            // Ignore
           }
-        })
-        .catch(() => {
-          // Ignore
-        });
-    }
+
+          if (!active) return;
+          setDirectOrg({
+            id: orgData.id,
+            name: orgData.name,
+            description: orgData.description || "",
+            code: orgData.code,
+            privacy: orgData.privacy || "PRIVATE",
+            creator_user_id: orgData.creator_id || 0,
+            created_at: orgData.created_at,
+            user_role: userRole,
+            user_joined_at: orgData.created_at,
+            creator_display_name:
+              orgData.creator?.display_name ||
+              orgData.creator?.username ||
+              "Chủ nhiệm phòng",
+            creator_email: orgData.creator?.email || "",
+            members_count: membersCount,
+            pending_requests_count: 0,
+            theme_color: getThemeForOrg(orgData.id),
+            is_pinned: false,
+          });
+        }
+      })
+      .catch(() => {
+        // Ignore
+      });
+
+    return () => {
+      active = false;
+    };
   }, [selectedOrgId, organizations, isLoading, user?.id]);
 
-  // Currently accessed organization (when entering an organization)
   const accessedOrg = useMemo(() => {
     if (!selectedOrgId) return null;
     return organizations.find((o) => o.id === selectedOrgId) || directOrg;
   }, [organizations, selectedOrgId, directOrg]);
 
-  // Filter & Search Logic
   const filteredOrganizations = useMemo(() => {
     return organizations
       .filter((org) => {
-        if (filterTab === "managed" && !isManagerRole(org.user_role)) return false;
+        if (filterTab === "managed" && !isManagerRole(org.user_role))
+          return false;
         if (filterTab === "joined" && org.user_role !== "MEMBER") return false;
-
-        if (privacyFilter !== "ALL" && org.privacy !== privacyFilter) return false;
+        if (privacyFilter !== "ALL" && org.privacy !== privacyFilter)
+          return false;
 
         if (searchQuery.trim()) {
           const q = searchQuery.toLowerCase().trim();
           const matchName = org.name.toLowerCase().includes(q);
           const matchCode = org.code.toLowerCase().includes(q);
           const matchDesc = org.description.toLowerCase().includes(q);
-          const matchCreator = (org.creator_display_name || "").toLowerCase().includes(q);
+          const matchCreator = (org.creator_display_name || "")
+            .toLowerCase()
+            .includes(q);
           return matchName || matchCode || matchDesc || matchCreator;
         }
 
@@ -444,14 +526,23 @@ export function HomePage() {
         if (sortBy === "name") return a.name.localeCompare(b.name, "vi");
         if (sortBy === "members") return b.members_count - a.members_count;
         if (sortBy === "joined_at") {
-          return new Date(b.user_joined_at).getTime() - new Date(a.user_joined_at).getTime();
+          return (
+            new Date(b.user_joined_at).getTime() -
+            new Date(a.user_joined_at).getTime()
+          );
         }
         return 0;
       });
   }, [organizations, filterTab, privacyFilter, searchQuery, sortBy]);
 
-  const managedCount = organizations.filter((o) => isManagerRole(o.user_role)).length;
-  const joinedCount = organizations.filter((o) => o.user_role === "MEMBER").length;
+  const managedCount = useMemo(
+    () => organizations.filter((o) => isManagerRole(o.user_role)).length,
+    [organizations]
+  );
+  const joinedCount = useMemo(
+    () => organizations.filter((o) => o.user_role === "MEMBER").length,
+    [organizations]
+  );
 
   const totalPendingRequests = useMemo(() => {
     return organizations
@@ -463,8 +554,13 @@ export function HomePage() {
     return myInvites.filter((inv) => inv.status === "PENDING").length;
   }, [myInvites]);
 
+  const pendingJoinRequests = useMemo(
+    () => joinRequests.filter((r) => r.status === "PENDING"),
+    [joinRequests]
+  );
+
   return (
-    <div className="min-h-screen bg-[#f8faf8] text-[#191c19] flex flex-col antialiased">
+    <div className="min-h-screen bg-[var(--color-canvas)] text-[var(--color-ink)] flex flex-col antialiased">
       {/* Top Navigation Header */}
       <Header
         user={user}
@@ -480,9 +576,8 @@ export function HomePage() {
         onNavigateProfile={() => navigate("/profile")}
       />
 
-      {/* Main Container with Left Sidebar & Right Content */}
+      {/* Main Workspace Split */}
       <div className="flex flex-1 items-start">
-        {/* Left Navigation Drawer */}
         <Sidebar
           organizations={organizations}
           isOpen={isSidebarOpen}
@@ -513,197 +608,320 @@ export function HomePage() {
           totalPendingInvites={totalPendingInvites}
         />
 
-        {/* Right Main Content Area */}
-        <main className="flex-1 w-full min-w-0 p-4 sm:p-6 lg:p-8">
-          {/* Snackbar Notification */}
-          {toastMessage && (
-            <div className="fixed bottom-6 right-6 z-50 flex items-center gap-3 rounded-2xl bg-[#2e312e] px-4 py-3 text-sm font-medium text-[#eff1eb] shadow-xl">
-              <Icon name="check_circle" size={18} className="text-[#85d89b]" />
-              <span>{toastMessage}</span>
-            </div>
-          )}
+        {/* Right Main Content */}
+        <main className="flex-1 w-full min-w-0 px-4 py-6 sm:px-6 lg:px-8 lg:py-7">
+          <div className="mx-auto max-w-7xl">
+            {toast && (
+              <Toast
+                message={toast.message}
+                type={toast.type}
+                onDismiss={() => setToast(null)}
+              />
+            )}
 
-          {/* View: Join Requests Management */}
-          {activeView === "requests" && (
-            <div className="rounded-3xl border border-[#c1c9be]/40 bg-white p-6 md:p-8 shadow-xs">
-              <div className="flex items-center justify-between pb-4 border-b border-[#c1c9be]/30">
-                <div>
-                  <h1 className="text-xl font-bold text-[#191c19]">
-                    Quản lý yêu cầu gia nhập
-                  </h1>
-                  <p className="text-sm text-[#717971]">
-                    Danh sách người dùng xin tham gia các tổ chức mà bạn quản lý
-                  </p>
-                </div>
-                <Button variant="outlined" icon="arrow_back" onClick={() => navigate("/")}>
-                  Về danh sách tổ chức
-                </Button>
-              </div>
-
-              <div className="mt-6 space-y-4">
-                {joinRequests.filter((r) => r.status === "PENDING").length > 0 ? (
-                  joinRequests
-                    .filter((r) => r.status === "PENDING")
-                    .map((req) => {
-                      const org = organizations.find((o) => o.id === req.organization_id);
-                      return (
-                        <div
-                          key={req.id}
-                          className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 rounded-2xl border border-[#c1c9be]/40 p-4 bg-[#f2f5ef]"
-                        >
-                          <div className="flex items-start gap-3">
-                            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-[#d2f6dc] text-[#00210d] font-bold text-xs">
-                              {(req.creator_user_name || "U").slice(0, 2).toUpperCase()}
-                            </div>
-                            <div>
-                              <div className="text-sm font-bold text-[#191c19]">
-                                {req.creator_user_name}
-                                <span className="text-xs font-normal text-[#717971] ml-2">
-                                  ({req.creator_user_email})
-                                </span>
-                              </div>
-                              <div className="text-xs font-semibold text-[#0f6d3d] mt-0.5">
-                                Tổ chức: {org?.name} [{org?.code}]
-                              </div>
-                              <div className="text-xs text-[#414942] mt-1 italic bg-white p-2.5 rounded-xl border border-[#c1c9be]/30">
-                                &ldquo;{req.message || "Không có lời nhắn đi kèm."}&rdquo;
-                              </div>
-                            </div>
-                          </div>
-
-                          <div className="flex items-center gap-2 shrink-0 self-end sm:self-center">
-                            <Button variant="outlined" onClick={() => handleRejectRequest(req.id, "Từ chối")}>
-                              Từ chối
-                            </Button>
-                            <Button variant="filled" icon="check" onClick={() => handleApproveRequest(req.id)}>
-                              Phê duyệt
-                            </Button>
-                          </div>
-                        </div>
-                      );
-                    })
-                ) : (
-                  <div className="py-12 text-center text-[#717971]">
-                    Không có yêu cầu gia nhập nào đang chờ duyệt.
-                  </div>
-                )}
-              </div>
-            </div>
-          )}
-
-          {/* View: User Received Invitations */}
-          {activeView === "invites" && (
-            <MyInvitesView
-              invites={myInvites}
-              isLoading={isLoading}
-              onBack={() => navigate("/")}
-              onApprove={handleApproveInvite}
-              onReject={handleRejectInvite}
-            />
-          )}
-
-          {/* View: Settings */}
-          {activeView === "settings" && (
-            <div className="rounded-3xl border border-[#c1c9be]/40 bg-white p-6 md:p-8 shadow-xs">
-              <div className="flex items-center justify-between pb-4 border-b border-[#c1c9be]/30 mb-6">
-                <div>
-                  <h1 className="text-xl font-bold text-[#191c19]">Cài đặt hệ thống LabClass</h1>
-                  <p className="text-sm text-[#717971]">Tùy chỉnh phân quyền, phạm vi truy cập và thông báo</p>
-                </div>
-                <Button variant="outlined" icon="arrow_back" onClick={() => navigate("/")}>
-                  Về danh sách tổ chức
-                </Button>
-              </div>
-
-              <div className="space-y-6 max-w-2xl">
-                <div className="flex items-center justify-between border-b border-[#c1c9be]/20 pb-4">
+            {/* View: Join Requests Management */}
+            {activeView === "requests" && (
+              <div className="space-y-5">
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                   <div>
-                    <div className="text-sm font-semibold text-[#191c19]">Tự động duyệt yêu cầu phòng PUBLIC</div>
-                    <div className="text-xs text-[#717971]">
-                      Cho phép người dùng có mã phòng PUBLIC tham gia trực tiếp không cần tạo yêu cầu chờ duyệt
-                    </div>
-                  </div>
-                  <input type="checkbox" defaultChecked className="h-5 w-5 rounded-md accent-[#0f6d3d] cursor-pointer" />
-                </div>
-
-                <div className="flex items-center justify-between border-b border-[#c1c9be]/20 pb-4">
-                  <div>
-                    <div className="text-sm font-semibold text-[#191c19]">Thông báo khi có yêu cầu mới</div>
-                    <div className="text-xs text-[#717971]">
-                      Hiển thị biểu tượng badge số lượng yêu cầu trên thẻ tổ chức và thanh điều hướng
-                    </div>
-                  </div>
-                  <input type="checkbox" defaultChecked className="h-5 w-5 rounded-md accent-[#0f6d3d] cursor-pointer" />
-                </div>
-              </div>
-            </div>
-          )}
-
-          {/* View: User Profile Management */}
-          {activeView === "profile" && (
-            <ProfileView
-              onBack={() => navigate("/")}
-              onShowToast={showToast}
-            />
-          )}
-
-          {/* View: All Organizations or Accessed Organization Content */}
-          {activeView === "all" && (
-            selectedOrgId !== null ? (
-              isLoading && !accessedOrg ? (
-                <div className="flex flex-col items-center justify-center py-20 text-[#717971] space-y-3">
-                  <Spinner size="lg" className="text-[#0f6d3d]" />
-                  <p className="text-xs font-medium">Đang tải thông tin tổ chức...</p>
-                </div>
-              ) : accessedOrg ? (
-                <OrganizationDetailView
-                  organization={accessedOrg}
-                  currentUser={user}
-                  activeTab={activeTab}
-                  onTabChange={(newTab) => {
-                    if (newTab === "overview") {
-                      navigate(`/laboratories/${accessedOrg.id}`);
-                    } else {
-                      navigate(`/laboratories/${accessedOrg.id}/${newTab}`);
-                    }
-                  }}
-                  onBack={() => navigate("/")}
-                  onShowToast={showToast}
-                  onRefreshOrg={loadData}
-                  onEditOrg={handleOpenEditModal}
-                  onViewRequests={handleOpenRequestsModal}
-                />
-              ) : (
-                <div className="flex flex-col items-center justify-center rounded-3xl border-2 border-dashed border-[#c1c9be] bg-white p-12 text-center">
-                  <div className="flex h-16 w-16 items-center justify-center rounded-2xl bg-[#ffdad6] text-[#ba1a1a] mb-4">
-                    <Icon name="error" size={32} className="text-[#ba1a1a]" />
-                  </div>
-                  <h3 className="text-base font-bold text-[#191c19]">Không tìm thấy tổ chức</h3>
-                  <p className="mt-1 text-xs sm:text-sm text-[#717971] max-w-md">
-                    Tổ chức với mã số #{selectedOrgId} không tồn tại hoặc bạn chưa được thêm vào tổ chức này.
-                  </p>
-                  <div className="mt-5">
-                    <Button variant="filled" icon="arrow_back" onClick={() => navigate("/")}>
-                      Quay lại danh sách tổ chức
-                    </Button>
-                  </div>
-                </div>
-              )
-            ) : (
-              <div className="space-y-6">
-                {/* Header Toolbar: Filter Chips & Sorting */}
-                <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
-                  <div>
-                    <h1 className="text-xl sm:text-2xl font-bold tracking-tight text-[#191c19]">
-                      Tất cả tổ chức & Phòng thí nghiệm
+                    <h1 className="text-xl sm:text-2xl font-bold tracking-tight text-[var(--color-ink)]">
+                      Quản lý yêu cầu gia nhập
                     </h1>
-                    <p className="mt-1 text-xs sm:text-sm text-[#717971]">
-                      Phân loại theo vai trò và phạm vi truy cập
+                    <p className="mt-1 text-sm text-[var(--color-ink-muted)]">
+                      Phê duyệt hoặc từ chối người dùng xin tham gia các tổ chức mà bạn quản lý
                     </p>
                   </div>
+                  <Button
+                    variant="outlined"
+                    size="sm"
+                    icon="arrow_back"
+                    onClick={() => navigate("/")}
+                  >
+                    Về danh sách tổ chức
+                  </Button>
+                </div>
 
-                  {/* Filter Controls with Chips */}
-                  <div className="flex flex-wrap items-center gap-3">
+                <div className="rounded-xl border border-[var(--color-border)] bg-[var(--color-surface)] p-5 sm:p-6 shadow-2xs">
+                  {pendingJoinRequests.length > 0 ? (
+                    <div className="space-y-3">
+                      {pendingJoinRequests.map((req) => {
+                        const org = organizations.find(
+                          (o) => o.id === req.organization_id
+                        );
+                        const requesterName =
+                          req.creator_user_name ||
+                          `Người dùng #${req.creator_user_id}`;
+
+                        return (
+                          <div
+                            key={req.id}
+                            className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 rounded-xl border border-[var(--color-border)] bg-[var(--color-canvas)] p-4"
+                          >
+                            <div className="flex items-start gap-3 min-w-0 flex-1">
+                              <Avatar
+                                name={requesterName}
+                                size="md"
+                                bgClassName="bg-[#18211C] text-white"
+                              />
+                              <div className="min-w-0 flex-1 space-y-1">
+                                <div className="flex flex-wrap items-center gap-2">
+                                  <span className="text-sm font-semibold text-[var(--color-ink)] break-words">
+                                    {requesterName}
+                                  </span>
+                                  <span className="text-xs text-[var(--color-ink-muted)] overflow-wrap-anywhere">
+                                    {req.creator_user_email}
+                                  </span>
+                                </div>
+                                <div className="flex flex-wrap items-center gap-2 text-xs">
+                                  <span className="font-medium text-[var(--color-brand)]">
+                                    {org?.name ||
+                                      `Tổ chức #${req.organization_id}`}
+                                  </span>
+                                  {org?.code && (
+                                    <Badge tone="neutral" mono>
+                                      {org.code}
+                                    </Badge>
+                                  )}
+                                </div>
+                                <p className="rounded-lg border border-[var(--color-border)] bg-[var(--color-surface)] px-3 py-2 text-xs text-[var(--color-ink-secondary)]">
+                                  &ldquo;
+                                  {req.message || "Không có lời nhắn đi kèm."}
+                                  &rdquo;
+                                </p>
+                              </div>
+                            </div>
+
+                            <div className="flex items-center gap-2 shrink-0 self-end sm:self-center">
+                              <Button
+                                variant="outlined"
+                                size="sm"
+                                onClick={() =>
+                                  handleRejectRequest(req.id, "Từ chối")
+                                }
+                              >
+                                Từ chối
+                              </Button>
+                              <Button
+                                variant="filled"
+                                size="sm"
+                                icon="check"
+                                onClick={() => handleApproveRequest(req.id)}
+                              >
+                                Phê duyệt
+                              </Button>
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  ) : (
+                    <EmptyState
+                      icon="how_to_reg"
+                      title="Không có yêu cầu gia nhập nào đang chờ duyệt"
+                      description="Tất cả yêu cầu xin tham gia tổ chức bạn quản lý đã được xử lý."
+                      className="border-0 py-10"
+                    />
+                  )}
+                </div>
+              </div>
+            )}
+
+            {/* View: User Received Invitations */}
+            {activeView === "invites" && (
+              <MyInvitesView
+                invites={myInvites}
+                isLoading={isLoading}
+                onBack={() => navigate("/")}
+                onApprove={handleApproveInvite}
+                onReject={handleRejectInvite}
+              />
+            )}
+
+            {/* View: Settings */}
+            {activeView === "settings" && (
+              <div className="space-y-5 max-w-3xl">
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                  <div>
+                    <h1 className="text-xl sm:text-2xl font-bold tracking-tight text-[var(--color-ink)]">
+                      Cài đặt hệ thống LabClass
+                    </h1>
+                    <p className="mt-1 text-sm text-[var(--color-ink-muted)]">
+                      Tùy chỉnh phạm vi truy cập và thông báo trên giao diện
+                    </p>
+                  </div>
+                  <Button
+                    variant="outlined"
+                    size="sm"
+                    icon="arrow_back"
+                    onClick={() => navigate("/")}
+                  >
+                    Về danh sách tổ chức
+                  </Button>
+                </div>
+
+                <div className="rounded-xl border border-[var(--color-border)] bg-[var(--color-surface)] divide-y divide-[var(--color-border)] shadow-2xs">
+                  <label className="flex items-start justify-between gap-4 p-5 cursor-pointer hover:bg-[var(--color-canvas)]/60 transition-colors">
+                    <div className="min-w-0">
+                      <div className="text-sm font-semibold text-[var(--color-ink)]">
+                        Tự động duyệt yêu cầu phòng PUBLIC
+                      </div>
+                      <p className="mt-0.5 text-xs text-[var(--color-ink-muted)] leading-relaxed">
+                        Cho phép người dùng có mã phòng PUBLIC tham gia trực tiếp không cần tạo yêu cầu chờ duyệt.
+                      </p>
+                    </div>
+                    <input
+                      type="checkbox"
+                      defaultChecked
+                      className="mt-0.5 h-4.5 w-4.5 shrink-0 rounded accent-[var(--color-brand)] cursor-pointer"
+                    />
+                  </label>
+
+                  <label className="flex items-start justify-between gap-4 p-5 cursor-pointer hover:bg-[var(--color-canvas)]/60 transition-colors">
+                    <div className="min-w-0">
+                      <div className="text-sm font-semibold text-[var(--color-ink)]">
+                        Thông báo khi có yêu cầu mới
+                      </div>
+                      <p className="mt-0.5 text-xs text-[var(--color-ink-muted)] leading-relaxed">
+                        Hiển thị huy hiệu số lượng yêu cầu chờ duyệt trên thẻ tổ chức và thanh điều hướng.
+                      </p>
+                    </div>
+                    <input
+                      type="checkbox"
+                      defaultChecked
+                      className="mt-0.5 h-4.5 w-4.5 shrink-0 rounded accent-[var(--color-brand)] cursor-pointer"
+                    />
+                  </label>
+                </div>
+              </div>
+            )}
+
+            {/* View: User Profile Management */}
+            {activeView === "profile" && (
+              <ProfileView
+                onBack={() => navigate("/")}
+                onShowToast={showToast}
+              />
+            )}
+
+            {/* View: All Organizations or Accessed Organization Detail */}
+            {activeView === "all" &&
+              (selectedOrgId !== null ? (
+                isLoading && !accessedOrg ? (
+                  <div className="flex flex-col items-center justify-center rounded-xl border border-[var(--color-border)] bg-[var(--color-surface)] py-20 text-[var(--color-ink-muted)] space-y-3">
+                    <Spinner size="lg" className="text-[var(--color-brand)]" />
+                    <p className="text-sm font-medium">
+                      Đang tải thông tin tổ chức…
+                    </p>
+                  </div>
+                ) : accessedOrg ? (
+                  <OrganizationDetailView
+                    organization={accessedOrg}
+                    currentUser={user}
+                    activeTab={activeTab}
+                    onTabChange={(newTab) => {
+                      if (newTab === "overview") {
+                        navigate(`/laboratories/${accessedOrg.id}`);
+                      } else {
+                        navigate(`/laboratories/${accessedOrg.id}/${newTab}`);
+                      }
+                    }}
+                    onBack={() => navigate("/")}
+                    onShowToast={showToast}
+                    onRefreshOrg={loadData}
+                    onEditOrg={handleOpenEditModal}
+                    onViewRequests={handleOpenRequestsModal}
+                  />
+                ) : (
+                  <EmptyState
+                    icon="error"
+                    tone="danger"
+                    title="Không tìm thấy tổ chức"
+                    description={`Tổ chức với mã số #${selectedOrgId} không tồn tại hoặc bạn chưa được thêm vào tổ chức này.`}
+                    actions={
+                      <Button
+                        variant="filled"
+                        icon="arrow_back"
+                        onClick={() => navigate("/")}
+                      >
+                        Quay lại danh sách tổ chức
+                      </Button>
+                    }
+                  />
+                )
+              ) : (
+                <div className="space-y-6">
+                  {/* Page Header & Primary Actions */}
+                  <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+                    <div>
+                      <h1 className="text-xl sm:text-2xl font-bold tracking-tight text-[var(--color-ink)]">
+                        Tổ chức & Phòng thí nghiệm
+                      </h1>
+                      <p className="mt-1 text-sm text-[var(--color-ink-muted)]">
+                        Truy cập nhanh các tổ chức nghiên cứu, theo dõi vai trò và yêu cầu chờ xử lý
+                      </p>
+                    </div>
+
+                    <div className="flex flex-wrap items-center gap-2.5 shrink-0">
+                      <Button
+                        variant="outlined"
+                        icon="group_add"
+                        onClick={() => setIsJoinModalOpen(true)}
+                      >
+                        Tham gia bằng mã
+                      </Button>
+                      <Button
+                        variant="filled"
+                        icon="add"
+                        onClick={() => setIsCreateModalOpen(true)}
+                      >
+                        Tạo tổ chức
+                      </Button>
+                    </div>
+                  </div>
+
+                  {/* Summary Metrics Strip */}
+                  <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
+                    <div className="rounded-xl border border-[var(--color-border)] bg-[var(--color-surface)] p-4">
+                      <div className="text-xs font-medium text-[var(--color-ink-muted)]">
+                        Tổng tổ chức
+                      </div>
+                      <div className="mt-1.5 text-2xl font-bold tabular-nums text-[var(--color-ink)]">
+                        {organizations.length}
+                      </div>
+                    </div>
+                    <div className="rounded-xl border border-[var(--color-border)] bg-[var(--color-surface)] p-4">
+                      <div className="text-xs font-medium text-[var(--color-ink-muted)]">
+                        Đang quản lý
+                      </div>
+                      <div className="mt-1.5 text-2xl font-bold tabular-nums text-[var(--color-brand)]">
+                        {managedCount}
+                      </div>
+                    </div>
+                    <div className="rounded-xl border border-[var(--color-border)] bg-[var(--color-surface)] p-4">
+                      <div className="text-xs font-medium text-[var(--color-ink-muted)]">
+                        Đã tham gia
+                      </div>
+                      <div className="mt-1.5 text-2xl font-bold tabular-nums text-[var(--color-ink)]">
+                        {joinedCount}
+                      </div>
+                    </div>
+                    <div className="rounded-xl border border-[var(--color-border)] bg-[var(--color-surface)] p-4">
+                      <div className="text-xs font-medium text-[var(--color-ink-muted)]">
+                        Chờ duyệt & Lời mời
+                      </div>
+                      <div className="mt-1.5 flex items-baseline gap-2">
+                        <span className="text-2xl font-bold tabular-nums text-[var(--color-warning-ink)]">
+                          {totalPendingRequests + totalPendingInvites}
+                        </span>
+                        <span className="text-xs text-[var(--color-ink-muted)] tabular-nums">
+                          ({totalPendingRequests} yêu cầu · {totalPendingInvites} lời mời)
+                        </span>
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* Filter & Sort Toolbar */}
+                  <div className="flex flex-col gap-3 rounded-xl border border-[var(--color-border)] bg-[var(--color-surface)] p-3.5 sm:flex-row sm:items-center sm:justify-between">
                     <div className="flex flex-wrap items-center gap-2">
                       <FilterChip
                         label={`Tất cả (${organizations.length})`}
@@ -722,100 +940,125 @@ export function HomePage() {
                       />
                     </div>
 
-                    {/* Privacy Filter Dropdown */}
-                    <div className="flex items-center gap-1.5 bg-white border border-[#c1c9be]/50 rounded-full px-3 py-1.5 shadow-2xs">
-                      <span className="text-[11px] font-semibold text-[#717971]">Phạm vi:</span>
-                      <select
+                    <div className="flex flex-wrap items-center gap-2">
+                      <Select
+                        size="sm"
+                        inlineLabel="Phạm vi:"
+                        aria-label="Lọc theo phạm vi truy cập"
                         value={privacyFilter}
-                        onChange={(e) => setPrivacyFilter(e.target.value as OrganizationPrivacy | "ALL")}
-                        className="bg-transparent text-xs font-medium text-[#191c19] focus:outline-none cursor-pointer"
-                      >
-                        <option value="ALL">Tất cả</option>
-                        <option value="PUBLIC">Công khai</option>
-                        <option value="PRIVATE">Riêng tư</option>
-                      </select>
-                    </div>
-
-                    {/* Sort Dropdown */}
-                    <div className="flex items-center gap-1.5 bg-white border border-[#c1c9be]/50 rounded-full px-3 py-1.5 shadow-2xs">
-                      <Icon name="sort" size={16} className="text-[#717971]" />
-                      <select
-                        value={sortBy}
-                        onChange={(e) => setSortBy(e.target.value as SortOption)}
-                        className="bg-transparent text-xs font-medium text-[#191c19] focus:outline-none cursor-pointer"
-                      >
-                        <option value="name">Tên tổ chức A-Z</option>
-                        <option value="members">Nhiều thành viên nhất</option>
-                        <option value="joined_at">Mới tham gia gần đây</option>
-                      </select>
-                    </div>
-                  </div>
-                </div>
-
-                {/* Grid or Loading / Empty */}
-                {isLoading ? (
-                  <div className="flex flex-col items-center justify-center py-20 text-[#717971] space-y-3">
-                    <Spinner size="lg" className="text-[#0f6d3d]" />
-                    <p className="text-xs font-medium">Đang tải danh sách tổ chức...</p>
-                  </div>
-                ) : filteredOrganizations.length > 0 ? (
-                  <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-3 2xl:grid-cols-4 gap-6">
-                    {filteredOrganizations.map((org) => (
-                      <OrganizationCard
-                        key={org.id}
-                        organization={org}
-                        onEnter={(o) => navigate(`/laboratories/${o.id}`)}
-                        onCopyCode={handleCopyCode}
-                        onViewRequests={handleOpenRequestsModal}
-                        onViewMembers={handleOpenMembersModal}
-                        onEditOrg={handleOpenEditModal}
-                        onTogglePin={handleTogglePin}
+                        onChange={(e) =>
+                          setPrivacyFilter(
+                            e.target.value as OrganizationPrivacy | "ALL"
+                          )
+                        }
+                        options={[
+                          { value: "ALL", label: "Tất cả" },
+                          { value: "PUBLIC", label: "Công khai" },
+                          { value: "PRIVATE", label: "Riêng tư" },
+                        ]}
                       />
-                    ))}
-                  </div>
-                ) : (
-                  <div className="flex flex-col items-center justify-center rounded-3xl border-2 border-dashed border-[#c1c9be] bg-white p-12 text-center">
-                    <div className="flex h-16 w-16 items-center justify-center rounded-2xl bg-[#d2f6dc] text-[#0f6d3d] mb-4">
-                      <Icon name="search_off" size={36} className="text-[#0f6d3d]" />
-                    </div>
-                    <h3 className="text-base font-bold text-[#191c19]">Không tìm thấy tổ chức phù hợp</h3>
-                    <p className="mt-1 text-xs sm:text-sm text-[#717971] max-w-md">
-                      Không có tổ chức nào khớp với bộ lọc vai trò, phạm vi truy cập hoặc từ khóa tìm kiếm.
-                    </p>
-                    <div className="mt-5 flex gap-3">
-                      <Button
-                        variant="outlined"
-                        onClick={() => {
-                          setSearchQuery("");
-                          setFilterTab("all");
-                          setPrivacyFilter("ALL");
-                        }}
-                      >
-                        Xóa bộ lọc
-                      </Button>
-                      <Button icon="add" onClick={() => setIsCreateModalOpen(true)}>
-                        Tạo tổ chức mới
-                      </Button>
+
+                      <Select
+                        size="sm"
+                        leadingIcon="sort"
+                        aria-label="Sắp xếp danh sách tổ chức"
+                        value={sortBy}
+                        onChange={(e) =>
+                          setSortBy(e.target.value as SortOption)
+                        }
+                        options={[
+                          { value: "name", label: "Tên tổ chức A-Z" },
+                          { value: "members", label: "Nhiều thành viên nhất" },
+                          {
+                            value: "joined_at",
+                            label: "Mới tham gia gần đây",
+                          },
+                        ]}
+                      />
                     </div>
                   </div>
-                )}
-              </div>
-            )
-          )}
+
+                  {/* Directory Grid / States */}
+                  {isLoading ? (
+                    <div className="flex flex-col items-center justify-center rounded-xl border border-[var(--color-border)] bg-[var(--color-surface)] py-20 text-[var(--color-ink-muted)] space-y-3">
+                      <Spinner size="lg" className="text-[var(--color-brand)]" />
+                      <p className="text-sm font-medium">
+                        Đang tải danh sách tổ chức…
+                      </p>
+                    </div>
+                  ) : filteredOrganizations.length > 0 ? (
+                    <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-5">
+                      {filteredOrganizations.map((org) => (
+                        <OrganizationCard
+                          key={org.id}
+                          organization={org}
+                          onEnter={(o) => navigate(`/laboratories/${o.id}`)}
+                          onCopyCode={handleCopyCode}
+                          onViewRequests={handleOpenRequestsModal}
+                          onViewMembers={handleOpenMembersModal}
+                          onEditOrg={handleOpenEditModal}
+                          onTogglePin={handleTogglePin}
+                        />
+                      ))}
+                    </div>
+                  ) : organizations.length === 0 ? (
+                    <EmptyState
+                      icon="domain"
+                      tone="brand"
+                      title="Bạn chưa tham gia tổ chức nào"
+                      description="Bắt đầu bằng cách tạo tổ chức phòng thí nghiệm mới hoặc nhập mã mời từ người quản lý."
+                      actions={
+                        <>
+                          <Button
+                            variant="outlined"
+                            icon="group_add"
+                            onClick={() => setIsJoinModalOpen(true)}
+                          >
+                            Tham gia bằng mã
+                          </Button>
+                          <Button
+                            variant="filled"
+                            icon="add"
+                            onClick={() => setIsCreateModalOpen(true)}
+                          >
+                            Tạo tổ chức mới
+                          </Button>
+                        </>
+                      }
+                    />
+                  ) : (
+                    <EmptyState
+                      icon="search_off"
+                      title="Không tìm thấy tổ chức phù hợp"
+                      description="Không có tổ chức nào khớp với bộ lọc vai trò, phạm vi truy cập hoặc từ khóa tìm kiếm."
+                      actions={
+                        <>
+                          <Button
+                            variant="outlined"
+                            onClick={() => {
+                              setSearchQuery("");
+                              setFilterTab("all");
+                              setPrivacyFilter("ALL");
+                            }}
+                          >
+                            Xóa bộ lọc
+                          </Button>
+                          <Button
+                            variant="filled"
+                            icon="add"
+                            onClick={() => setIsCreateModalOpen(true)}
+                          >
+                            Tạo tổ chức mới
+                          </Button>
+                        </>
+                      }
+                    />
+                  )}
+                </div>
+              ))}
+          </div>
         </main>
       </div>
-
-      {/* Floating Action Button (FAB) - Clean single element */}
-      {activeView === "all" && selectedOrgId === null && (
-        <button
-          type="button"
-          onClick={() => setIsCreateModalOpen(true)}
-          className="fixed bottom-6 right-6 z-30 hidden sm:inline-flex items-center gap-2.5 rounded-2xl bg-[#0f6d3d] text-white px-5 py-3.5 text-sm font-semibold shadow-md hover:shadow-lg hover:bg-[#0c5931] active:scale-95 transition-all cursor-pointer"
-        >
-          <Icon name="add" size={20} />
-          <span>Tạo tổ chức</span>
-        </button>
-      )}
 
       {/* Modals */}
       <CreateOrgModal
@@ -844,8 +1087,8 @@ export function HomePage() {
         onReject={handleRejectRequest}
       />
 
-      {/* Organization Configuration & Deletion Modal */}
       <EditOrgModal
+        key={currentOrgForEdit?.id ?? "edit-closed"}
         isOpen={isEditModalOpen}
         onClose={() => {
           setIsEditModalOpen(false);

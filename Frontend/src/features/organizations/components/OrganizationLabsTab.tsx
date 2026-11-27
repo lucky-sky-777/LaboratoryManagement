@@ -5,7 +5,15 @@ import type {
   LaboratoryResponse,
   LaboratoryStatus,
 } from "../types/OrganizationType";
-import { Button, FilterChip, Icon, Spinner } from "../../../components/ui";
+import {
+  Badge,
+  Button,
+  ConfirmDialog,
+  EmptyState,
+  FilterChip,
+  Icon,
+  Spinner,
+} from "../../../components/ui";
 
 interface OrganizationLabsTabProps {
   organizationId: number;
@@ -14,7 +22,7 @@ interface OrganizationLabsTabProps {
   error: string | null;
   canManage: boolean;
   onRefresh: () => Promise<void> | void;
-  onShowToast: (message: string) => void;
+  onShowToast: (message: string, type?: "success" | "error" | "info") => void;
 }
 
 export function OrganizationLabsTab({
@@ -33,6 +41,9 @@ export function OrganizationLabsTab({
 
   const [isFormOpen, setIsFormOpen] = useState(false);
   const [editingLab, setEditingLab] = useState<LaboratoryResponse | null>(null);
+  const [labToDelete, setLabToDelete] = useState<LaboratoryResponse | null>(
+    null
+  );
   const [togglingId, setTogglingId] = useState<number | null>(null);
   const [deletingId, setDeletingId] = useState<number | null>(null);
 
@@ -90,39 +101,34 @@ export function OrganizationLabsTab({
         );
         await onRefresh();
       } else {
-        onShowToast(res.message || "Cập nhật trạng thái thất bại.");
+        onShowToast(res.message || "Cập nhật trạng thái thất bại.", "error");
       }
     } catch (err: unknown) {
       const msg =
         err instanceof Error ? err.message : "Cập nhật trạng thái thất bại.";
-      onShowToast(msg);
+      onShowToast(msg, "error");
     } finally {
       setTogglingId(null);
     }
   };
 
-  const handleDelete = async (lab: LaboratoryResponse) => {
-    if (
-      !window.confirm(
-        `XÁC NHẬN XÓA PHÒNG THÍ NGHIỆM:\nBạn có chắc chắn muốn xóa phòng thí nghiệm "${lab.name}"?\nHành động này không thể hoàn tác.`
-      )
-    ) {
-      return;
-    }
+  const handleConfirmDelete = async () => {
+    if (!labToDelete) return;
 
-    setDeletingId(lab.id);
+    setDeletingId(labToDelete.id);
     try {
-      const res = await LaboratoryApi.delete(organizationId, lab.id);
+      const res = await LaboratoryApi.delete(organizationId, labToDelete.id);
       if (res.success) {
-        onShowToast(`Đã xóa phòng thí nghiệm "${lab.name}".`);
+        onShowToast(`Đã xóa phòng thí nghiệm "${labToDelete.name}".`, "info");
+        setLabToDelete(null);
         await onRefresh();
       } else {
-        onShowToast(res.message || "Xóa phòng thí nghiệm thất bại.");
+        onShowToast(res.message || "Xóa phòng thí nghiệm thất bại.", "error");
       }
     } catch (err: unknown) {
       const msg =
         err instanceof Error ? err.message : "Xóa phòng thí nghiệm thất bại.";
-      onShowToast(msg);
+      onShowToast(msg, "error");
     } finally {
       setDeletingId(null);
     }
@@ -132,43 +138,48 @@ export function OrganizationLabsTab({
     <div className="space-y-4">
       {/* Stats Summary */}
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-        <div className="rounded-2xl border border-[#c1c9be]/40 bg-white p-4 shadow-2xs">
-          <div className="text-xs font-medium text-[#717971]">
+        <div className="rounded-xl border border-[var(--color-border)] bg-[var(--color-surface)] p-4">
+          <div className="text-xs font-medium text-[var(--color-ink-muted)]">
             Tổng số phòng thí nghiệm
           </div>
-          <div className="mt-1 text-2xl font-bold text-[#191c19]">
+          <div className="mt-1 text-2xl font-bold tabular-nums text-[var(--color-ink)]">
             {stats.total}
           </div>
         </div>
-        <div className="rounded-2xl border border-[#c1c9be]/40 bg-white p-4 shadow-2xs">
-          <div className="text-xs font-medium text-[#717971]">
+        <div className="rounded-xl border border-[var(--color-border)] bg-[var(--color-surface)] p-4">
+          <div className="text-xs font-medium text-[var(--color-ink-muted)]">
             Đang hoạt động
           </div>
-          <div className="mt-1 text-2xl font-bold text-[#166534]">
+          <div className="mt-1 text-2xl font-bold tabular-nums text-[var(--color-brand)]">
             {stats.active}
           </div>
         </div>
-        <div className="rounded-2xl border border-[#c1c9be]/40 bg-white p-4 shadow-2xs">
-          <div className="text-xs font-medium text-[#717971]">Tạm ngưng</div>
-          <div className="mt-1 text-2xl font-bold text-[#414942]">
+        <div className="rounded-xl border border-[var(--color-border)] bg-[var(--color-surface)] p-4">
+          <div className="text-xs font-medium text-[var(--color-ink-muted)]">
+            Tạm ngưng
+          </div>
+          <div className="mt-1 text-2xl font-bold tabular-nums text-[var(--color-ink-secondary)]">
             {stats.inactive}
           </div>
         </div>
       </div>
 
-      {/* Toolbar: Search, Status Filter Chips & Primary Action */}
-      <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3 rounded-3xl border border-[#c1c9be]/40 bg-white p-4 shadow-2xs">
+      {/* Toolbar */}
+      <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3 rounded-xl border border-[var(--color-border)] bg-[var(--color-surface)] p-3.5">
         <div className="flex flex-1 flex-col sm:flex-row items-stretch sm:items-center gap-3">
           <div className="relative flex-1 max-w-md">
-            <div className="pointer-events-none absolute left-3.5 top-2.5 text-[#717971]">
-              <Icon name="search" className="text-[18px]" />
-            </div>
+            <Icon
+              name="search"
+              size={17}
+              className="pointer-events-none absolute left-3 top-2.5 text-[var(--color-ink-muted)]"
+            />
             <input
-              type="text"
+              type="search"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder="Tìm theo tên, vị trí hoặc mô tả phòng..."
-              className="w-full rounded-full border border-transparent bg-[#ecefe9] pl-10 pr-4 py-2 text-xs text-[#191c19] placeholder-[#717971] hover:border-[#0f6d3d]/30 hover:ring-1 hover:ring-[#0f6d3d]/20 focus:border-[#0f6d3d] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#0f6d3d]/20 transition-all duration-150"
+              placeholder="Tìm theo tên, vị trí hoặc mô tả phòng…"
+              aria-label="Tìm kiếm phòng thí nghiệm"
+              className="w-full h-9 rounded-lg border border-[var(--color-border)] bg-[var(--color-surface-subtle)] pl-9.5 pr-4 text-xs sm:text-sm text-[var(--color-ink)] placeholder:text-[var(--color-ink-muted)] focus:border-[var(--color-brand)] focus:bg-[var(--color-surface)] focus:outline-none focus:ring-2 focus:ring-[var(--color-brand)]/20 transition-[border-color,background-color,box-shadow] duration-150"
             />
           </div>
 
@@ -205,27 +216,26 @@ export function OrganizationLabsTab({
         )}
       </div>
 
-      {/* Content Area: Loading / Error / Empty / Grid */}
+      {/* Content Area */}
       {loading ? (
-        <div className="flex flex-col items-center justify-center rounded-3xl border border-[#c1c9be]/40 bg-white py-16 text-[#717971] space-y-3">
-          <Spinner size="lg" className="text-[#0f6d3d]" />
-          <p className="text-xs font-medium">
-            Đang tải danh sách phòng thí nghiệm...
+        <div className="flex flex-col items-center justify-center rounded-xl border border-[var(--color-border)] bg-[var(--color-surface)] py-16 text-[var(--color-ink-muted)] space-y-3">
+          <Spinner size="lg" className="text-[var(--color-brand)]" />
+          <p className="text-sm font-medium">
+            Đang tải danh sách phòng thí nghiệm…
           </p>
         </div>
       ) : error ? (
-        <div className="flex flex-col items-center justify-center rounded-3xl border border-[#FEE2E2] bg-white p-10 text-center space-y-3">
-          <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-[#FEE2E2] text-[#991B1B]">
-            <Icon name="error" size={24} />
-          </div>
-          <h3 className="text-sm font-bold text-[#191c19]">
-            Không thể tải danh sách phòng thí nghiệm
-          </h3>
-          <p className="text-xs text-[#717971] max-w-md">{error}</p>
-          <Button variant="outlined" size="sm" onClick={() => onRefresh()}>
-            Thử lại
-          </Button>
-        </div>
+        <EmptyState
+          icon="error"
+          tone="danger"
+          title="Không thể tải danh sách phòng thí nghiệm"
+          description={error}
+          actions={
+            <Button variant="outlined" size="sm" onClick={() => onRefresh()}>
+              Thử lại
+            </Button>
+          }
+        />
       ) : filteredLabs.length > 0 ? (
         <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
           {filteredLabs.map((lab) => {
@@ -235,72 +245,62 @@ export function OrganizationLabsTab({
             const isBusy = isToggling || isDeleting;
 
             return (
-              <div
+              <article
                 key={lab.id}
-                className="flex flex-col justify-between rounded-3xl border border-[#c1c9be]/40 bg-white p-5 shadow-2xs hover:border-[#0f6d3d]/40 transition-colors"
+                className="flex flex-col justify-between rounded-xl border border-[var(--color-border)] bg-[var(--color-surface)] p-5 shadow-2xs transition-colors duration-150 hover:border-[var(--color-border-strong)]"
               >
                 <div className="space-y-3">
-                  {/* Card Header: Icon, Name, Status Badge */}
                   <div className="flex items-start justify-between gap-3">
-                    <div className="flex items-start gap-3 min-w-0">
-                      <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-[#F0FDF4] text-[#0f6d3d]">
-                        <Icon name="science" size={20} />
+                    <div className="flex items-start gap-3 min-w-0 flex-1">
+                      <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-[var(--color-brand-soft)] text-[var(--color-brand)]">
+                        <Icon name="science" size={18} />
                       </div>
-                      <div className="min-w-0">
-                        <h3 className="text-base font-bold text-[#191c19] leading-snug break-words">
+                      <div className="min-w-0 flex-1">
+                        <h3 className="text-sm font-bold text-[var(--color-ink)] leading-snug break-words">
                           {lab.name}
                         </h3>
                         {lab.location ? (
-                          <div className="mt-1 flex items-center gap-1 text-xs text-[#647067]">
+                          <div className="mt-1 flex items-center gap-1 text-xs text-[var(--color-ink-muted)] min-w-0">
                             <Icon
                               name="pin"
-                              size={14}
-                              className="shrink-0 text-[#0f6d3d]"
+                              size={13}
+                              className="shrink-0 text-[var(--color-brand)]"
                             />
                             <span className="truncate">{lab.location}</span>
                           </div>
                         ) : (
-                          <div className="mt-1 text-xs text-[#8A948D]">
+                          <div className="mt-1 text-xs text-[var(--color-ink-muted)]">
                             Chưa cập nhật vị trí
                           </div>
                         )}
                       </div>
                     </div>
 
-                    <span
-                      className={`inline-flex shrink-0 items-center gap-1 rounded-full px-2.5 py-1 text-[11px] font-semibold ${
-                        isActive
-                          ? "bg-[#DCFCE7] text-[#166534]"
-                          : "bg-[#ecefe9] text-[#414942]"
-                      }`}
+                    <Badge
+                      tone={isActive ? "success" : "neutral"}
+                      icon={isActive ? "check_circle" : "error"}
                     >
-                      <Icon
-                        name={isActive ? "check_circle" : "error"}
-                        size={13}
-                      />
-                      <span>{isActive ? "Hoạt động" : "Tạm ngưng"}</span>
-                    </span>
+                      {isActive ? "Hoạt động" : "Tạm ngưng"}
+                    </Badge>
                   </div>
 
-                  {/* Description */}
-                  <p className="text-xs text-[#414942] leading-relaxed line-clamp-3 min-h-[3.25rem]">
+                  <p className="text-xs text-[var(--color-ink-secondary)] leading-relaxed line-clamp-3 min-h-[3.25rem]">
                     {lab.description ||
                       "Chưa có mô tả cho phòng thí nghiệm này."}
                   </p>
                 </div>
 
-                {/* Metadata & Actions */}
-                <div className="mt-4 pt-3 border-t border-[#c1c9be]/30 space-y-3">
-                  <div className="flex items-center justify-between gap-2 text-[11px] text-[#717971]">
-                    <span className="inline-flex items-center gap-1 truncate">
-                      <Icon name="person" size={13} />
+                <div className="mt-4 pt-3 border-t border-[var(--color-border)] space-y-3">
+                  <div className="flex items-center justify-between gap-2 text-[11px] text-[var(--color-ink-muted)]">
+                    <span className="inline-flex items-center gap-1 truncate min-w-0">
+                      <Icon name="person" size={13} className="shrink-0" />
                       <span className="truncate">
                         {lab.creator_display_name ||
                           lab.creator_username ||
                           "Quản lý"}
                       </span>
                     </span>
-                    <span className="inline-flex items-center gap-1 shrink-0">
+                    <span className="inline-flex items-center gap-1 shrink-0 tabular-nums">
                       <Icon name="calendar_today" size={13} />
                       <span>
                         {new Date(lab.created_at).toLocaleDateString("vi-VN")}
@@ -320,7 +320,7 @@ export function OrganizationLabsTab({
                         {isActive ? "Tạm ngưng" : "Kích hoạt"}
                       </Button>
 
-                      <div className="flex items-center gap-1.5">
+                      <div className="flex items-center gap-1">
                         <Button
                           variant="text"
                           size="sm"
@@ -336,7 +336,7 @@ export function OrganizationLabsTab({
                           icon="delete"
                           loading={isDeleting}
                           disabled={isBusy}
-                          onClick={() => handleDelete(lab)}
+                          onClick={() => setLabToDelete(lab)}
                         >
                           Xóa
                         </Button>
@@ -344,32 +344,28 @@ export function OrganizationLabsTab({
                     </div>
                   )}
                 </div>
-              </div>
+              </article>
             );
           })}
         </div>
       ) : (
-        <div className="flex flex-col items-center justify-center rounded-3xl border-2 border-dashed border-[#c1c9be] bg-white p-12 text-center">
-          <div className="flex h-14 w-14 items-center justify-center rounded-2xl bg-[#F0FDF4] text-[#0f6d3d] mb-3">
-            <Icon
-              name={labs.length === 0 ? "science" : "search_off"}
-              size={28}
-            />
-          </div>
-          <h3 className="text-base font-bold text-[#191c19]">
-            {labs.length === 0
+        <EmptyState
+          icon={labs.length === 0 ? "science" : "search_off"}
+          tone={labs.length === 0 ? "brand" : "neutral"}
+          title={
+            labs.length === 0
               ? "Chưa có phòng thí nghiệm nào"
-              : "Không tìm thấy phòng thí nghiệm phù hợp"}
-          </h3>
-          <p className="mt-1 text-xs sm:text-sm text-[#717971] max-w-md">
-            {labs.length === 0
+              : "Không tìm thấy phòng thí nghiệm phù hợp"
+          }
+          description={
+            labs.length === 0
               ? canManage
-                ? "Tổ chức chưa có phòng thí nghiệm trực thuộc. Hãy tạo phòng thí nghiệm đầu tiên để bắt đầu quản lý thiết bị và lịch sử dụng."
+                ? "Tổ chức chưa có phòng thí nghiệm trực thuộc. Hãy tạo phòng thí nghiệm đầu tiên để bắt đầu quản lý."
                 : "Tổ chức hiện chưa có phòng thí nghiệm nào được khai báo."
-              : "Không có phòng thí nghiệm nào khớp với từ khóa hoặc bộ lọc trạng thái hiện tại."}
-          </p>
-          <div className="mt-5 flex flex-wrap justify-center gap-3">
-            {labs.length > 0 ? (
+              : "Không có phòng thí nghiệm nào khớp với từ khóa hoặc bộ lọc trạng thái hiện tại."
+          }
+          actions={
+            labs.length > 0 ? (
               <Button
                 variant="outlined"
                 size="sm"
@@ -389,9 +385,9 @@ export function OrganizationLabsTab({
               >
                 Thêm phòng thí nghiệm đầu tiên
               </Button>
-            ) : null}
-          </div>
-        </div>
+            ) : null
+          }
+        />
       )}
 
       {/* Create / Edit Modal */}
@@ -408,6 +404,20 @@ export function OrganizationLabsTab({
           onSaved={handleSaved}
         />
       )}
+
+      {/* Delete Confirmation */}
+      <ConfirmDialog
+        isOpen={Boolean(labToDelete)}
+        onClose={() => setLabToDelete(null)}
+        onConfirm={handleConfirmDelete}
+        title="Xác nhận xóa phòng thí nghiệm"
+        description={`Bạn có chắc chắn muốn xóa phòng thí nghiệm "${
+          labToDelete?.name || ""
+        }"?\nHành động này không thể hoàn tác.`}
+        confirmLabel="Xóa phòng thí nghiệm"
+        tone="danger"
+        loading={labToDelete !== null && deletingId === labToDelete.id}
+      />
     </div>
   );
 }

@@ -28,7 +28,7 @@ export const GoogleSignInButton: React.FC<GoogleSignInButtonProps> = ({
 
   const googleIcon = (
     <svg
-      className="w-5 h-5 shrink-0"
+      className="w-4.5 h-4.5 shrink-0"
       viewBox="0 0 24 24"
       aria-hidden="true"
     >
@@ -54,13 +54,14 @@ export const GoogleSignInButton: React.FC<GoogleSignInButtonProps> = ({
   return (
     <Button
       variant="outlined"
+      size="lg"
       onClick={handleGoogleAuth}
       disabled={disabled || isLoading}
       loading={isLoading}
       icon={googleIcon}
-      className={`w-full !min-h-[48px] ${className}`}
+      className={`w-full ${className}`}
     >
-      <span>{isLoading ? "Đang kết nối..." : text}</span>
+      {isLoading ? "Đang kết nối…" : text}
     </Button>
   );
 };

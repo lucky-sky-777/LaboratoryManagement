@@ -1,4 +1,4 @@
-import React from "react";
+import React, { useId } from "react";
 import { Icon } from "./Icon";
 
 export interface TextFieldProps {
@@ -11,8 +11,12 @@ export interface TextFieldProps {
   multiline?: boolean;
   rows?: number;
   value?: string | number;
-  onChange?: (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => void;
-  onInput?: (e: React.FormEvent<HTMLInputElement | HTMLTextAreaElement>) => void;
+  onChange?: (
+    e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>
+  ) => void;
+  onInput?: (
+    e: React.FormEvent<HTMLInputElement | HTMLTextAreaElement>
+  ) => void;
   type?: string;
   placeholder?: string;
   disabled?: boolean;
@@ -23,6 +27,8 @@ export interface TextFieldProps {
   name?: string;
   autoFocus?: boolean;
   autoComplete?: string;
+  spellCheck?: boolean;
+  inputMode?: React.HTMLAttributes<HTMLInputElement>["inputMode"];
 }
 
 export function TextField({
@@ -47,7 +53,13 @@ export function TextField({
   name,
   autoFocus,
   autoComplete,
+  spellCheck,
+  inputMode,
 }: TextFieldProps) {
+  const generatedId = useId();
+  const inputId = id || generatedId;
+  const errorId = `${inputId}-error`;
+  const supportId = `${inputId}-support`;
   const effectiveLeadingIcon = leadingIcon || icon;
   const hasError = Boolean(error);
 
@@ -55,31 +67,40 @@ export function TextField({
     <div className={`w-full ${className}`}>
       {label && (
         <label
-          htmlFor={id}
-          className="block text-xs font-semibold text-[#191c19] mb-1.5"
+          htmlFor={inputId}
+          className="block text-xs font-semibold text-[var(--color-ink)] mb-1.5"
         >
-          {label} {required && <span className="text-[#ba1a1a]">*</span>}
+          {label}{" "}
+          {required && !label.includes("*") && (
+            <span className="text-[var(--color-danger-ink)]" aria-hidden="true">
+              *
+            </span>
+          )}
         </label>
       )}
 
       <div
-        className={`relative flex items-center rounded-2xl bg-white border transition-all duration-150 ${
+        className={`relative flex items-center rounded-lg border transition-[border-color,box-shadow,background-color] duration-150 ease-[var(--ease-out)] ${
           disabled
-            ? "border-[#c1c9be] bg-[#f0f4ef] text-[#717971] cursor-not-allowed"
+            ? "border-[var(--color-border)] bg-[var(--color-surface-subtle)] text-[var(--color-ink-muted)] cursor-not-allowed"
             : hasError
-            ? "border-[#ba1a1a] ring-2 ring-[#ba1a1a]/15"
-            : "border-[#717971] hover:border-[#0f6d3d] hover:ring-1 hover:ring-[#0f6d3d]/25 focus-within:border-[#0f6d3d] focus-within:ring-2 focus-within:ring-[#0f6d3d]/20"
+            ? "border-[var(--color-danger)] bg-[var(--color-surface)] ring-2 ring-[var(--color-danger)]/15"
+            : "border-[var(--color-border-strong)] bg-[var(--color-surface)] hover:border-[var(--color-ink-muted)] focus-within:border-[var(--color-brand)] focus-within:ring-2 focus-within:ring-[var(--color-brand)]/20"
         }`}
       >
         {effectiveLeadingIcon && (
-          <div className="pl-3.5 pr-1 flex items-center text-[#717971] pointer-events-none shrink-0">
-            <Icon name={effectiveLeadingIcon} size={20} />
+          <div
+            className={`flex items-center pl-3 text-[var(--color-ink-muted)] pointer-events-none shrink-0 ${
+              multiline ? "self-start pt-2.5" : ""
+            }`}
+          >
+            <Icon name={effectiveLeadingIcon} size={17} />
           </div>
         )}
 
         {multiline ? (
           <textarea
-            id={id}
+            id={inputId}
             name={name}
             rows={rows}
             value={value}
@@ -90,11 +111,17 @@ export function TextField({
             required={required}
             maxLength={maxLength}
             autoFocus={autoFocus}
-            className="w-full bg-transparent px-3.5 py-2.5 text-sm text-[#191c19] placeholder:text-[#717971] focus:outline-none resize-none disabled:cursor-not-allowed"
+            aria-invalid={hasError}
+            aria-describedby={
+              hasError ? errorId : supportingText ? supportId : undefined
+            }
+            className={`w-full bg-transparent ${
+              effectiveLeadingIcon ? "pl-2.5" : "pl-3"
+            } pr-3 py-2 text-sm text-[var(--color-ink)] placeholder:text-[var(--color-ink-muted)] focus:outline-none resize-y min-h-[76px] disabled:cursor-not-allowed`}
           />
         ) : (
           <input
-            id={id}
+            id={inputId}
             name={name}
             type={type}
             value={value}
@@ -106,24 +133,47 @@ export function TextField({
             maxLength={maxLength}
             autoFocus={autoFocus}
             autoComplete={autoComplete}
-            className="w-full bg-transparent px-3.5 py-2.5 text-sm text-[#191c19] placeholder:text-[#717971] focus:outline-none disabled:cursor-not-allowed"
+            spellCheck={spellCheck}
+            inputMode={inputMode}
+            aria-invalid={hasError}
+            aria-describedby={
+              hasError ? errorId : supportingText ? supportId : undefined
+            }
+            className={`w-full h-10 bg-transparent ${
+              effectiveLeadingIcon ? "pl-2.5" : "pl-3"
+            } ${
+              trailingElement ? "pr-1" : "pr-3"
+            } text-sm text-[var(--color-ink)] placeholder:text-[var(--color-ink-muted)] focus:outline-none disabled:cursor-not-allowed`}
           />
         )}
 
         {trailingElement && (
-          <div className="pr-2 flex items-center shrink-0">
+          <div className="pr-1.5 flex items-center shrink-0">
             {trailingElement}
           </div>
         )}
       </div>
 
       {hasError ? (
-        <p className="mt-1 text-xs text-[#ba1a1a] flex items-center gap-1 font-medium">
-          <Icon name="error" size={14} className="text-[#ba1a1a]" />
+        <p
+          id={errorId}
+          role="alert"
+          className="mt-1.5 text-xs text-[var(--color-danger-ink)] flex items-center gap-1.5 font-medium"
+        >
+          <Icon
+            name="error"
+            size={14}
+            className="text-[var(--color-danger-ink)] shrink-0"
+          />
           <span>{error}</span>
         </p>
       ) : supportingText ? (
-        <p className="mt-1 text-[11px] text-[#717971]">{supportingText}</p>
+        <p
+          id={supportId}
+          className="mt-1.5 text-[11px] text-[var(--color-ink-muted)]"
+        >
+          {supportingText}
+        </p>
       ) : null}
     </div>
   );
