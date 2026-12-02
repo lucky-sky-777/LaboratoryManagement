@@ -196,6 +196,7 @@ export function HomePage() {
             orgDetail?.creator?.username ||
             "Chủ nhiệm phòng",
           creator_email: orgDetail?.creator?.email || "",
+          creator_avatar_url: orgDetail?.creator?.avatar_url || "",
           members_count: membersCount,
           pending_requests_count: pendingRequestsCount,
           theme_color: getThemeForOrg(m.organization_id),
@@ -476,6 +477,7 @@ export function HomePage() {
               orgData.creator?.username ||
               "Chủ nhiệm phòng",
             creator_email: orgData.creator?.email || "",
+            creator_avatar_url: orgData.creator?.avatar_url || "",
             members_count: membersCount,
             pending_requests_count: 0,
             theme_color: getThemeForOrg(orgData.id),
@@ -987,7 +989,7 @@ export function HomePage() {
                       </p>
                     </div>
                   ) : filteredOrganizations.length > 0 ? (
-                    <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-5">
+                    <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-5">
                       {filteredOrganizations.map((org) => (
                         <OrganizationCard
                           key={org.id}

@@ -203,6 +203,7 @@ export interface OrganizationItemDTO {
   // Creator information (from users table)
   creator_display_name?: string;
   creator_email?: string;
+  creator_avatar_url?: string;
 
   // Aggregated data
   members_count: number;

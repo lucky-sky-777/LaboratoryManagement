@@ -130,10 +130,10 @@ export function Sidebar({
 
   return (
     <>
-      {/* Mobile/Tablet Backdrop */}
+      {/* Mobile/Tablet Outside-Click Dismiss Layer */}
       {isOpen && (
         <div
-          className="modal-backdrop fixed inset-0 z-40 bg-[#111814]/40 backdrop-blur-[2px] lg:hidden"
+          className="fixed inset-0 z-40 lg:hidden"
           onClick={onCloseMobile}
           aria-hidden="true"
         />
