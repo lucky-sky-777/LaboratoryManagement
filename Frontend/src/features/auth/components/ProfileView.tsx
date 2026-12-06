@@ -383,7 +383,7 @@ function ProfileForms({ user, updateUser, onShowToast }: ProfileFormsProps) {
                 Tài khoản liên kết bên ngoài ({user?.provider})
               </p>
               <p className="text-xs text-[var(--color-ink-muted)] mt-1 leading-relaxed">
-                Tài khoản này được xác thực trực tiếp qua dịch vụ {user?.provider}. Bạn không cần thiết lập mật khẩu riêng cho hệ thống LabClass.
+                Tài khoản này được xác thực trực tiếp qua dịch vụ {user?.provider}. Bạn không cần thiết lập mật khẩu riêng cho hệ thống HikariLab.
               </p>
             </div>
           </div>

@@ -5,7 +5,10 @@ import com.thienbao.laboratorymanagement.backend.domain.auth.internal.dto.Respon
 import com.thienbao.laboratorymanagement.backend.common.exception.entity.GlobalException;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.core.AuthenticationException;
+import org.springframework.security.oauth2.jwt.JwtException;
 import org.springframework.web.bind.MethodArgumentNotValidException;
+import org.springframework.web.bind.MissingRequestHeaderException;
 import org.springframework.web.bind.MissingServletRequestParameterException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
@@ -59,6 +62,42 @@ public class GlobalExceptionController {
 						ResponseDTO.fail(
 								GlobalException.Type.INVALID_REQUEST.getCode(),
 								"Invalid request"
+						)
+				);
+	}
+
+	@ExceptionHandler(value = MissingRequestHeaderException.class)
+	public ResponseEntity<ResponseDTO<Void>> handleMissingRequestHeaderException(MissingRequestHeaderException ex) {
+		return ResponseEntity
+				.status(GlobalException.Type.INVALID_REQUEST.getCode())
+				.body(
+						ResponseDTO.fail(
+								GlobalException.Type.INVALID_REQUEST.getCode(),
+								"Missing required header: " + ex.getHeaderName()
+						)
+				);
+	}
+
+	@ExceptionHandler(value = JwtException.class)
+	public ResponseEntity<ResponseDTO<Void>> handleJwtException(JwtException ex) {
+		return ResponseEntity
+				.status(GlobalException.Type.INVALID_AUTHENTICATION.getCode())
+				.body(
+						ResponseDTO.fail(
+								GlobalException.Type.INVALID_AUTHENTICATION.getCode(),
+								"Invalid or expired token"
+						)
+				);
+	}
+
+	@ExceptionHandler(value = AuthenticationException.class)
+	public ResponseEntity<ResponseDTO<Void>> handleAuthenticationException(AuthenticationException ex) {
+		return ResponseEntity
+				.status(GlobalException.Type.INVALID_AUTHENTICATION.getCode())
+				.body(
+						ResponseDTO.fail(
+								GlobalException.Type.INVALID_AUTHENTICATION.getCode(),
+								ex.getMessage() != null ? ex.getMessage() : "Unauthorized"
 						)
 				);
 	}

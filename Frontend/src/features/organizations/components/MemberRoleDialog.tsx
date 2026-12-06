@@ -85,6 +85,10 @@ export function MemberRoleDialog({
   if (!member) return null;
 
   const currentRole = member.role;
+  const isOwner = organization.user_role === "OWNER";
+  const visibleRoles = isOwner
+    ? ASSIGNABLE_ROLES
+    : ASSIGNABLE_ROLES.filter((opt) => opt.role !== "ORGANIZATION_MANAGER");
   const isUnchanged = selectedRole === currentRole;
   const displayName = member.display_name || member.username;
 
@@ -186,7 +190,7 @@ export function MemberRoleDialog({
             Chọn vai trò phân quyền
           </span>
 
-          {ASSIGNABLE_ROLES.map((opt) => {
+          {visibleRoles.map((opt) => {
             const isSelected = selectedRole === opt.role;
             return (
               <label
@@ -245,7 +249,7 @@ export function MemberRoleDialog({
         <div className="flex items-start gap-2.5 rounded-xl border border-[var(--color-warning-border)] bg-[var(--color-warning-bg)] p-3 text-xs text-[var(--color-warning-ink)]">
           <Icon name="info" size={16} className="shrink-0 mt-0.5" />
           <div>
-            <strong>Lưu ý:</strong> Chỉ Chủ sở hữu mới có quyền phân quyền này.
+            <strong>Lưu ý:</strong> Chỉ Chủ sở hữu mới có quyền bổ nhiệm hoặc miễn nhiệm Quản lý tổ chức.
             Mọi thay đổi vai trò sẽ có hiệu lực ngay sau khi lưu.
           </div>
         </div>

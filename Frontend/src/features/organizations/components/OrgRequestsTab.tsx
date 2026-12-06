@@ -1,12 +1,18 @@
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import {
   Avatar,
+  Badge,
   Button,
   EmptyState,
+  FilterChip,
   Spinner,
   TextField,
+  type BadgeTone,
 } from "../../../components/ui";
-import type { OrganizationJoinRequestEntity } from "../../home/types/organization";
+import type {
+  JoinRequestStatus,
+  OrganizationJoinRequestEntity,
+} from "../../home/types/organization";
 
 interface OrgRequestsTabProps {
   organizationName: string;
@@ -17,6 +23,31 @@ interface OrgRequestsTabProps {
   onReject: (requestId: number, reason?: string) => void;
 }
 
+const STATUS_FILTERS: Array<{ value: JoinRequestStatus | "ALL"; label: string }> = [
+  { value: "PENDING", label: "Chờ duyệt" },
+  { value: "ALL", label: "Tất cả" },
+  { value: "APPROVED", label: "Đã duyệt" },
+  { value: "REJECTED", label: "Đã từ chối" },
+  { value: "CANCELLED", label: "Đã hủy" },
+];
+
+function getStatusBadgeMeta(status: JoinRequestStatus): {
+  label: string;
+  icon: string;
+  tone: BadgeTone;
+} {
+  switch (status) {
+    case "PENDING":
+      return { label: "Chờ duyệt", icon: "schedule", tone: "warning" };
+    case "APPROVED":
+      return { label: "Đã duyệt", icon: "check_circle", tone: "success" };
+    case "REJECTED":
+      return { label: "Đã từ chối", icon: "close", tone: "danger" };
+    case "CANCELLED":
+      return { label: "Đã hủy", icon: "error", tone: "neutral" };
+  }
+}
+
 export function OrgRequestsTab({
   organizationName,
   requests,
@@ -25,10 +56,16 @@ export function OrgRequestsTab({
   onApprove,
   onReject,
 }: OrgRequestsTabProps) {
+  const [statusFilter, setStatusFilter] = useState<JoinRequestStatus | "ALL">(
+    "PENDING"
+  );
   const [rejectingId, setRejectingId] = useState<number | null>(null);
   const [rejectReason, setRejectReason] = useState("");
 
-  const pendingRequests = requests.filter((r) => r.status === "PENDING");
+  const filteredRequests = useMemo(() => {
+    if (statusFilter === "ALL") return requests;
+    return requests.filter((r) => r.status === statusFilter);
+  }, [requests, statusFilter]);
 
   return (
     <div className="rounded-xl border border-[var(--color-border)] bg-[var(--color-surface)] p-5 sm:p-6 shadow-2xs space-y-5">
@@ -38,7 +75,7 @@ export function OrgRequestsTab({
             Yêu cầu gia nhập: {organizationName}
           </h2>
           <p className="text-xs text-[var(--color-ink-muted)] mt-0.5">
-            Danh sách người dùng xin tham gia tổ chức cần được phê duyệt
+            Phê duyệt hoặc theo dõi lịch sử yêu cầu xin tham gia tổ chức
           </p>
         </div>
         <Button
@@ -51,16 +88,34 @@ export function OrgRequestsTab({
         </Button>
       </div>
 
+      <div className="flex flex-wrap items-center gap-2">
+        {STATUS_FILTERS.map((filter) => {
+          const count =
+            filter.value === "ALL"
+              ? requests.length
+              : requests.filter((r) => r.status === filter.value).length;
+          return (
+            <FilterChip
+              key={filter.value}
+              label={`${filter.label} (${count})`}
+              selected={statusFilter === filter.value}
+              onClick={() => setStatusFilter(filter.value)}
+            />
+          );
+        })}
+      </div>
+
       {loading ? (
         <div className="flex flex-col items-center justify-center py-12 text-[var(--color-ink-muted)] space-y-2">
           <Spinner size="md" className="text-[var(--color-brand)]" />
           <span className="text-xs">Đang tải danh sách yêu cầu…</span>
         </div>
-      ) : pendingRequests.length > 0 ? (
+      ) : filteredRequests.length > 0 ? (
         <div className="space-y-3">
-          {pendingRequests.map((req) => {
+          {filteredRequests.map((req) => {
             const requesterName =
               req.creator_user_name || `Người dùng #${req.creator_user_id}`;
+            const badge = getStatusBadgeMeta(req.status);
 
             return (
               <div
@@ -82,6 +137,9 @@ export function OrgRequestsTab({
                         <span className="text-xs text-[var(--color-ink-muted)] overflow-wrap-anywhere">
                           {req.creator_user_email}
                         </span>
+                        <Badge tone={badge.tone} icon={badge.icon}>
+                          {badge.label}
+                        </Badge>
                       </div>
                       <div className="text-[11px] text-[var(--color-ink-muted)] mt-0.5 tabular-nums">
                         Gửi yêu cầu lúc:{" "}
@@ -89,15 +147,30 @@ export function OrgRequestsTab({
                           dateStyle: "short",
                           timeStyle: "short",
                         })}
+                        {req.acted_at && (
+                          <span>
+                            {" "}
+                            · Xử lý lúc:{" "}
+                            {new Date(req.acted_at).toLocaleString("vi-VN", {
+                              dateStyle: "short",
+                              timeStyle: "short",
+                            })}
+                          </span>
+                        )}
                       </div>
                       <p className="mt-2 rounded-lg border border-[var(--color-border)] bg-[var(--color-surface)] p-2.5 text-xs text-[var(--color-ink-secondary)]">
                         &ldquo;{req.message || "Không có lời nhắn đi kèm."}
                         &rdquo;
                       </p>
+                      {req.status === "REJECTED" && req.reject_reason && (
+                        <p className="mt-1.5 text-xs text-[var(--color-danger-ink)]">
+                          Lý do từ chối: {req.reject_reason}
+                        </p>
+                      )}
                     </div>
                   </div>
 
-                  {rejectingId !== req.id && (
+                  {req.status === "PENDING" && rejectingId !== req.id && (
                     <div className="flex items-center gap-2 shrink-0 self-end sm:self-center">
                       <Button
                         variant="outlined"
@@ -118,7 +191,7 @@ export function OrgRequestsTab({
                   )}
                 </div>
 
-                {rejectingId === req.id && (
+                {req.status === "PENDING" && rejectingId === req.id && (
                   <div className="mt-3 pt-3 border-t border-[var(--color-border)] space-y-3">
                     <TextField
                       label="Lý do từ chối"
@@ -162,7 +235,11 @@ export function OrgRequestsTab({
       ) : (
         <EmptyState
           icon="how_to_reg"
-          title="Không có yêu cầu gia nhập nào đang chờ duyệt"
+          title={
+            statusFilter === "PENDING"
+              ? "Không có yêu cầu gia nhập nào đang chờ duyệt"
+              : "Không có yêu cầu nào trong mục này"
+          }
           description="Các yêu cầu xin tham gia tổ chức này sẽ hiển thị tại đây."
           className="border-0 py-10"
         />

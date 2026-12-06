@@ -3,14 +3,23 @@ import { OrganizationUserApi } from "../api/OrganizationUserApi";
 import { OrganizationJoinRequestApi } from "../api/OrganizationJoinRequestApi";
 import { OrganizationInviteApi } from "../api/OrganizationInviteApi";
 import { LaboratoryApi } from "../api/LaboratoryApi";
+import { EquipmentCategoryApi } from "../api/EquipmentCategoryApi";
+import { EquipmentApi } from "../api/EquipmentApi";
+import { EquipmentBorrowApi } from "../api/EquipmentBorrowApi";
+import { LaboratoryBookingApi } from "../api/LaboratoryBookingApi";
 import { MemberRoleDialog } from "./MemberRoleDialog";
 import { OrganizationLabsTab } from "./OrganizationLabsTab";
+import { OrgEquipmentsTab } from "./OrgEquipmentsTab";
 import { OrgOverviewTab } from "./OrgOverviewTab";
 import { OrgMembersTab } from "./OrgMembersTab";
 import { OrgRequestsTab } from "./OrgRequestsTab";
 import { OrgInvitesTab } from "./OrgInvitesTab";
 import type {
+  EquipmentBorrowResponse,
+  EquipmentCategoryResponse,
+  EquipmentResponse,
   InviteStatus,
+  LaboratoryBookingResponse,
   LaboratoryResponse,
   OrganizationInviteResponse,
   OrganizationItemDTO,
@@ -31,6 +40,9 @@ import {
 export type OrganizationDetailTab =
   | "overview"
   | "labs"
+  | "bookings"
+  | "equipments"
+  | "borrows"
   | "members"
   | "requests"
   | "invites";
@@ -45,6 +57,7 @@ interface OrganizationDetailViewProps {
   onRefreshOrg?: () => void;
   onEditOrg?: (org: OrganizationItemDTO) => void;
   onViewRequests?: (org: OrganizationItemDTO) => void;
+  onLeftOrDeletedOrg?: (orgId: number) => void;
 }
 
 function getRoleTone(role: OrganizationRole): BadgeTone {
@@ -69,10 +82,22 @@ export function OrganizationDetailView({
   onShowToast,
   onRefreshOrg,
   onEditOrg,
+  onLeftOrDeletedOrg,
 }: OrganizationDetailViewProps) {
   const [internalTab, setInternalTab] =
     useState<OrganizationDetailTab>("overview");
-  const activeTab = controlledTab ?? internalTab;
+  const rawActiveTab = controlledTab ?? internalTab;
+  const activeTab: OrganizationDetailTab =
+    rawActiveTab === "bookings"
+      ? "labs"
+      : rawActiveTab === "borrows"
+      ? "equipments"
+      : rawActiveTab;
+
+  const labsSubView: "list" | "bookings" =
+    rawActiveTab === "bookings" ? "bookings" : "list";
+  const equipmentsSubView: "list" | "borrows" =
+    rawActiveTab === "borrows" ? "borrows" : "list";
 
   const handleTabClick = (tab: OrganizationDetailTab) => {
     setInternalTab(tab);
@@ -89,7 +114,26 @@ export function OrganizationDetailView({
   const [loadingLabs, setLoadingLabs] = useState(true);
   const [labsError, setLabsError] = useState<string | null>(null);
 
-  // Search & Filter
+  // Equipments & Categories state
+  const [categories, setCategories] = useState<EquipmentCategoryResponse[]>([]);
+  const [equipments, setEquipments] = useState<EquipmentResponse[]>([]);
+  const [loadingEquipments, setLoadingEquipments] = useState(true);
+  const [equipmentsError, setEquipmentsError] = useState<string | null>(null);
+  const [selectedLabIdFilter, setSelectedLabIdFilter] = useState<number | null>(
+    null
+  );
+
+  // Borrows state
+  const [borrows, setBorrows] = useState<EquipmentBorrowResponse[]>([]);
+  const [loadingBorrows, setLoadingBorrows] = useState(true);
+  const [borrowsError, setBorrowsError] = useState<string | null>(null);
+
+  // Laboratory Bookings state
+  const [bookings, setBookings] = useState<LaboratoryBookingResponse[]>([]);
+  const [loadingBookings, setLoadingBookings] = useState(true);
+  const [bookingsError, setBookingsError] = useState<string | null>(null);
+
+  // Search & Filter (Members)
   const [searchQuery, setSearchQuery] = useState("");
   const [roleFilter, setRoleFilter] = useState<OrganizationRole | "ALL">("ALL");
 
@@ -104,6 +148,8 @@ export function OrganizationDetailView({
     useState<OrganizationUserResponse | null>(null);
   const [transferLoading, setTransferLoading] = useState(false);
   const [deletingUserId, setDeletingUserId] = useState<number | null>(null);
+  const [isLeaveConfirmOpen, setIsLeaveConfirmOpen] = useState(false);
+  const [leaveLoading, setLeaveLoading] = useState(false);
 
   // Join Requests state
   const [orgRequests, setOrgRequests] = useState<
@@ -130,6 +176,8 @@ export function OrganizationDetailView({
   const isOwner = organization.user_role === "OWNER";
   const isOrgManager = organization.user_role === "ORGANIZATION_MANAGER";
   const canManage = isOwner || isOrgManager;
+  const canManageAnyLabOrOrg =
+    canManage || organization.user_role === "LABORATORY_MANAGER";
 
   const fetchMembers = useCallback(async () => {
     try {
@@ -168,6 +216,72 @@ export function OrganizationDetailView({
       setLabsError(msg);
     } finally {
       setLoadingLabs(false);
+    }
+  }, [organization.id]);
+
+  const fetchEquipmentsAndCategories = useCallback(async () => {
+    try {
+      const [eqRes, catRes] = await Promise.all([
+        EquipmentApi.getByOrganization(organization.id),
+        EquipmentCategoryApi.getByOrganization(organization.id),
+      ]);
+      if (eqRes.success && eqRes.data) {
+        setEquipments(eqRes.data);
+        setEquipmentsError(null);
+      } else {
+        setEquipmentsError(
+          eqRes.message || "Không thể tải danh sách thiết bị."
+        );
+      }
+      if (catRes.success && catRes.data) {
+        setCategories(catRes.data);
+      }
+    } catch (err: unknown) {
+      const msg =
+        err instanceof Error ? err.message : "Lỗi khi tải danh sách thiết bị.";
+      setEquipmentsError(msg);
+    } finally {
+      setLoadingEquipments(false);
+    }
+  }, [organization.id]);
+
+  const fetchBorrows = useCallback(async () => {
+    try {
+      const res = await EquipmentBorrowApi.getByOrganization(organization.id);
+      if (res.success && res.data) {
+        setBorrows(res.data);
+        setBorrowsError(null);
+      } else {
+        setBorrowsError(res.message || "Không thể tải danh sách mượn/trả.");
+      }
+    } catch (err: unknown) {
+      const msg =
+        err instanceof Error
+          ? err.message
+          : "Lỗi khi tải danh sách mượn/trả.";
+      setBorrowsError(msg);
+    } finally {
+      setLoadingBorrows(false);
+    }
+  }, [organization.id]);
+
+  const fetchBookings = useCallback(async () => {
+    try {
+      const res = await LaboratoryBookingApi.getByOrganization(organization.id);
+      if (res.success && res.data) {
+        setBookings(res.data);
+        setBookingsError(null);
+      } else {
+        setBookingsError(res.message || "Không thể tải danh sách mượn phòng.");
+      }
+    } catch (err: unknown) {
+      const msg =
+        err instanceof Error
+          ? err.message
+          : "Lỗi khi tải danh sách mượn phòng.";
+      setBookingsError(msg);
+    } finally {
+      setLoadingBookings(false);
     }
   }, [organization.id]);
 
@@ -234,6 +348,9 @@ export function OrganizationDetailView({
       if (!active) return;
       void fetchMembers();
       void fetchLabs();
+      void fetchEquipmentsAndCategories();
+      void fetchBorrows();
+      void fetchBookings();
       if (canManage) {
         void fetchOrgRequests();
         void fetchOrgInvites();
@@ -242,7 +359,16 @@ export function OrganizationDetailView({
     return () => {
       active = false;
     };
-  }, [canManage, fetchLabs, fetchMembers, fetchOrgInvites, fetchOrgRequests]);
+  }, [
+    canManage,
+    fetchBookings,
+    fetchBorrows,
+    fetchEquipmentsAndCategories,
+    fetchLabs,
+    fetchMembers,
+    fetchOrgInvites,
+    fetchOrgRequests,
+  ]);
 
   const handleSendInvite = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -354,7 +480,7 @@ export function OrganizationDetailView({
       if (res.success) {
         onShowToast(`Đã xóa thành viên "${name}" khỏi tổ chức.`, "info");
         setMemberToRemove(null);
-        await fetchMembers();
+        await Promise.all([fetchMembers(), fetchLabs()]);
         onRefreshOrg?.();
       } else {
         onShowToast(res.message || "Xóa thành viên thất bại.", "error");
@@ -392,6 +518,27 @@ export function OrganizationDetailView({
       onShowToast(msg, "error");
     } finally {
       setTransferLoading(false);
+    }
+  };
+
+  const handleConfirmLeaveOrg = async () => {
+    setLeaveLoading(true);
+    try {
+      const res = await OrganizationUserApi.leaveOrganization(organization.id);
+      if (res.success) {
+        onShowToast(`Bạn đã rời khỏi tổ chức "${organization.name}".`, "info");
+        setIsLeaveConfirmOpen(false);
+        onLeftOrDeletedOrg?.(organization.id);
+      } else {
+        onShowToast(res.message || "Rời tổ chức thất bại.", "error");
+      }
+    } catch (err: unknown) {
+      onShowToast(
+        err instanceof Error ? err.message : "Rời tổ chức thất bại.",
+        "error"
+      );
+    } finally {
+      setLeaveLoading(false);
     }
   };
 
@@ -450,6 +597,12 @@ export function OrganizationDetailView({
       label: "Phòng thí nghiệm",
       icon: "science",
       count: labs.length,
+    },
+    {
+      id: "equipments",
+      label: "Thiết bị",
+      icon: "devices",
+      count: equipments.length,
     },
     {
       id: "members",
@@ -568,8 +721,18 @@ export function OrganizationDetailView({
             </div>
           </div>
 
-          {canManage && onEditOrg && (
-            <div className="self-start lg:self-center shrink-0">
+          <div className="flex flex-wrap items-center gap-2 self-start lg:self-center shrink-0">
+            {!isOwner && (
+              <Button
+                variant="danger-text"
+                size="sm"
+                icon="logout"
+                onClick={() => setIsLeaveConfirmOpen(true)}
+              >
+                Rời tổ chức
+              </Button>
+            )}
+            {canManage && onEditOrg && (
               <Button
                 variant="outlined"
                 size="sm"
@@ -578,8 +741,8 @@ export function OrganizationDetailView({
               >
                 Cấu hình tổ chức
               </Button>
-            </div>
-          )}
+            )}
+          </div>
         </div>
       </div>
 
@@ -640,12 +803,67 @@ export function OrganizationDetailView({
         <OrganizationLabsTab
           organizationId={organization.id}
           labs={labs}
+          members={members}
           loading={loadingLabs}
           error={labsError}
-          canManage={canManage}
+          canManageOrg={canManage}
+          bookings={bookings}
+          loadingBookings={loadingBookings}
+          bookingsError={bookingsError}
+          currentUser={currentUser}
+          canManageAnyBooking={canManageAnyLabOrOrg}
+          subView={labsSubView}
+          onSubViewChange={(next) =>
+            handleTabClick(next === "bookings" ? "bookings" : "labs")
+          }
           onRefresh={() => {
             setLoadingLabs(true);
             return fetchLabs();
+          }}
+          onRefreshBookings={async () => {
+            await fetchBookings();
+          }}
+          onOpenEquipments={(labId) => {
+            setSelectedLabIdFilter(labId);
+            handleTabClick("equipments");
+          }}
+          onShowToast={onShowToast}
+        />
+      )}
+
+      {activeTab === "equipments" && (
+        <OrgEquipmentsTab
+          organizationId={organization.id}
+          labs={labs}
+          categories={categories}
+          equipments={equipments}
+          loading={loadingEquipments}
+          error={equipmentsError}
+          borrows={borrows}
+          loadingBorrows={loadingBorrows}
+          borrowsError={borrowsError}
+          currentUser={currentUser}
+          canManageAnyBorrow={canManageAnyLabOrOrg}
+          subView={equipmentsSubView}
+          onSubViewChange={(next) =>
+            handleTabClick(next === "borrows" ? "borrows" : "equipments")
+          }
+          selectedLabIdFilter={selectedLabIdFilter}
+          onLabIdFilterChange={setSelectedLabIdFilter}
+          onRefresh={async () => {
+            await fetchEquipmentsAndCategories();
+          }}
+          onRefreshBorrows={async () => {
+            await Promise.all([
+              fetchBorrows(),
+              fetchEquipmentsAndCategories(),
+            ]);
+          }}
+          onBorrowCreated={async () => {
+            await Promise.all([
+              fetchBorrows(),
+              fetchEquipmentsAndCategories(),
+            ]);
           }}
           onShowToast={onShowToast}
         />
@@ -653,6 +871,7 @@ export function OrganizationDetailView({
 
       {activeTab === "members" && (
         <OrgMembersTab
+          organizationId={organization.id}
           members={members}
           filteredMembers={filteredMembers}
           stats={stats}
@@ -671,12 +890,17 @@ export function OrganizationDetailView({
             setLoading(true);
             fetchMembers();
           }}
+          onMemberAdded={async () => {
+            await fetchMembers();
+            onRefreshOrg?.();
+          }}
           onOpenRoleDialog={(m) => {
             setSelectedMemberForRole(m);
             setIsRoleDialogOpen(true);
           }}
           onRequestTransferOwnership={(m) => setMemberToTransfer(m)}
           onRequestRemoveMember={(m) => setMemberToRemove(m)}
+          onShowToast={onShowToast}
         />
       )}
 
@@ -717,7 +941,7 @@ export function OrganizationDetailView({
         />
       )}
 
-      {/* Owner Role Assignment Dialog */}
+      {/* Role Assignment Dialog */}
       <MemberRoleDialog
         key={selectedMemberForRole?.user_id ?? "role-dialog-closed"}
         isOpen={isRoleDialogOpen}
@@ -728,7 +952,7 @@ export function OrganizationDetailView({
         organization={organization}
         member={selectedMemberForRole}
         onRoleUpdated={async () => {
-          await fetchMembers();
+          await Promise.all([fetchMembers(), fetchLabs()]);
           onRefreshOrg?.();
         }}
         onShowToast={onShowToast}
@@ -764,6 +988,18 @@ export function OrganizationDetailView({
         confirmLabel="Chuyển quyền"
         tone="warning"
         loading={transferLoading}
+      />
+
+      {/* Confirm Leave Organization */}
+      <ConfirmDialog
+        isOpen={isLeaveConfirmOpen}
+        onClose={() => setIsLeaveConfirmOpen(false)}
+        onConfirm={handleConfirmLeaveOrg}
+        title="Rời khỏi tổ chức"
+        description={`Bạn có chắc chắn muốn rời khỏi tổ chức "${organization.name}"?`}
+        confirmLabel="Rời tổ chức"
+        tone="warning"
+        loading={leaveLoading}
       />
     </div>
   );

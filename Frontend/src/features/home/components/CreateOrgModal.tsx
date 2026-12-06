@@ -39,7 +39,7 @@ export function CreateOrgModal({
 }: CreateOrgModalProps) {
   const [name, setName] = useState("");
   const [description, setDescription] = useState("");
-  const [privacy, setPrivacy] = useState<OrganizationPrivacy>("PUBLIC");
+  const [privacy, setPrivacy] = useState<OrganizationPrivacy>("PRIVATE");
   const [themeColor, setThemeColor] =
     useState<OrganizationItemDTO["theme_color"]>("emerald");
   const [nameError, setNameError] = useState("");
@@ -70,7 +70,7 @@ export function CreateOrgModal({
 
     setName("");
     setDescription("");
-    setPrivacy("PUBLIC");
+    setPrivacy("PRIVATE");
     setNameError("");
     onClose();
   };
@@ -136,7 +136,7 @@ export function CreateOrgModal({
                     size={15}
                     className="text-[var(--color-brand)]"
                   />
-                  <span>Công khai (Public)</span>
+                  <span>Công khai</span>
                 </div>
                 <div className="text-[11px] text-[var(--color-ink-muted)] mt-0.5 leading-snug">
                   Bất kỳ ai có mã đều có thể tham gia ngay.
@@ -165,7 +165,7 @@ export function CreateOrgModal({
                     size={15}
                     className="text-[var(--color-warning-ink)]"
                   />
-                  <span>Riêng tư (Private)</span>
+                  <span>Riêng tư</span>
                 </div>
                 <div className="text-[11px] text-[var(--color-ink-muted)] mt-0.5 leading-snug">
                   Cần gửi yêu cầu và quản lý phê duyệt.

@@ -1,0 +1,3 @@
+# Quy chuẩn thiết kế hệ thống (System Design Guidelines)
+- Bắt buộc kích hoạt skill `system_requirements_specification` trước khi thiết kế, viết API, tạo migration, xử lý phân quyền hoặc kiểm tra nghiệp vụ cho các module của **Hệ thống quản lý phòng thí nghiệm và thiết bị**.
+- Mọi mã nguồn sinh ra phải khớp với đặc tả trong `docs/system_requirements_specification.md`. Nếu đặc tả chưa có, còn thiếu hoặc chưa hợp lý, phải cập nhật tài liệu đặc tả đồng bộ với code và thông báo rõ các điểm đã sửa.

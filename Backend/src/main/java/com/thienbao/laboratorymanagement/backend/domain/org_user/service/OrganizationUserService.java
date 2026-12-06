@@ -3,6 +3,7 @@ package com.thienbao.laboratorymanagement.backend.domain.org_user.service;
 import com.thienbao.laboratorymanagement.backend.common.exception.entity.GlobalException;
 import com.thienbao.laboratorymanagement.backend.domain.auth.internal.entity.User;
 import com.thienbao.laboratorymanagement.backend.domain.auth.internal.service.UserService;
+import com.thienbao.laboratorymanagement.backend.domain.laboratory_manager.repository.LaboratoryManagerRepository;
 import com.thienbao.laboratorymanagement.backend.domain.org.entity.Organization;
 import com.thienbao.laboratorymanagement.backend.domain.org.service.OrganizationService;
 import com.thienbao.laboratorymanagement.backend.domain.org_user.dto.AddMemberRequestDto;
@@ -24,6 +25,7 @@ import java.util.List;
 public class OrganizationUserService {
 
 	OrganizationUserRepository organizationUserRepository;
+	LaboratoryManagerRepository laboratoryManagerRepository;
 	OrganizationService organizationService;
 	UserService userService;
 	OrganizationUserMapper organizationUserMapper;
@@ -121,10 +123,14 @@ public class OrganizationUserService {
 		User targetUser;
 		if (request.getUserId() != null) {
 			targetUser = userService.findByIdOrThrow(request.getUserId());
+		} else if (request.getIdentifier() != null && !request.getIdentifier().isBlank()) {
+			targetUser = userService.findByUsernameOrEmailOrThrow(request.getIdentifier());
 		} else if (request.getUsername() != null && !request.getUsername().isBlank()) {
 			targetUser = userService.findByUsernameOrThrow(request.getUsername().trim());
+		} else if (request.getEmail() != null && !request.getEmail().isBlank()) {
+			targetUser = userService.findByEmailOrThrow(request.getEmail().trim());
 		} else {
-			throw new GlobalException(GlobalException.Type.INVALID_REQUEST, "User ID or username must be provided");
+			throw new GlobalException(GlobalException.Type.INVALID_REQUEST, "User ID, username, or email must be provided");
 		}
 
 		OrganizationUser saved = createMember(organization, targetUser, role);
@@ -166,8 +172,19 @@ public class OrganizationUserService {
 			}
 		}
 
+		if (newRole == null) {
+			throw new GlobalException(GlobalException.Type.INVALID_REQUEST, "New role must be provided");
+		}
+
+		OrganizationUser.Role previousRole = targetMember.getRole();
 		targetMember.updateRole(newRole);
 		OrganizationUser saved = organizationUserRepository.save(targetMember);
+
+		if (OrganizationUser.Role.LABORATORY_MANAGER.equals(previousRole)
+				&& !OrganizationUser.Role.LABORATORY_MANAGER.equals(newRole)) {
+			laboratoryManagerRepository.deleteAllByOrganizationUserId(targetMember.getId());
+		}
+
 		return organizationUserMapper.toDto(saved);
 	}
 

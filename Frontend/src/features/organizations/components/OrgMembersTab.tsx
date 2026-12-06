@@ -1,3 +1,5 @@
+import { useState } from "react";
+import { OrganizationUserApi } from "../api/OrganizationUserApi";
 import {
   Avatar,
   Badge,
@@ -7,6 +9,7 @@ import {
   IconButton,
   Select,
   Spinner,
+  TextField,
   type BadgeTone,
 } from "../../../components/ui";
 import type { UserProfile } from "../../auth/types/AuthType";
@@ -17,6 +20,7 @@ import type {
 import { getRoleLabel } from "../types/OrganizationType";
 
 interface OrgMembersTabProps {
+  organizationId: number;
   members: OrganizationUserResponse[];
   filteredMembers: OrganizationUserResponse[];
   stats: { total: number; managers: number; regular: number };
@@ -32,9 +36,11 @@ interface OrgMembersTabProps {
   transferLoading: boolean;
   deletingUserId: number | null;
   onRetry: () => void;
+  onMemberAdded: () => Promise<void> | void;
   onOpenRoleDialog: (member: OrganizationUserResponse) => void;
   onRequestTransferOwnership: (member: OrganizationUserResponse) => void;
   onRequestRemoveMember: (member: OrganizationUserResponse) => void;
+  onShowToast: (message: string, type?: "success" | "error" | "info") => void;
 }
 
 function getRoleTone(role: OrganizationRole): BadgeTone {
@@ -51,6 +57,7 @@ function getRoleTone(role: OrganizationRole): BadgeTone {
 }
 
 export function OrgMembersTab({
+  organizationId,
   filteredMembers,
   stats,
   loading,
@@ -65,10 +72,53 @@ export function OrgMembersTab({
   transferLoading,
   deletingUserId,
   onRetry,
+  onMemberAdded,
   onOpenRoleDialog,
   onRequestTransferOwnership,
   onRequestRemoveMember,
+  onShowToast,
 }: OrgMembersTabProps) {
+  const canManageMembers = isOwner || isOrgManager;
+  const [showAddForm, setShowAddForm] = useState(false);
+  const [identifier, setIdentifier] = useState("");
+  const [addRole, setAddRole] = useState<OrganizationRole>("MEMBER");
+  const [addLoading, setAddLoading] = useState(false);
+  const [addError, setAddError] = useState<string | null>(null);
+
+  const handleAddMember = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const trimmed = identifier.trim();
+    if (!trimmed) {
+      setAddError("Vui lòng nhập username hoặc email.");
+      return;
+    }
+    setAddLoading(true);
+    setAddError(null);
+    try {
+      const res = await OrganizationUserApi.addMember(organizationId, {
+        identifier: trimmed,
+        role: addRole,
+      });
+      if (res.success && res.data) {
+        onShowToast(
+          `Đã thêm "${res.data.display_name || res.data.username}" vào tổ chức!`
+        );
+        setIdentifier("");
+        setAddRole("MEMBER");
+        setShowAddForm(false);
+        await onMemberAdded();
+      } else {
+        setAddError(res.message || "Thêm thành viên thất bại.");
+      }
+    } catch (err: unknown) {
+      const msg =
+        err instanceof Error ? err.message : "Thêm thành viên thất bại.";
+      setAddError(msg);
+    } finally {
+      setAddLoading(false);
+    }
+  };
+
   return (
     <div className="space-y-4">
       {/* Stats Strip */}
@@ -117,23 +167,99 @@ export function OrgMembersTab({
           />
         </div>
 
-        <Select
-          size="sm"
-          inlineLabel="Vai trò:"
-          aria-label="Lọc theo vai trò thành viên"
-          value={roleFilter}
-          onChange={(e) =>
-            onRoleFilterChange(e.target.value as OrganizationRole | "ALL")
-          }
-          options={[
-            { value: "ALL", label: "Tất cả vai trò" },
-            { value: "OWNER", label: "Chủ sở hữu" },
-            { value: "ORGANIZATION_MANAGER", label: "Quản lý tổ chức" },
-            { value: "LABORATORY_MANAGER", label: "Quản lý phòng lab" },
-            { value: "MEMBER", label: "Thành viên" },
-          ]}
-        />
+        <div className="flex flex-wrap items-center gap-2">
+          <Select
+            size="sm"
+            inlineLabel="Vai trò:"
+            aria-label="Lọc theo vai trò thành viên"
+            value={roleFilter}
+            onChange={(e) =>
+              onRoleFilterChange(e.target.value as OrganizationRole | "ALL")
+            }
+            options={[
+              { value: "ALL", label: "Tất cả vai trò" },
+              { value: "OWNER", label: "Chủ sở hữu" },
+              { value: "ORGANIZATION_MANAGER", label: "Quản lý tổ chức" },
+              { value: "LABORATORY_MANAGER", label: "Quản lý phòng lab" },
+              { value: "MEMBER", label: "Thành viên" },
+            ]}
+          />
+
+          {canManageMembers && (
+            <Button
+              variant={showAddForm ? "outlined" : "filled"}
+              size="sm"
+              icon={showAddForm ? "close" : "person_add"}
+              onClick={() => {
+                setShowAddForm((prev) => !prev);
+                setAddError(null);
+              }}
+            >
+              {showAddForm ? "Đóng" : "Thêm thành viên"}
+            </Button>
+          )}
+        </div>
       </div>
+
+      {/* Add Member Form */}
+      {canManageMembers && showAddForm && (
+        <form
+          onSubmit={handleAddMember}
+          className="rounded-xl border border-[var(--color-success-border)] bg-[var(--color-brand-soft)]/35 p-4 space-y-3"
+        >
+          <div className="text-xs font-bold text-[var(--color-brand-ink)] flex items-center gap-2">
+            <Icon
+              name="person_add"
+              size={16}
+              className="text-[var(--color-brand)]"
+            />
+            <span>Thêm thành viên trực tiếp vào tổ chức</span>
+          </div>
+          <div className="grid grid-cols-1 sm:grid-cols-[1fr_220px_auto] gap-3 items-start">
+            <TextField
+              label="Tên đăng nhập hoặc Email"
+              required
+              spellCheck={false}
+              value={identifier}
+              onChange={(e) => {
+                setIdentifier(e.target.value);
+                if (addError) setAddError(null);
+              }}
+              error={addError || undefined}
+              placeholder="VD: user123 hoặc user@example.com…"
+              leadingIcon="person"
+            />
+            <Select
+              label="Vai trò"
+              value={addRole}
+              onChange={(e) => setAddRole(e.target.value as OrganizationRole)}
+              options={[
+                { value: "MEMBER", label: "Thành viên" },
+                { value: "LABORATORY_MANAGER", label: "Quản lý phòng lab" },
+                ...(isOwner
+                  ? [
+                      {
+                        value: "ORGANIZATION_MANAGER",
+                        label: "Quản lý tổ chức",
+                      },
+                    ]
+                  : []),
+              ]}
+            />
+            <div className="sm:pt-6 flex justify-end">
+              <Button
+                type="submit"
+                variant="filled"
+                icon="check"
+                loading={addLoading}
+                disabled={addLoading || !identifier.trim()}
+              >
+                Thêm ngay
+              </Button>
+            </div>
+          </div>
+        </form>
+      )}
 
       {/* Members Table */}
       <div className="rounded-xl border border-[var(--color-border)] bg-[var(--color-surface)] shadow-2xs overflow-hidden">
@@ -176,7 +302,10 @@ export function OrgMembersTab({
                   const isMemberOrgManager =
                     m.role === "ORGANIZATION_MANAGER";
 
-                  const canAssignPermissions = isOwner && !isMemberOwner;
+                  const canAssignPermissions =
+                    !isMemberOwner &&
+                    !isCurrentUserMember &&
+                    (isOwner || (isOrgManager && !isMemberOrgManager));
                   const canTransferOwnership = isOwner && !isMemberOwner;
                   const canRemove =
                     !isMemberOwner &&

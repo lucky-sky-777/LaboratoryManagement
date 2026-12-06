@@ -17,7 +17,11 @@ import { OrganizationApi } from "../../organizations/api/OrganizationApi";
 import { OrganizationUserApi } from "../../organizations/api/OrganizationUserApi";
 import { OrganizationJoinRequestApi } from "../../organizations/api/OrganizationJoinRequestApi";
 import { OrganizationInviteApi } from "../../organizations/api/OrganizationInviteApi";
+import { EquipmentBorrowApi } from "../../organizations/api/EquipmentBorrowApi";
+import { LaboratoryBookingApi } from "../../organizations/api/LaboratoryBookingApi";
 import { MyInvitesView } from "../../organizations/components/MyInvitesView";
+import { MyBorrowsView } from "../../organizations/components/MyBorrowsView";
+import { MyBookingsView } from "../../organizations/components/MyBookingsView";
 import {
   Avatar,
   Badge,
@@ -30,6 +34,9 @@ import {
   type ToastType,
 } from "../../../components/ui";
 import type {
+  EquipmentBorrowResponse,
+  JoinRequestResponse,
+  LaboratoryBookingResponse,
   OrganizationInviteResponse,
   OrganizationItemDTO,
   OrganizationJoinRequestEntity,
@@ -37,6 +44,33 @@ import type {
   OrganizationRole,
 } from "../types/organization";
 import { isManagerRole } from "../types/organization";
+
+function canManageOrganization(role: OrganizationRole): boolean {
+  return role === "OWNER" || role === "ORGANIZATION_MANAGER";
+}
+
+interface UiSettings {
+  showPendingBadges: boolean;
+  compactCards: boolean;
+}
+
+const SETTINGS_STORAGE_KEY = "hikarilab_ui_settings";
+
+function loadUiSettings(): UiSettings {
+  try {
+    const raw = localStorage.getItem(SETTINGS_STORAGE_KEY);
+    if (raw) {
+      const parsed = JSON.parse(raw) as Partial<UiSettings>;
+      return {
+        showPendingBadges: parsed.showPendingBadges ?? true,
+        compactCards: parsed.compactCards ?? false,
+      };
+    }
+  } catch {
+    // Ignore
+  }
+  return { showPendingBadges: true, compactCards: false };
+}
 
 type FilterTab = "all" | "managed" | "joined";
 type SortOption = "name" | "members" | "joined_at";
@@ -64,17 +98,28 @@ export function HomePage() {
 
   // Route-derived active states
   const selectedOrgId = id ? Number(id) : null;
-  const activeView: "all" | "requests" | "invites" | "settings" | "profile" =
-    useMemo(() => {
-      if (location.pathname.startsWith("/requests")) return "requests";
-      if (location.pathname.startsWith("/invites")) return "invites";
-      if (location.pathname.startsWith("/settings")) return "settings";
-      if (location.pathname.startsWith("/profile")) return "profile";
-      return "all";
-    }, [location.pathname]);
+  const activeView:
+    | "all"
+    | "requests"
+    | "invites"
+    | "borrows"
+    | "bookings"
+    | "settings"
+    | "profile" = useMemo(() => {
+    if (location.pathname.startsWith("/requests")) return "requests";
+    if (location.pathname.startsWith("/invites")) return "invites";
+    if (location.pathname.startsWith("/borrows")) return "borrows";
+    if (location.pathname.startsWith("/bookings")) return "bookings";
+    if (location.pathname.startsWith("/settings")) return "settings";
+    if (location.pathname.startsWith("/profile")) return "profile";
+    return "all";
+  }, [location.pathname]);
 
   const activeTab: OrganizationDetailTab = useMemo(() => {
     if (tab === "labs") return "labs";
+    if (tab === "bookings") return "bookings";
+    if (tab === "equipments") return "equipments";
+    if (tab === "borrows") return "borrows";
     if (tab === "members") return "members";
     if (tab === "requests") return "requests";
     if (tab === "invites") return "invites";
@@ -87,7 +132,16 @@ export function HomePage() {
   const [joinRequests, setJoinRequests] = useState<
     OrganizationJoinRequestEntity[]
   >([]);
+  const [mySentJoinRequests, setMySentJoinRequests] = useState<
+    JoinRequestResponse[]
+  >([]);
+  const [cancellingJoinReqId, setCancellingJoinReqId] = useState<number | null>(
+    null
+  );
   const [myInvites, setMyInvites] = useState<OrganizationInviteResponse[]>([]);
+  const [myBorrows, setMyBorrows] = useState<EquipmentBorrowResponse[]>([]);
+  const [myBookings, setMyBookings] = useState<LaboratoryBookingResponse[]>([]);
+  const [uiSettings, setUiSettings] = useState<UiSettings>(loadUiSettings);
   const [isLoading, setIsLoading] = useState(true);
 
   // Filters & Search
@@ -166,7 +220,7 @@ export function HomePage() {
           // Ignore
         }
 
-        if (isManagerRole(m.role)) {
+        if (canManageOrganization(m.role)) {
           try {
             const reqRes = await OrganizationJoinRequestApi.getByOrganization(
               m.organization_id
@@ -209,7 +263,7 @@ export function HomePage() {
     await Promise.all(
       orgItems.map(async (org) => {
         try {
-          if (!isManagerRole(org.user_role)) return;
+          if (!canManageOrganization(org.user_role)) return;
           const reqRes = await OrganizationJoinRequestApi.getByOrganization(
             org.id
           );
@@ -251,16 +305,63 @@ export function HomePage() {
       // Ignore
     }
 
-    return { orgItems, allRequests, invitesData };
+    let sentRequestsData: JoinRequestResponse[] = [];
+    try {
+      const myReqRes = await OrganizationJoinRequestApi.getMyJoinRequests();
+      if (myReqRes.success && myReqRes.data) {
+        sentRequestsData = myReqRes.data;
+      }
+    } catch {
+      // Ignore
+    }
+
+    let myBorrowsData: EquipmentBorrowResponse[] = [];
+    try {
+      const myBorrowsRes = await EquipmentBorrowApi.getMyBorrowsAcrossOrgs();
+      if (myBorrowsRes.success && myBorrowsRes.data) {
+        myBorrowsData = myBorrowsRes.data;
+      }
+    } catch {
+      // Ignore
+    }
+
+    let myBookingsData: LaboratoryBookingResponse[] = [];
+    try {
+      const myBookingsRes = await LaboratoryBookingApi.getMyBookingsAcrossOrgs();
+      if (myBookingsRes.success && myBookingsRes.data) {
+        myBookingsData = myBookingsRes.data;
+      }
+    } catch {
+      // Ignore
+    }
+
+    return {
+      orgItems,
+      allRequests,
+      invitesData,
+      sentRequestsData,
+      myBorrowsData,
+      myBookingsData,
+    };
   }, []);
 
   const loadData = useCallback(async () => {
     setIsLoading(true);
     try {
-      const { orgItems, allRequests, invitesData } = await fetchHomeData();
+      const {
+        orgItems,
+        allRequests,
+        invitesData,
+        sentRequestsData,
+        myBorrowsData,
+        myBookingsData,
+      } = await fetchHomeData();
       setOrganizations(orgItems);
       setJoinRequests(allRequests);
       setMyInvites(invitesData);
+      setMySentJoinRequests(sentRequestsData);
+      setMyBorrows(myBorrowsData);
+      setMyBookings(myBookingsData);
     } catch (err: unknown) {
       const msg =
         err instanceof Error ? err.message : "Không thể tải dữ liệu tổ chức.";
@@ -273,12 +374,24 @@ export function HomePage() {
   useEffect(() => {
     let active = true;
     fetchHomeData()
-      .then(({ orgItems, allRequests, invitesData }) => {
-        if (!active) return;
-        setOrganizations(orgItems);
-        setJoinRequests(allRequests);
-        setMyInvites(invitesData);
-      })
+      .then(
+        ({
+          orgItems,
+          allRequests,
+          invitesData,
+          sentRequestsData,
+          myBorrowsData,
+          myBookingsData,
+        }) => {
+          if (!active) return;
+          setOrganizations(orgItems);
+          setJoinRequests(allRequests);
+          setMyInvites(invitesData);
+          setMySentJoinRequests(sentRequestsData);
+          setMyBorrows(myBorrowsData);
+          setMyBookings(myBookingsData);
+        }
+      )
       .catch((err: unknown) => {
         if (!active) return;
         const msg =
@@ -547,19 +660,72 @@ export function HomePage() {
   );
 
   const totalPendingRequests = useMemo(() => {
+    if (!uiSettings.showPendingBadges) return 0;
     return organizations
-      .filter((o) => isManagerRole(o.user_role))
+      .filter((o) => canManageOrganization(o.user_role))
       .reduce((sum, o) => sum + (o.pending_requests_count || 0), 0);
-  }, [organizations]);
+  }, [organizations, uiSettings.showPendingBadges]);
 
   const totalPendingInvites = useMemo(() => {
     return myInvites.filter((inv) => inv.status === "PENDING").length;
   }, [myInvites]);
 
+  const totalActiveBorrows = useMemo(() => {
+    return myBorrows.filter(
+      (b) =>
+        b.status === "PENDING" ||
+        b.status === "APPROVED" ||
+        b.status === "HANDED_OVER" ||
+        b.status === "OVERDUE"
+    ).length;
+  }, [myBorrows]);
+
+  const totalActiveBookings = useMemo(() => {
+    return myBookings.filter(
+      (b) =>
+        b.status === "PENDING" ||
+        b.status === "APPROVED" ||
+        b.status === "IN_USE"
+    ).length;
+  }, [myBookings]);
+
   const pendingJoinRequests = useMemo(
     () => joinRequests.filter((r) => r.status === "PENDING"),
     [joinRequests]
   );
+
+  const handleCancelMyJoinRequest = async (requestId: number) => {
+    setCancellingJoinReqId(requestId);
+    try {
+      const res = await OrganizationJoinRequestApi.cancel(requestId);
+      if (res.success) {
+        showToast("Đã hủy yêu cầu gia nhập tổ chức.", "info");
+        await loadData();
+      } else {
+        showToast(res.message || "Hủy yêu cầu thất bại.", "error");
+      }
+    } catch (err: unknown) {
+      showToast(
+        err instanceof Error ? err.message : "Hủy yêu cầu thất bại.",
+        "error"
+      );
+    } finally {
+      setCancellingJoinReqId(null);
+    }
+  };
+
+  const updateUiSettings = (patch: Partial<UiSettings>) => {
+    setUiSettings((prev) => {
+      const next = { ...prev, ...patch };
+      try {
+        localStorage.setItem(SETTINGS_STORAGE_KEY, JSON.stringify(next));
+      } catch {
+        // Ignore
+      }
+      return next;
+    });
+    showToast("Đã lưu cài đặt giao diện.", "info");
+  };
 
   return (
     <div className="min-h-screen bg-[var(--color-canvas)] text-[var(--color-ink)] flex flex-col antialiased">
@@ -598,6 +764,10 @@ export function HomePage() {
               navigate("/requests");
             } else if (view === "invites") {
               navigate("/invites");
+            } else if (view === "borrows") {
+              navigate("/borrows");
+            } else if (view === "bookings") {
+              navigate("/bookings");
             } else if (view === "settings") {
               navigate("/settings");
             } else if (view === "profile") {
@@ -608,6 +778,8 @@ export function HomePage() {
           }}
           totalPendingRequests={totalPendingRequests}
           totalPendingInvites={totalPendingInvites}
+          totalActiveBorrows={totalActiveBorrows}
+          totalActiveBookings={totalActiveBookings}
         />
 
         {/* Right Main Content */}
@@ -725,6 +897,96 @@ export function HomePage() {
                     />
                   )}
                 </div>
+
+                {/* My Sent Join Requests */}
+                <div className="rounded-xl border border-[var(--color-border)] bg-[var(--color-surface)] p-5 sm:p-6 shadow-2xs space-y-4">
+                  <div>
+                    <h2 className="text-base font-bold text-[var(--color-ink)]">
+                      Yêu cầu tham gia tôi đã gửi ({mySentJoinRequests.length})
+                    </h2>
+                    <p className="text-xs text-[var(--color-ink-muted)] mt-0.5">
+                      Theo dõi trạng thái hoặc hủy các yêu cầu đang chờ duyệt
+                    </p>
+                  </div>
+
+                  {mySentJoinRequests.length > 0 ? (
+                    <div className="space-y-3">
+                      {mySentJoinRequests.map((req) => (
+                        <div
+                          key={req.id}
+                          className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 rounded-xl border border-[var(--color-border)] bg-[var(--color-canvas)] p-4"
+                        >
+                          <div className="min-w-0 flex-1 space-y-1">
+                            <div className="flex flex-wrap items-center gap-2">
+                              <span className="text-sm font-bold text-[var(--color-ink)]">
+                                {req.organization_name}
+                              </span>
+                              <Badge tone="neutral" mono>
+                                {req.organization_code}
+                              </Badge>
+                              <Badge
+                                tone={
+                                  req.status === "APPROVED"
+                                    ? "success"
+                                    : req.status === "REJECTED"
+                                    ? "danger"
+                                    : req.status === "CANCELLED"
+                                    ? "neutral"
+                                    : "warning"
+                                }
+                              >
+                                {req.status === "PENDING"
+                                  ? "Chờ duyệt"
+                                  : req.status === "APPROVED"
+                                  ? "Đã duyệt"
+                                  : req.status === "REJECTED"
+                                  ? "Đã từ chối"
+                                  : "Đã hủy"}
+                              </Badge>
+                            </div>
+                            {req.message && (
+                              <p className="text-xs text-[var(--color-ink-secondary)]">
+                                &ldquo;{req.message}&rdquo;
+                              </p>
+                            )}
+                            {req.status === "REJECTED" && req.reject_reason && (
+                              <p className="text-xs text-[var(--color-danger-ink)]">
+                                Lý do từ chối: {req.reject_reason}
+                              </p>
+                            )}
+                            <div className="text-[11px] text-[var(--color-ink-muted)] tabular-nums">
+                              Gửi lúc:{" "}
+                              {new Date(req.created_at).toLocaleString("vi-VN", {
+                                dateStyle: "short",
+                                timeStyle: "short",
+                              })}
+                            </div>
+                          </div>
+
+                          {req.status === "PENDING" && (
+                            <Button
+                              variant="danger-text"
+                              size="sm"
+                              icon="close"
+                              loading={cancellingJoinReqId === req.id}
+                              disabled={cancellingJoinReqId === req.id}
+                              onClick={() => handleCancelMyJoinRequest(req.id)}
+                            >
+                              Hủy yêu cầu
+                            </Button>
+                          )}
+                        </div>
+                      ))}
+                    </div>
+                  ) : (
+                    <EmptyState
+                      icon="inbox"
+                      title="Bạn chưa gửi yêu cầu gia nhập nào"
+                      description="Sử dụng nút Tham gia bằng mã để gửi yêu cầu gia nhập một tổ chức."
+                      className="border-0 py-8"
+                    />
+                  )}
+                </div>
               </div>
             )}
 
@@ -739,16 +1001,44 @@ export function HomePage() {
               />
             )}
 
+            {/* View: My Equipment Borrows */}
+            {activeView === "borrows" && (
+              <MyBorrowsView
+                borrows={myBorrows}
+                isLoading={isLoading}
+                onBack={() => navigate("/")}
+                onRefresh={loadData}
+                onOpenOrgBorrows={(orgId) =>
+                  navigate(`/laboratories/${orgId}/borrows`)
+                }
+                onShowToast={showToast}
+              />
+            )}
+
+            {/* View: My Laboratory Bookings */}
+            {activeView === "bookings" && (
+              <MyBookingsView
+                bookings={myBookings}
+                isLoading={isLoading}
+                onBack={() => navigate("/")}
+                onRefresh={loadData}
+                onOpenOrgBookings={(orgId) =>
+                  navigate(`/laboratories/${orgId}/bookings`)
+                }
+                onShowToast={showToast}
+              />
+            )}
+
             {/* View: Settings */}
             {activeView === "settings" && (
-              <div className="space-y-5 max-w-3xl">
+              <div className="space-y-5 max-w-3xl mx-auto">
                 <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                   <div>
                     <h1 className="text-xl sm:text-2xl font-bold tracking-tight text-[var(--color-ink)]">
-                      Cài đặt hệ thống LabClass
+                      Cài đặt hệ thống HikariLab
                     </h1>
                     <p className="mt-1 text-sm text-[var(--color-ink-muted)]">
-                      Tùy chỉnh phạm vi truy cập và thông báo trên giao diện
+                      Tùy chỉnh hiển thị huy hiệu và giao diện làm việc trên trình duyệt
                     </p>
                   </div>
                   <Button
@@ -765,15 +1055,20 @@ export function HomePage() {
                   <label className="flex items-start justify-between gap-4 p-5 cursor-pointer hover:bg-[var(--color-canvas)]/60 transition-colors">
                     <div className="min-w-0">
                       <div className="text-sm font-semibold text-[var(--color-ink)]">
-                        Tự động duyệt yêu cầu phòng PUBLIC
+                        Hiển thị huy hiệu yêu cầu chờ duyệt
                       </div>
                       <p className="mt-0.5 text-xs text-[var(--color-ink-muted)] leading-relaxed">
-                        Cho phép người dùng có mã phòng PUBLIC tham gia trực tiếp không cần tạo yêu cầu chờ duyệt.
+                        Hiển thị số lượng yêu cầu gia nhập chờ duyệt trên thanh điều hướng bên trái.
                       </p>
                     </div>
                     <input
                       type="checkbox"
-                      defaultChecked
+                      checked={uiSettings.showPendingBadges}
+                      onChange={(e) =>
+                        updateUiSettings({
+                          showPendingBadges: e.target.checked,
+                        })
+                      }
                       className="mt-0.5 h-4.5 w-4.5 shrink-0 rounded accent-[var(--color-brand)] cursor-pointer"
                     />
                   </label>
@@ -781,15 +1076,18 @@ export function HomePage() {
                   <label className="flex items-start justify-between gap-4 p-5 cursor-pointer hover:bg-[var(--color-canvas)]/60 transition-colors">
                     <div className="min-w-0">
                       <div className="text-sm font-semibold text-[var(--color-ink)]">
-                        Thông báo khi có yêu cầu mới
+                        Giao diện thẻ tổ chức thu gọn
                       </div>
                       <p className="mt-0.5 text-xs text-[var(--color-ink-muted)] leading-relaxed">
-                        Hiển thị huy hiệu số lượng yêu cầu chờ duyệt trên thẻ tổ chức và thanh điều hướng.
+                        Tăng số cột hiển thị danh sách tổ chức trên màn hình lớn.
                       </p>
                     </div>
                     <input
                       type="checkbox"
-                      defaultChecked
+                      checked={uiSettings.compactCards}
+                      onChange={(e) =>
+                        updateUiSettings({ compactCards: e.target.checked })
+                      }
                       className="mt-0.5 h-4.5 w-4.5 shrink-0 rounded accent-[var(--color-brand)] cursor-pointer"
                     />
                   </label>
@@ -832,6 +1130,12 @@ export function HomePage() {
                     onRefreshOrg={loadData}
                     onEditOrg={handleOpenEditModal}
                     onViewRequests={handleOpenRequestsModal}
+                    onLeftOrDeletedOrg={(orgId) => {
+                      void loadData();
+                      if (selectedOrgId === orgId) {
+                        navigate("/");
+                      }
+                    }}
                   />
                 ) : (
                   <EmptyState
@@ -989,7 +1293,13 @@ export function HomePage() {
                       </p>
                     </div>
                   ) : filteredOrganizations.length > 0 ? (
-                    <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-5">
+                    <div
+                      className={
+                        uiSettings.compactCards
+                          ? "grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4"
+                          : "grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-5"
+                      }
+                    >
                       {filteredOrganizations.map((org) => (
                         <OrganizationCard
                           key={org.id}
@@ -1099,7 +1409,12 @@ export function HomePage() {
         organization={currentOrgForEdit}
         onShowToast={showToast}
         onOrgUpdated={loadData}
-        onOrgDeleted={loadData}
+        onOrgDeleted={(deletedOrgId) => {
+          void loadData();
+          if (selectedOrgId === deletedOrgId) {
+            navigate("/");
+          }
+        }}
       />
     </div>
   );

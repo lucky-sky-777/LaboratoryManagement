@@ -1,6 +1,6 @@
 import { useState, useRef, useEffect } from "react";
 import type { OrganizationItemDTO } from "../types/organization";
-import { isManagerRole, getRoleLabel } from "../types/organization";
+import { getRoleLabel } from "../types/organization";
 import { Avatar, Badge, Icon, IconButton } from "../../../components/ui";
 import type { BadgeTone } from "../../../components/ui";
 
@@ -109,7 +109,9 @@ export function OrganizationCard({
     };
   }, [showMenu]);
 
-  const isManager = isManagerRole(organization.user_role);
+  const canManageOrg =
+    organization.user_role === "OWNER" ||
+    organization.user_role === "ORGANIZATION_MANAGER";
   const creatorName = organization.creator_display_name || "Chủ nhiệm phòng";
   const pendingRequests = organization.pending_requests_count ?? 0;
   const { bannerClass, avatarBgClass } = getThemeBannerStyle(
@@ -125,7 +127,7 @@ export function OrganizationCard({
     : "Mới tham gia";
 
   const hasMenuActions = Boolean(
-    onTogglePin || onCopyCode || onViewMembers || (isManager && onEditOrg)
+    onTogglePin || onCopyCode || onViewMembers || (canManageOrg && onEditOrg)
   );
 
   return (
@@ -274,7 +276,7 @@ export function OrganizationCard({
                     </button>
                   )}
 
-                  {isManager && onEditOrg && (
+                  {canManageOrg && onEditOrg && (
                     <button
                       type="button"
                       role="menuitem"
@@ -335,7 +337,7 @@ export function OrganizationCard({
 
         {/* Bottom Metadata & Pending Requests Alert */}
         <div className="mt-3 space-y-2">
-          {isManager && pendingRequests > 0 && (
+          {canManageOrg && pendingRequests > 0 && (
             <button
               type="button"
               onClick={() => onViewRequests?.(organization)}
@@ -401,7 +403,7 @@ export function OrganizationCard({
             />
           )}
 
-          {isManager && onViewRequests && (
+          {canManageOrg && onViewRequests && (
             <div className="relative">
               <IconButton
                 icon="how_to_reg"

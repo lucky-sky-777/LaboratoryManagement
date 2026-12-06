@@ -22,6 +22,8 @@ export interface TextFieldProps {
   disabled?: boolean;
   required?: boolean;
   maxLength?: number;
+  min?: number;
+  max?: number;
   className?: string;
   id?: string;
   name?: string;
@@ -48,6 +50,8 @@ export function TextField({
   disabled = false,
   required = false,
   maxLength,
+  min,
+  max,
   className = "",
   id,
   name,
@@ -131,6 +135,8 @@ export function TextField({
             disabled={disabled}
             required={required}
             maxLength={maxLength}
+            min={min}
+            max={max}
             autoFocus={autoFocus}
             autoComplete={autoComplete}
             spellCheck={spellCheck}

@@ -32,7 +32,7 @@ class EmailSenderServiceTest {
 		Mockito.when(mockMailSender.createMimeMessage()).thenReturn(mimeMessage);
 
 		EmailSenderService service = new EmailSenderService(mockMailSender);
-		ReflectionTestUtils.setField(service, "fromEmail", "noreply@labclass.com");
+		ReflectionTestUtils.setField(service, "fromEmail", "noreply@hikarilab.com");
 
 		service.sendVerificationOtpEmail("user@example.com", "654321", "Test User");
 

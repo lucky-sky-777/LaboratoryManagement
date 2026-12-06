@@ -73,7 +73,6 @@ public class AuthController {
 	public ResponseDTO<SignOutResponseDto> signOut(
 			@RequestHeader(value = "X-Refresh-Token", required = false) String refreshToken
 	) {
-		System.out.println(refreshToken);
 		Authentication authentication = authService.getAuthentication();
 		SignOutResponseDto signOutResponseDto = authService.signOut(authentication, refreshToken);
 
@@ -108,7 +107,7 @@ public class AuthController {
 
 	@PostMapping("/refresh")
 	public ResponseDTO<SignInResponseDto> refresh(
-			@RequestHeader(name = "X-Refresh-Token") String refreshToken
+			@RequestHeader(name = "X-Refresh-Token", required = false) String refreshToken
 	) {
 		SignInResponseDto response = authService.refresh(refreshToken);
 

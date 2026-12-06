@@ -5,187 +5,256 @@ import { HttpMethod } from "./HttpMethod";
 
 type QueryParams = Record<string, string | number | boolean | null | undefined>;
 
-interface RequestOptions extends Omit<RequestInit, "body" | "method"> {
-	params?: QueryParams;
-	body?: unknown;
-	// === [MỚI 2]: Cờ đánh dấu request đã được thử lại sau khi refresh để tránh lặp vô tận ===
-    _retry?: boolean;
+export interface RequestOptions extends Omit<RequestInit, "body" | "method"> {
+  params?: QueryParams;
+  body?: unknown;
+  skipAuth?: boolean;
+  _retry?: boolean;
 }
 
-// === [MỚI 4]: Cấu hình đường dẫn API để tránh lặp interceptor ===
+type RefreshOutcome = "refreshed" | "invalid" | "network_error";
+
 const AUTH_REFRESH_PATH = "/api/auth/refresh";
-const AUTH_LOGIN_PATH = "/api/auth/signin";
+const PUBLIC_AUTH_PATHS = [
+  "/api/auth/signin",
+  "/api/auth/signup",
+  AUTH_REFRESH_PATH,
+  "/api/auth/google/",
+  "/api/auth/mezon/",
+];
 const LOGIN_PAGE_URL = "/signin";
+const REFRESH_LOCK_NAME = "hikarilab_auth_refresh";
+const ACCESS_TOKEN_EXPIRY_BUFFER_MS = 30_000;
 
 const BASE_URL = import.meta.env.VITE_API_URL ?? "";
 
+function isPublicAuthPath(path: string): boolean {
+  const normalized = path.startsWith("/") ? path : `/${path}`;
+  return PUBLIC_AUTH_PATHS.some((prefix) =>
+    prefix.endsWith("/")
+      ? normalized.startsWith(prefix)
+      : normalized === prefix || normalized.startsWith(`${prefix}?`)
+  );
+}
+
+function isJwtExpiredOrExpiringSoon(
+  token: string,
+  bufferMs: number = ACCESS_TOKEN_EXPIRY_BUFFER_MS
+): boolean {
+  try {
+    const parts = token.split(".");
+    if (parts.length !== 3) return false;
+    const base64 = parts[1].replace(/-/g, "+").replace(/_/g, "/");
+    const padded = base64.padEnd(Math.ceil(base64.length / 4) * 4, "=");
+    const payload = JSON.parse(atob(padded)) as { exp?: unknown };
+    if (typeof payload.exp !== "number") return false;
+    return Date.now() >= payload.exp * 1000 - bufferMs;
+  } catch {
+    return false;
+  }
+}
+
+async function withRefreshLock<T>(fn: () => Promise<T>): Promise<T> {
+  if (typeof navigator !== "undefined" && navigator.locks?.request) {
+    return navigator.locks.request(REFRESH_LOCK_NAME, fn);
+  }
+  return fn();
+}
+
 export class HttpService {
-	// === [MỚI 5]: Biến giữ Promise khi đang refresh, giúp các API bị 401 cùng lúc đợi chung 1 kết quả ===
-    private static refreshPromise: Promise<boolean> | null = null;
+  private static refreshPromise: Promise<RefreshOutcome> | null = null;
 
-	// === [MỚI 6]: Hàm gọi API Refresh Token ===
-    private static async refreshAccessToken(): Promise<boolean> {
-        const refreshToken = localStorage.getItem(REFRESH_TOKEN);
-        if (!refreshToken) {
-            return false;
-        }
-
-        try {
-            const response = await AuthApi.refresh();
-
-            // Nếu API refresh trả về 401 (hoặc lỗi bất kỳ) -> Thất bại
-            if (!response.success) {
-                return false;
-            }
-
-            const data = response.data;
-
-            if (data.access_token) {
-                localStorage.setItem(ACCESS_TOKEN, data.access_token);
-                if (data.refresh_token) {
-                    localStorage.setItem(REFRESH_TOKEN, data.refresh_token);
-                }
-                return true;
-            }
-
-            return false;
-        } catch {
-            return false;
-        }
+  private static async performRefresh(): Promise<RefreshOutcome> {
+    const initialRefreshToken = localStorage.getItem(REFRESH_TOKEN);
+    if (!initialRefreshToken) {
+      return "invalid";
     }
 
-    // === [MỚI 7]: Hàm xóa sạch cả 2 token và điều hướng về trang đăng nhập ===
-    public static forceLogout(): void {
-        localStorage.removeItem(ACCESS_TOKEN);
-        localStorage.removeItem(REFRESH_TOKEN);
+    return withRefreshLock(async () => {
+      const latestRefreshToken = localStorage.getItem(REFRESH_TOKEN);
+      const latestAccessToken = localStorage.getItem(ACCESS_TOKEN);
 
-        // Phát sự kiện để AuthContext xóa state user hiện tại
-        window.dispatchEvent(new Event("auth:logout"));
+      if (!latestRefreshToken) {
+        return "invalid";
+      }
 
-        if (window.location.pathname !== LOGIN_PAGE_URL) {
-            window.location.href = LOGIN_PAGE_URL;
+      // Another tab already rotated the tokens while we waited on the lock.
+      if (
+        latestRefreshToken !== initialRefreshToken &&
+        latestAccessToken &&
+        !isJwtExpiredOrExpiringSoon(latestAccessToken, 5_000)
+      ) {
+        return "refreshed";
+      }
+
+      try {
+        const response = await AuthApi.refresh(latestRefreshToken);
+        if (!response.success || !response.data?.access_token) {
+          return "invalid";
         }
+
+        localStorage.setItem(ACCESS_TOKEN, response.data.access_token);
+        if (response.data.refresh_token) {
+          localStorage.setItem(REFRESH_TOKEN, response.data.refresh_token);
+        }
+        return "refreshed";
+      } catch (err: unknown) {
+        if (err instanceof HttpError) {
+          if (err.status === 400 || err.status === 401 || err.status === 403) {
+            return "invalid";
+          }
+          return "network_error";
+        }
+        return "network_error";
+      }
+    });
+  }
+
+  private static async ensureRefreshed(): Promise<RefreshOutcome> {
+    if (!this.refreshPromise) {
+      this.refreshPromise = this.performRefresh().finally(() => {
+        this.refreshPromise = null;
+      });
+    }
+    return this.refreshPromise;
+  }
+
+  public static forceLogout(): void {
+    localStorage.removeItem(ACCESS_TOKEN);
+    localStorage.removeItem(REFRESH_TOKEN);
+
+    window.dispatchEvent(new Event("auth:logout"));
+
+    if (window.location.pathname !== LOGIN_PAGE_URL) {
+      window.location.href = LOGIN_PAGE_URL;
+    }
+  }
+
+  private static buildURL(path: string): URL {
+    return new URL(
+      `${BASE_URL.replace(/\/+$/, "")}/${path.replace(/^\/+/, "")}`,
+      window.location.origin
+    );
+  }
+
+  private static addQueryParams(
+    url: URL,
+    params: QueryParams | undefined
+  ): URL {
+    if (params) {
+      Object.entries(params).forEach(([key, value]) => {
+        if (value !== null && value !== undefined) {
+          url.searchParams.set(key, String(value));
+        }
+      });
+    }
+    return url;
+  }
+
+  private static async request<T>(
+    method: string,
+    path: string,
+    options: RequestOptions = {}
+  ): Promise<T> {
+    const { params, body, headers, skipAuth, _retry, ...init } = options;
+    const isAuthPublic = Boolean(skipAuth) || isPublicAuthPath(path);
+
+    if (!isAuthPublic && !_retry) {
+      const currentAccess = localStorage.getItem(ACCESS_TOKEN);
+      const currentRefresh = localStorage.getItem(REFRESH_TOKEN);
+      if (
+        currentRefresh &&
+        (!currentAccess || isJwtExpiredOrExpiringSoon(currentAccess))
+      ) {
+        const outcome = await this.ensureRefreshed();
+        if (outcome === "invalid") {
+          this.forceLogout();
+          throw new HttpError(
+            401,
+            "Phiên đăng nhập đã hết hạn, vui lòng đăng nhập lại.",
+            null
+          );
+        }
+      }
     }
 
-	private static buildURL(path: string): URL {
-		return new URL(
-			`${BASE_URL.replace(/\/+$/, "")}/${path.replace(/^\/+/, "")}`,
-			window.location.origin,
-		);
-	}
+    let url = this.buildURL(path);
+    url = this.addQueryParams(url, params);
 
-	private static addQueryParams(url: URL, params: QueryParams | undefined): URL {
-		if (params) {
-			Object.entries(params).forEach(([key, value]) => {
-				if (value !== null && value !== undefined) {
-					url.searchParams.set(key, String(value));
-				}
-			});
-		}
-		return url;
-	}
+    const requestHeaders = new Headers(headers);
 
-	private static async request<T>(
-		method: string,
-		path: string,
-		options: RequestOptions = {},
-	): Promise<T> {
-		const { params, body, headers, _retry, ...init } = options;
+    if (!isAuthPublic) {
+      const accessToken = localStorage.getItem(ACCESS_TOKEN);
+      if (accessToken) {
+        requestHeaders.set("Authorization", `Bearer ${accessToken}`);
+      }
+    }
 
-		// Xây dựng URL
-		let url = this.buildURL(path);
+    let requestBody: BodyInit | undefined;
 
-		// Thêm query parameters
-		url = this.addQueryParams(url, params);
+    if (body !== undefined && body !== null) {
+      if (
+        body instanceof FormData ||
+        body instanceof Blob ||
+        typeof body === "string"
+      ) {
+        requestBody = body;
+      } else {
+        requestHeaders.set("Content-Type", "application/json");
+        requestBody = JSON.stringify(body);
+      }
+    }
 
-		const requestHeaders = new Headers(headers);
+    const response = await fetch(url, {
+      ...init,
+      method,
+      headers: requestHeaders,
+      body: requestBody,
+    });
 
-		const accessToken = localStorage.getItem(ACCESS_TOKEN);
+    if (response.status === 401 && !_retry && !isAuthPublic) {
+      const outcome = await this.ensureRefreshed();
 
-		if (accessToken) {
-			requestHeaders.set("Authorization", `Bearer ${accessToken}`);
-		}
+      if (outcome === "refreshed") {
+        return this.request<T>(method, path, {
+          ...options,
+          _retry: true,
+        });
+      }
 
-		let requestBody: BodyInit | undefined;
+      if (outcome === "invalid") {
+        this.forceLogout();
+      }
+    }
 
-		if (body !== undefined && body !== null) {
-			if (
-				body instanceof FormData ||
-				body instanceof Blob ||
-				typeof body === "string"
-			) {
-				requestBody = body;
-			} else {
-				requestHeaders.set("Content-Type", "application/json");
-				requestBody = JSON.stringify(body);
-			}
-		}
+    const contentType = response.headers.get("content-type") ?? "";
 
-		// Gửi request
-		const response = await fetch(url, {
-			...init,
-			method,
-			headers: requestHeaders,
-			body: requestBody,
-		});
+    let data = null;
 
-		// === [MỚI 9]: Bắt lỗi 401 để tự động gọi Refresh Token trước khi đọc lỗi ===
-        const isAuthEndpoint =
-            path.includes(AUTH_LOGIN_PATH) || path.includes(AUTH_REFRESH_PATH);
+    if (response.status !== 204) {
+      if (contentType.includes("application/json")) {
+        data = await response.json();
+      } else {
+        data = await response.text();
+      }
+    }
 
-        if (response.status === 401 && !_retry && !isAuthEndpoint) {
-            // Nếu chưa có tiến trình refresh nào đang chạy thì khởi tạo
-            if (!this.refreshPromise) {
-                this.refreshPromise = this.refreshAccessToken().finally(() => {
-                    this.refreshPromise = null;
-                });
-            }
+    if (!response.ok) {
+      const hasMessage =
+        typeof data === "object" &&
+        data !== null &&
+        "message" in data &&
+        typeof (data as Record<string, unknown>).message === "string";
 
-            const isRefreshed = await this.refreshPromise;
+      const message = hasMessage
+        ? ((data as Record<string, unknown>).message as string)
+        : `HTTP ${response.status}: ${response.statusText}`;
 
-            if (isRefreshed) {
-                // Refresh thành công -> Gọi lại chính request vừa bị lỗi với token mới
-                return this.request<T>(method, path, {
-                    ...options,
-                    _retry: true,
-                });
-            } else {
-                // Refresh trả về 401 / thất bại -> Xóa cả 2 token và chuyển về trang đăng nhập
-                this.forceLogout();
-            }
-        }
+      throw new HttpError(response.status, message, data);
+    }
 
-		// Đọc response
-		const contentType = response.headers.get("content-type") ?? "";
-
-		let data = null;
-
-		if (response.status !== 204) {
-			if (contentType.includes("application/json")) {
-				data = await response.json();
-			} else {
-				data = await response.text();
-			}
-		}
-
-		// Xử lý lỗi HTTP
-		if (!response.ok) {
-			// === [ĐÃ SỬA 10]: Sửa lỗi crash "message in data" khi data là null hoặc string ===
-            const hasMessage =
-                typeof data === "object" &&
-                data !== null &&
-                "message" in data &&
-                typeof (data as Record<string, unknown>).message === "string";
-
-            const message = hasMessage
-                ? ((data as Record<string, unknown>).message as string)
-                : `HTTP ${response.status}: ${response.statusText}`;
-
-            throw new HttpError(response.status, message, data);
-		}
-
-		return data as T;
-	}
+    return data as T;
+  }
 
 	static get<T>(
 		path: string,

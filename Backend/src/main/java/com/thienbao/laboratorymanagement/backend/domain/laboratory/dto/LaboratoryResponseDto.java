@@ -5,6 +5,7 @@ import com.fasterxml.jackson.annotation.JsonProperty;
 import com.fasterxml.jackson.annotation.JsonPropertyOrder;
 import com.thienbao.laboratorymanagement.backend.common.annotation.DTO;
 import com.thienbao.laboratorymanagement.backend.domain.laboratory.entity.Laboratory;
+import com.thienbao.laboratorymanagement.backend.domain.laboratory_manager.dto.LaboratoryManagerResponseDto;
 import lombok.AccessLevel;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
@@ -14,6 +15,7 @@ import lombok.Setter;
 import lombok.experimental.FieldDefaults;
 
 import java.time.Instant;
+import java.util.List;
 
 @JsonPropertyOrder(value = {
 		"id",
@@ -29,6 +31,8 @@ import java.time.Instant;
 		"creator_display_name",
 		"creator_avatar_url",
 		"creator_email",
+		"managers",
+		"can_manage",
 		"created_at"
 })
 @JsonInclude(value = JsonInclude.Include.NON_NULL)
@@ -79,6 +83,12 @@ public class LaboratoryResponseDto {
 
 	@JsonProperty(value = "creator_email")
 	String creatorEmail;
+
+	@JsonProperty(value = "managers")
+	List<LaboratoryManagerResponseDto> managers;
+
+	@JsonProperty(value = "can_manage")
+	Boolean canManage;
 
 	@JsonProperty(value = "created_at")
 	Instant createdAt;

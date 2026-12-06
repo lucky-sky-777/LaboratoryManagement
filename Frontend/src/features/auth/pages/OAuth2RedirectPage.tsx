@@ -116,7 +116,7 @@ function OAuth2RedirectPage() {
       </div>
 
       <footer className="mt-6 text-center text-xs text-[var(--color-ink-muted)]">
-        Hệ thống Quản lý Phòng thí nghiệm LabClass
+        Hệ thống Quản lý Phòng thí nghiệm HikariLab
       </footer>
     </main>
   );

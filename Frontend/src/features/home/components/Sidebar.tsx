@@ -9,12 +9,28 @@ interface SidebarProps {
   onCloseMobile: () => void;
   selectedOrgId: number | null;
   onSelectOrg: (id: number | null) => void;
-  activeView: "all" | "requests" | "invites" | "settings" | "profile";
+  activeView:
+    | "all"
+    | "requests"
+    | "invites"
+    | "borrows"
+    | "bookings"
+    | "settings"
+    | "profile";
   onSelectView: (
-    view: "all" | "requests" | "invites" | "settings" | "profile"
+    view:
+      | "all"
+      | "requests"
+      | "invites"
+      | "borrows"
+      | "bookings"
+      | "settings"
+      | "profile"
   ) => void;
   totalPendingRequests?: number;
   totalPendingInvites?: number;
+  totalActiveBorrows?: number;
+  totalActiveBookings?: number;
 }
 
 function getOrgAccentClass(theme?: OrganizationItemDTO["theme_color"]) {
@@ -46,6 +62,8 @@ export function Sidebar({
   onSelectView,
   totalPendingRequests = 0,
   totalPendingInvites = 0,
+  totalActiveBorrows = 0,
+  totalActiveBookings = 0,
 }: SidebarProps) {
   const managedOrgs = organizations.filter((org) =>
     isManagerRole(org.user_role)
@@ -84,10 +102,10 @@ export function Sidebar({
       <button
         key={org.id}
         type="button"
+        aria-current={isSelected ? "page" : undefined}
         onClick={() =>
           handleNavigate(() => {
             onSelectOrg(org.id);
-            onSelectView("all");
           })
         }
         title={`${org.name} (${org.code}) — ${getRoleLabel(org.user_role)}`}
@@ -107,8 +125,20 @@ export function Sidebar({
 
         <div className="min-w-0 flex-1">
           <div className="truncate text-sm leading-tight">{org.name}</div>
-          <div className="mt-0.5 flex items-center gap-1.5 text-[11px] text-[var(--color-ink-muted)]">
-            <span className="font-mono font-medium text-[var(--color-ink-secondary)]">
+          <div
+            className={`mt-0.5 flex items-center gap-1.5 text-[11px] ${
+              isSelected
+                ? "text-[var(--color-brand-ink)]/80"
+                : "text-[var(--color-ink-muted)]"
+            }`}
+          >
+            <span
+              className={`font-mono font-medium ${
+                isSelected
+                  ? "text-[var(--color-brand)]"
+                  : "text-[var(--color-ink-secondary)]"
+              }`}
+            >
               {org.code}
             </span>
             <span aria-hidden="true">·</span>
@@ -181,7 +211,6 @@ export function Sidebar({
                 type="button"
                 onClick={() =>
                   handleNavigate(() => {
-                    onSelectOrg(null);
                     onSelectView("requests");
                   })
                 }
@@ -217,7 +246,6 @@ export function Sidebar({
                 type="button"
                 onClick={() =>
                   handleNavigate(() => {
-                    onSelectOrg(null);
                     onSelectView("invites");
                   })
                 }
@@ -245,6 +273,76 @@ export function Sidebar({
                     className="flex h-5 min-w-5 shrink-0 items-center justify-center rounded-full bg-[var(--color-brand)] px-1.5 text-[10px] font-bold tabular-nums text-white"
                   >
                     {totalPendingInvites}
+                  </span>
+                )}
+              </button>
+
+              <button
+                type="button"
+                onClick={() =>
+                  handleNavigate(() => {
+                    onSelectView("borrows");
+                  })
+                }
+                className={`flex w-full items-center justify-between gap-2 rounded-lg px-3 py-2 text-sm font-medium transition-colors duration-150 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-brand)]/40 ${
+                  activeView === "borrows"
+                    ? "bg-[var(--color-brand-soft)] text-[var(--color-brand-ink)] font-semibold"
+                    : "text-[var(--color-ink-secondary)] hover:bg-[var(--color-surface-subtle)] hover:text-[var(--color-ink)]"
+                }`}
+              >
+                <span className="flex items-center gap-3 min-w-0">
+                  <Icon
+                    name="swap_horiz"
+                    size={18}
+                    className={
+                      activeView === "borrows"
+                        ? "text-[var(--color-brand)]"
+                        : "text-[var(--color-ink-muted)]"
+                    }
+                  />
+                  <span className="truncate">Phiếu mượn thiết bị của tôi</span>
+                </span>
+                {totalActiveBorrows > 0 && (
+                  <span
+                    title={`${totalActiveBorrows} phiếu mượn thiết bị đang hoạt động`}
+                    className="flex h-5 min-w-5 shrink-0 items-center justify-center rounded-full bg-[var(--color-warning-ink)] px-1.5 text-[10px] font-bold tabular-nums text-white"
+                  >
+                    {totalActiveBorrows}
+                  </span>
+                )}
+              </button>
+
+              <button
+                type="button"
+                onClick={() =>
+                  handleNavigate(() => {
+                    onSelectView("bookings");
+                  })
+                }
+                className={`flex w-full items-center justify-between gap-2 rounded-lg px-3 py-2 text-sm font-medium transition-colors duration-150 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-brand)]/40 ${
+                  activeView === "bookings"
+                    ? "bg-[var(--color-brand-soft)] text-[var(--color-brand-ink)] font-semibold"
+                    : "text-[var(--color-ink-secondary)] hover:bg-[var(--color-surface-subtle)] hover:text-[var(--color-ink)]"
+                }`}
+              >
+                <span className="flex items-center gap-3 min-w-0">
+                  <Icon
+                    name="calendar_today"
+                    size={18}
+                    className={
+                      activeView === "bookings"
+                        ? "text-[var(--color-brand)]"
+                        : "text-[var(--color-ink-muted)]"
+                    }
+                  />
+                  <span className="truncate">Phiếu mượn phòng của tôi</span>
+                </span>
+                {totalActiveBookings > 0 && (
+                  <span
+                    title={`${totalActiveBookings} phiếu mượn phòng đang hoạt động`}
+                    className="flex h-5 min-w-5 shrink-0 items-center justify-center rounded-full bg-[var(--color-info-ink)] px-1.5 text-[10px] font-bold tabular-nums text-white"
+                  >
+                    {totalActiveBookings}
                   </span>
                 )}
               </button>
@@ -301,7 +399,6 @@ export function Sidebar({
               type="button"
               onClick={() =>
                 handleNavigate(() => {
-                  onSelectOrg(null);
                   onSelectView("profile");
                 })
               }
@@ -327,7 +424,6 @@ export function Sidebar({
               type="button"
               onClick={() =>
                 handleNavigate(() => {
-                  onSelectOrg(null);
                   onSelectView("settings");
                 })
               }

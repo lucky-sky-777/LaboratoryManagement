@@ -26,6 +26,12 @@ public class AddMemberRequestDto {
 	@JsonProperty(value = "username")
 	String username;
 
+	@JsonProperty(value = "email")
+	String email;
+
+	@JsonProperty(value = "identifier")
+	String identifier;
+
 	@JsonProperty(value = "role")
 	OrganizationUser.Role role;
 

@@ -13,7 +13,11 @@ import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.annotation.web.configuration.EnableWebSecurity;
 import org.springframework.security.config.annotation.web.configurers.AbstractHttpConfigurer;
 import org.springframework.security.config.http.SessionCreationPolicy;
+import org.springframework.security.oauth2.server.resource.web.BearerTokenResolver;
+import org.springframework.security.oauth2.server.resource.web.DefaultBearerTokenResolver;
 import org.springframework.security.web.SecurityFilterChain;
+
+import java.util.Set;
 
 @FieldDefaults(level = AccessLevel.PRIVATE, makeFinal = true)
 @RequiredArgsConstructor
@@ -22,11 +26,35 @@ import org.springframework.security.web.SecurityFilterChain;
 @Configuration
 public class SecurityConfig {
 
+	private static final Set<String> SKIP_BEARER_RESOLUTION_PATHS = Set.of(
+			"/api/auth/signin",
+			"/api/auth/signup",
+			"/api/auth/refresh",
+			"/api/auth/google/signin",
+			"/api/auth/google/exchange",
+			"/api/auth/google/callback",
+			"/api/auth/mezon/signin",
+			"/api/auth/mezon/exchange",
+			"/api/auth/mezon/callback"
+	);
+
 	CustomAuthenticationEntryPoint customAuthenticationEntryPoint;
 	CustomAccessDeniedHandler customAccessDeniedHandler;
 
 	CorsConfig corsConfig;
 	JwtConfig jwtConfig;
+
+	@Bean
+	public BearerTokenResolver bearerTokenResolver() {
+		DefaultBearerTokenResolver delegate = new DefaultBearerTokenResolver();
+		return request -> {
+			String uri = request.getRequestURI();
+			if (uri != null && SKIP_BEARER_RESOLUTION_PATHS.contains(uri)) {
+				return null;
+			}
+			return delegate.resolve(request);
+		};
+	}
 
 	@Bean
 	public SecurityFilterChain filterChain(HttpSecurity httpSecurity) {
@@ -46,6 +74,7 @@ public class SecurityConfig {
 				)
 				.oauth2ResourceServer(oauth2 -> oauth2
 						.authenticationEntryPoint(customAuthenticationEntryPoint)
+						.bearerTokenResolver(bearerTokenResolver())
 						//.jwt(Customizer.withDefaults())
 						.jwt(jwt -> jwt
 								.decoder(

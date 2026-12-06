@@ -149,7 +149,7 @@ function SignInPage() {
           </div>
           <div>
             <span className="text-lg font-bold tracking-tight" translate="no">
-              LabClass
+              HikariLab
             </span>
             <span className="block text-[11px] uppercase tracking-wider text-white/70">
               Laboratory Management
@@ -190,7 +190,7 @@ function SignInPage() {
         </div>
 
         <div className="relative z-10 text-xs text-white/60">
-          Hệ thống Quản lý Phòng thí nghiệm LabClass
+          Hệ thống Quản lý Phòng thí nghiệm HikariLab
         </div>
       </aside>
 
@@ -208,7 +208,7 @@ function SignInPage() {
             <p className="mt-1.5 text-sm text-[var(--color-ink-muted)]">
               Truy cập không gian quản lý phòng thí nghiệm{" "}
               <span className="font-semibold text-[var(--color-ink-secondary)]" translate="no">
-                LabClass
+                HikariLab
               </span>
             </p>
           </header>
@@ -347,7 +347,7 @@ function SignInPage() {
           </div>
 
           <footer className="mt-6 text-center text-xs text-[var(--color-ink-muted)] lg:hidden">
-            Hệ thống Quản lý Phòng thí nghiệm LabClass
+            Hệ thống Quản lý Phòng thí nghiệm HikariLab
           </footer>
         </div>
       </main>
