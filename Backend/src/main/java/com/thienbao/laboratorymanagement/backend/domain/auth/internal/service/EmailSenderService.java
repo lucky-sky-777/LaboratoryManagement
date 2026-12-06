@@ -44,9 +44,9 @@ public class EmailSenderService {
 					StandardCharsets.UTF_8.name()
 			);
 
-			helper.setFrom(fromEmail, "LabClass - Quản lý Phòng Thí Nghiệm");
+			helper.setFrom(fromEmail, "HikariLab - Quản lý Phòng Thí Nghiệm");
 			helper.setTo(toEmail);
-			helper.setSubject("Mã xác thực email tài khoản LabClass: " + code);
+			helper.setSubject("Mã xác thực email tài khoản HikariLab: " + code);
 
 			String safeName = (displayName != null && !displayName.trim().isEmpty())
 					? displayName.trim()
@@ -84,7 +84,7 @@ public class EmailSenderService {
 			                    <tr>
 			                        <td style="background: linear-gradient(135deg, #059669 0%%, #0f766e 100%%); padding: 28px 32px; text-align: left;">
 			                            <div style="font-size: 20px; font-weight: 800; color: #ffffff; letter-spacing: -0.5px;">
-			                                Lab<span style="color: #a7f3d0;">Class</span>
+			                                Hikari<span style="color: #a7f3d0;">Lab</span>
 			                            </div>
 			                            <div style="font-size: 11px; color: #d1fae5; text-transform: uppercase; letter-spacing: 1px; margin-top: 4px; font-weight: 600;">
 			                                Hệ Thống Quản Lý Phòng Thí Nghiệm
@@ -101,7 +101,7 @@ public class EmailSenderService {
 			                                Xin chào <strong>%s</strong>,
 			                            </p>
 			                            <p style="margin: 0 0 24px; font-size: 14px; line-height: 22px; color: #475569;">
-			                                Bạn vừa thực hiện thao tác liên kết hoặc xác thực địa chỉ email này cho tài khoản của bạn trên hệ thống <strong>LabClass</strong>. Vui lòng sử dụng mã xác thực dưới đây để hoàn tất:
+			                                Bạn vừa thực hiện thao tác liên kết hoặc xác thực địa chỉ email này cho tài khoản của bạn trên hệ thống <strong>HikariLab</strong>. Vui lòng sử dụng mã xác thực dưới đây để hoàn tất:
 			                            </p>
 			                            <!-- OTP Code Box -->
 			                            <table border="0" cellpadding="0" cellspacing="0" width="100%%" style="margin: 28px 0;">
@@ -132,7 +132,7 @@ public class EmailSenderService {
 			                    <!-- Footer -->
 			                    <tr>
 			                        <td style="background-color: #f8fafc; border-top: 1px solid #e2e8f0; padding: 20px 32px; text-align: center; font-size: 11px; color: #94a3b8;">
-			                            © 2026 LabClass Management System. Mọi quyền được bảo lưu.
+			                            © 2026 HikariLab Management System. Mọi quyền được bảo lưu.
 			                        </td>
 			                    </tr>
 			                </table>

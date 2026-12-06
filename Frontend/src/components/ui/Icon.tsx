@@ -43,6 +43,20 @@ const iconPaths: Record<string, React.ReactNode> = {
       <path d="M8 2v4M16 2v4M8 11h8M8 15h5" />
     </>
   ),
+  building: (
+    <>
+      <rect x="4" y="2" width="16" height="20" rx="2" />
+      <line x1="9" y1="22" x2="9" y2="18" />
+      <line x1="15" y1="22" x2="15" y2="18" />
+      <line x1="9" y1="18" x2="15" y2="18" />
+      <line x1="8" y1="6" x2="10" y2="6" />
+      <line x1="14" y1="6" x2="16" y2="6" />
+      <line x1="8" y1="10" x2="10" y2="10" />
+      <line x1="14" y1="10" x2="16" y2="10" />
+      <line x1="8" y1="14" x2="10" y2="14" />
+      <line x1="14" y1="14" x2="16" y2="14" />
+    </>
+  ),
   calendar_today: (
     <>
       <rect x="3" y="4" width="18" height="18" rx="2" />
@@ -59,6 +73,7 @@ const iconPaths: Record<string, React.ReactNode> = {
       <polyline points="22 4 12 14.01 9 11.01" />
     </>
   ),
+  chevron_right: <polyline points="9 18 15 12 9 6" />,
   close: (
     <>
       <line x1="18" y1="6" x2="6" y2="18" />
@@ -182,6 +197,11 @@ const iconPaths: Record<string, React.ReactNode> = {
       <line x1="12" y1="8" x2="12.01" y2="8" />
     </>
   ),
+  key: (
+    <>
+      <path d="M21 2l-2 2m-7.61 7.61a5.5 5.5 0 1 1-7.778 7.778 5.5 5.5 0 0 1 7.777-7.777zm0 0L15.5 7.5m0 0l3 3L22 7l-3-3m-3.5 3.5L19 4" />
+    </>
+  ),
   lock: (
     <>
       <rect x="3" y="11" width="18" height="11" rx="2" ry="2" />
@@ -220,6 +240,13 @@ const iconPaths: Record<string, React.ReactNode> = {
       <line x1="3" y1="12" x2="21" y2="12" />
       <line x1="3" y1="6" x2="21" y2="6" />
       <line x1="3" y1="18" x2="21" y2="18" />
+    </>
+  ),
+  more_vert: (
+    <>
+      <circle cx="12" cy="5" r="1.5" fill="currentColor" stroke="none" />
+      <circle cx="12" cy="12" r="1.5" fill="currentColor" stroke="none" />
+      <circle cx="12" cy="19" r="1.5" fill="currentColor" stroke="none" />
     </>
   ),
   move_up: (
@@ -265,6 +292,12 @@ const iconPaths: Record<string, React.ReactNode> = {
       <path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z" />
     </>
   ),
+  push_pin: (
+    <>
+      <line x1="12" y1="17" x2="12" y2="22" />
+      <path d="M5 17h14v-1.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V6h1a2 2 0 0 0 0-4H8a2 2 0 0 0 0 4h1v4.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24Z" />
+    </>
+  ),
   science: (
     <>
       <path d="M10 2v5.5L4.4 18c-.8 1.4.2 3.2 1.8 3.2h11.6c1.6 0 2.6-1.8 1.8-3.2L14 7.5V2" />
@@ -305,6 +338,19 @@ const iconPaths: Record<string, React.ReactNode> = {
       <path d="M16 16c0-2-1.8-3.5-4-3.5s-4 1.5-4 3.5" />
     </>
   ),
+  sliders: (
+    <>
+      <line x1="4" y1="21" x2="4" y2="14" />
+      <line x1="4" y1="10" x2="4" y2="3" />
+      <line x1="12" y1="21" x2="12" y2="12" />
+      <line x1="12" y1="8" x2="12" y2="3" />
+      <line x1="20" y1="21" x2="20" y2="16" />
+      <line x1="20" y1="12" x2="20" y2="3" />
+      <line x1="1" y1="14" x2="7" y2="14" />
+      <line x1="9" y1="8" x2="15" y2="8" />
+      <line x1="17" y1="16" x2="23" y2="16" />
+    </>
+  ),
   sort: (
     <>
       <line x1="4" y1="6" x2="20" y2="6" />
@@ -330,6 +376,76 @@ const iconPaths: Record<string, React.ReactNode> = {
       <line x1="1" y1="1" x2="23" y2="23" />
     </>
   ),
+  warning: (
+    <>
+      <path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z" />
+      <line x1="12" y1="9" x2="12" y2="13" />
+      <line x1="12" y1="17" x2="12.01" y2="17" />
+    </>
+  ),
+  devices: (
+    <>
+      <rect x="2" y="4" width="14" height="10" rx="2" />
+      <path d="M6 18h6M9 14v4" />
+      <rect x="17" y="8" width="5" height="12" rx="1" />
+    </>
+  ),
+  qr_code: (
+    <>
+      <rect x="3" y="3" width="7" height="7" rx="1" />
+      <rect x="14" y="3" width="7" height="7" rx="1" />
+      <rect x="3" y="14" width="7" height="7" rx="1" />
+      <path d="M14 14h3v3h-3zM18 18h3v3h-3zM14 20h2M20 14v2" />
+    </>
+  ),
+  swap_horiz: (
+    <>
+      <polyline points="17 2 21 6 17 10" />
+      <path d="M3 6h18" />
+      <polyline points="7 14 3 18 7 22" />
+      <path d="M21 18H3" />
+    </>
+  ),
+  notifications: (
+    <>
+      <path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9" />
+      <path d="M13.73 21a2 2 0 0 1-3.46 0" />
+    </>
+  ),
+  history: (
+    <>
+      <path d="M3 12a9 9 0 1 0 3-6.7L3 8" />
+      <path d="M3 3v5h5" />
+      <polyline points="12 7 12 12 15 14" />
+    </>
+  ),
+  category: (
+    <>
+      <path d="M12 2l-5 8h10l-5-8z" />
+      <circle cx="17.5" cy="17.5" r="3.5" />
+      <rect x="3" y="14" width="7" height="7" rx="1" />
+    </>
+  ),
+  schedule: (
+    <>
+      <circle cx="12" cy="12" r="10" />
+      <polyline points="12 6 12 12 16 14" />
+    </>
+  ),
+  assignment_return: (
+    <>
+      <path d="M19 3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V5a2 2 0 0 0-2-2z" />
+      <polyline points="11 9 7 12 11 15" />
+      <path d="M7 12h9" />
+    </>
+  ),
+  hand_over: (
+    <>
+      <path d="M12 3v12" />
+      <polyline points="8 11 12 15 16 11" />
+      <path d="M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2" />
+    </>
+  ),
 };
 
 export function Icon({
@@ -339,12 +455,12 @@ export function Icon({
   style,
   ...props
 }: IconProps) {
-  // If size is explicitly provided, use it; otherwise use 1em to inherit font size (text-[xx])
-  const dimension = size !== undefined
-    ? typeof size === "number"
-      ? `${size}px`
-      : size
-    : "1em";
+  const dimension =
+    size !== undefined
+      ? typeof size === "number"
+        ? `${size}px`
+        : size
+      : "1em";
 
   const path = iconPaths[name];
 
@@ -353,7 +469,7 @@ export function Icon({
       viewBox="0 0 24 24"
       fill="none"
       stroke="currentColor"
-      strokeWidth="2"
+      strokeWidth="1.9"
       strokeLinecap="round"
       strokeLinejoin="round"
       className={`inline-block shrink-0 select-none align-middle ${className}`}
@@ -366,7 +482,6 @@ export function Icon({
       {...props}
     >
       {path || (
-        // Clean fallback dot for any unmapped icon
         <circle cx="12" cy="12" r="3" fill="currentColor" stroke="none" />
       )}
     </svg>

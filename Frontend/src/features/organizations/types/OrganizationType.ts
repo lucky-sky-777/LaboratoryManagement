@@ -69,6 +69,8 @@ export interface OrganizationUserResponse {
 export interface AddMemberRequest {
   user_id?: number;
   username?: string;
+  email?: string;
+  identifier?: string;
   role?: OrganizationRole;
 }
 
@@ -149,6 +151,21 @@ export interface OrganizationInviteResponse {
 
 // ================= Laboratory Domain =================
 
+export interface LaboratoryManagerResponse {
+  id: number;
+  laboratory_id: number;
+  organization_user_id: number;
+  user_id: number;
+  username: string;
+  display_name?: string | null;
+  avatar_url?: string | null;
+  email?: string | null;
+  assigned_by_user_id?: number | null;
+  assigned_by_username?: string | null;
+  assigned_by_display_name?: string | null;
+  assigned_at: string;
+}
+
 export interface LaboratoryResponse {
   id: number;
   organization_id: number;
@@ -163,6 +180,8 @@ export interface LaboratoryResponse {
   creator_display_name: string;
   creator_avatar_url?: string | null;
   creator_email?: string | null;
+  managers?: LaboratoryManagerResponse[];
+  can_manage?: boolean;
   created_at: string;
 }
 
@@ -203,6 +222,7 @@ export interface OrganizationItemDTO {
   // Creator information (from users table)
   creator_display_name?: string;
   creator_email?: string;
+  creator_avatar_url?: string;
 
   // Aggregated data
   members_count: number;
@@ -233,5 +253,218 @@ export function getRoleLabel(role: OrganizationRole): string {
       return "Thành viên";
     default:
       return role;
+  }
+}
+
+// ================= Equipment & Category Domain =================
+
+export type EquipmentTrackingType = "INDIVIDUAL" | "QUANTITY";
+export type EquipmentStatus = "AVAILABLE" | "BORROWED" | "MAINTENANCE" | "BROKEN";
+export type EquipmentBorrowStatus =
+  | "PENDING"
+  | "APPROVED"
+  | "REJECTED"
+  | "CANCELLED"
+  | "HANDED_OVER"
+  | "RETURNED"
+  | "OVERDUE";
+
+export interface EquipmentCategoryResponse {
+  id: number;
+  laboratory_id: number;
+  laboratory_name: string;
+  name: string;
+  created_at: string;
+}
+
+export interface EquipmentCategoryRequest {
+  name: string;
+}
+
+export interface EquipmentResponse {
+  id: number;
+  organization_id: number;
+  laboratory_id: number;
+  laboratory_name: string;
+  laboratory_status: LaboratoryStatus;
+  category_id?: number | null;
+  category_name?: string | null;
+  name: string;
+  description?: string | null;
+  tracking_type: EquipmentTrackingType;
+  quantity: number;
+  available_quantity: number;
+  borrowed_quantity: number;
+  status: EquipmentStatus;
+  qr_code: string;
+  can_manage?: boolean;
+  created_at: string;
+}
+
+export interface CreateEquipmentRequest {
+  category_id?: number | null;
+  name: string;
+  description?: string;
+  tracking_type: EquipmentTrackingType;
+  quantity?: number;
+  status?: EquipmentStatus;
+}
+
+export interface UpdateEquipmentRequest {
+  category_id?: number | null;
+  clear_category?: boolean;
+  name?: string;
+  description?: string;
+  quantity?: number;
+  status?: EquipmentStatus;
+}
+
+export interface CreateEquipmentBorrowRequest {
+  quantity: number;
+  start_at: string;
+  end_at: string;
+}
+
+export interface EquipmentBorrowResponse {
+  id: number;
+  organization_id: number;
+  organization_name: string;
+  laboratory_id: number;
+  laboratory_name: string;
+  equipment_id: number;
+  equipment_name: string;
+  equipment_qr_code: string;
+  equipment_tracking_type: EquipmentTrackingType;
+  quantity: number;
+  creator_user_id: number;
+  creator_username: string;
+  creator_display_name?: string | null;
+  creator_email?: string | null;
+  start_at: string;
+  end_at: string;
+  status: EquipmentBorrowStatus;
+  actor_user_id?: number | null;
+  actor_username?: string | null;
+  actor_display_name?: string | null;
+  acted_at?: string | null;
+  reject_reason?: string | null;
+  handed_over_at?: string | null;
+  returned_at?: string | null;
+  can_manage?: boolean;
+  created_at: string;
+}
+
+export function getBorrowStatusMeta(status: EquipmentBorrowStatus): {
+  label: string;
+  tone: "warning" | "info" | "brand" | "danger" | "success" | "neutral";
+  icon: string;
+} {
+  switch (status) {
+    case "PENDING":
+      return { label: "Chờ duyệt", tone: "warning", icon: "schedule" };
+    case "APPROVED":
+      return { label: "Đã duyệt", tone: "info", icon: "check_circle" };
+    case "HANDED_OVER":
+      return { label: "Đang mượn", tone: "brand", icon: "swap_horiz" };
+    case "OVERDUE":
+      return { label: "Quá hạn", tone: "danger", icon: "warning" };
+    case "RETURNED":
+      return { label: "Đã trả", tone: "success", icon: "check" };
+    case "REJECTED":
+      return { label: "Đã từ chối", tone: "danger", icon: "close" };
+    case "CANCELLED":
+      return { label: "Đã hủy", tone: "neutral", icon: "error" };
+  }
+}
+
+export interface NotificationResponse {
+  id: number;
+  user_id: number;
+  type: string;
+  content: string;
+  ref_type?: string | null;
+  ref_id?: number | null;
+  is_read: boolean;
+  created_at: string;
+}
+
+export interface AuditLogResponse {
+  id: number;
+  organization_id: number;
+  laboratory_id?: number | null;
+  laboratory_name?: string | null;
+  actor_user_id?: number | null;
+  actor_username?: string | null;
+  actor_display_name?: string | null;
+  action: string;
+  entity_type: string;
+  entity_id: number;
+  old_value?: Record<string, unknown> | null;
+  new_value?: Record<string, unknown> | null;
+  created_at: string;
+}
+
+// ================= Laboratory Booking Domain =================
+
+export type LaboratoryBookingStatus =
+  | "PENDING"
+  | "APPROVED"
+  | "REJECTED"
+  | "CANCELLED"
+  | "IN_USE"
+  | "COMPLETED"
+  | "EXPIRED";
+
+export interface CreateLaboratoryBookingRequest {
+  start_at: string;
+  end_at: string;
+}
+
+export interface LaboratoryBookingResponse {
+  id: number;
+  organization_id: number;
+  organization_name: string;
+  laboratory_id: number;
+  laboratory_name: string;
+  laboratory_location?: string | null;
+  laboratory_status: LaboratoryStatus;
+  creator_user_id: number;
+  creator_username: string;
+  creator_display_name?: string | null;
+  creator_email?: string | null;
+  start_at: string;
+  end_at: string;
+  status: LaboratoryBookingStatus;
+  actor_user_id?: number | null;
+  actor_username?: string | null;
+  actor_display_name?: string | null;
+  acted_at?: string | null;
+  reject_reason?: string | null;
+  started_at?: string | null;
+  finished_at?: string | null;
+  can_manage?: boolean;
+  created_at: string;
+}
+
+export function getBookingStatusMeta(status: LaboratoryBookingStatus): {
+  label: string;
+  tone: "warning" | "info" | "brand" | "danger" | "success" | "neutral";
+  icon: string;
+} {
+  switch (status) {
+    case "PENDING":
+      return { label: "Chờ duyệt", tone: "warning", icon: "schedule" };
+    case "APPROVED":
+      return { label: "Đã duyệt", tone: "info", icon: "check_circle" };
+    case "IN_USE":
+      return { label: "Đang sử dụng", tone: "brand", icon: "science" };
+    case "COMPLETED":
+      return { label: "Đã trả phòng", tone: "success", icon: "check" };
+    case "REJECTED":
+      return { label: "Đã từ chối", tone: "danger", icon: "close" };
+    case "CANCELLED":
+      return { label: "Đã hủy", tone: "neutral", icon: "error" };
+    case "EXPIRED":
+      return { label: "Hết hạn", tone: "danger", icon: "warning" };
   }
 }

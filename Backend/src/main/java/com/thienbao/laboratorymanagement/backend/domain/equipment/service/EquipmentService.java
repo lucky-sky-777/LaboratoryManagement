@@ -1,0 +1,428 @@
+package com.thienbao.laboratorymanagement.backend.domain.equipment.service;
+
+import com.thienbao.laboratorymanagement.backend.common.exception.entity.GlobalException;
+import com.thienbao.laboratorymanagement.backend.domain.audit_log.service.AuditLogService;
+import com.thienbao.laboratorymanagement.backend.domain.auth.internal.entity.User;
+import com.thienbao.laboratorymanagement.backend.domain.auth.internal.service.UserService;
+import com.thienbao.laboratorymanagement.backend.domain.equipment.dto.CreateEquipmentRequestDto;
+import com.thienbao.laboratorymanagement.backend.domain.equipment.dto.EquipmentResponseDto;
+import com.thienbao.laboratorymanagement.backend.domain.equipment.dto.UpdateEquipmentRequestDto;
+import com.thienbao.laboratorymanagement.backend.domain.equipment.entity.Equipment;
+import com.thienbao.laboratorymanagement.backend.domain.equipment.mapper.EquipmentMapper;
+import com.thienbao.laboratorymanagement.backend.domain.equipment.repository.EquipmentRepository;
+import com.thienbao.laboratorymanagement.backend.domain.equipment_borrow.entity.EquipmentBorrow;
+import com.thienbao.laboratorymanagement.backend.domain.equipment_borrow.repository.EquipmentBorrowRepository;
+import com.thienbao.laboratorymanagement.backend.domain.equipment_category.entity.EquipmentCategory;
+import com.thienbao.laboratorymanagement.backend.domain.equipment_category.service.EquipmentCategoryService;
+import com.thienbao.laboratorymanagement.backend.domain.laboratory.entity.Laboratory;
+import com.thienbao.laboratorymanagement.backend.domain.laboratory.service.LaboratoryService;
+import com.thienbao.laboratorymanagement.backend.domain.laboratory_manager.entity.LaboratoryManager;
+import com.thienbao.laboratorymanagement.backend.domain.laboratory_manager.repository.LaboratoryManagerRepository;
+import com.thienbao.laboratorymanagement.backend.domain.laboratory_manager.service.LaboratoryManagerService;
+import com.thienbao.laboratorymanagement.backend.domain.org.service.OrganizationService;
+import com.thienbao.laboratorymanagement.backend.domain.org_user.service.OrganizationUserService;
+import lombok.AccessLevel;
+import lombok.RequiredArgsConstructor;
+import lombok.experimental.FieldDefaults;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.util.Collections;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Set;
+import java.util.stream.Collectors;
+
+@FieldDefaults(level = AccessLevel.PRIVATE, makeFinal = true)
+@RequiredArgsConstructor
+@Service
+public class EquipmentService {
+
+	private static final List<EquipmentBorrow.Status> HELD_BORROW_STATUSES = List.of(
+			EquipmentBorrow.Status.HANDED_OVER,
+			EquipmentBorrow.Status.OVERDUE
+	);
+
+	EquipmentRepository equipmentRepository;
+	EquipmentBorrowRepository equipmentBorrowRepository;
+	LaboratoryService laboratoryService;
+	LaboratoryManagerService laboratoryManagerService;
+	LaboratoryManagerRepository laboratoryManagerRepository;
+	EquipmentCategoryService equipmentCategoryService;
+	OrganizationService organizationService;
+	OrganizationUserService organizationUserService;
+	UserService userService;
+	AuditLogService auditLogService;
+	EquipmentMapper equipmentMapper;
+
+	@Transactional(readOnly = true)
+	public List<EquipmentResponseDto> getEquipments(
+			Long orgId,
+			Long labId,
+			Long categoryId,
+			Equipment.Status status,
+			String keyword,
+			Long currentUserId
+	) {
+		organizationService.throwIfNotExistsById(orgId);
+		requireOrgMember(orgId, currentUserId);
+
+		List<Equipment> equipments;
+		if (labId != null) {
+			laboratoryService.findByIdAndOrganizationIdOrThrow(labId, orgId);
+			equipments = equipmentRepository.findAllByLaboratoryIdOrderByCreatedAtDesc(labId);
+		} else {
+			equipments = equipmentRepository.findAllByLaboratoryOrganizationIdOrderByCreatedAtDesc(orgId);
+		}
+
+		String q = keyword != null ? keyword.trim().toLowerCase(Locale.ROOT) : "";
+		List<Equipment> filtered = equipments.stream()
+				.filter(eq -> categoryId == null || (eq.getCategory() != null && Objects.equals(eq.getCategory().getId(), categoryId)))
+				.filter(eq -> status == null || eq.getStatus() == status)
+				.filter(eq -> {
+					if (q.isEmpty()) return true;
+					boolean matchName = eq.getName().toLowerCase(Locale.ROOT).contains(q);
+					boolean matchDesc = eq.getDescription() != null && eq.getDescription().toLowerCase(Locale.ROOT).contains(q);
+					boolean matchQr = eq.getQrCode() != null && eq.getQrCode().toLowerCase(Locale.ROOT).contains(q);
+					return matchName || matchDesc || matchQr;
+				})
+				.toList();
+
+		return enrichDtoList(filtered, orgId, currentUserId);
+	}
+
+	@Transactional(readOnly = true)
+	public EquipmentResponseDto getEquipmentById(Long orgId, Long equipmentId, Long currentUserId) {
+		organizationService.throwIfNotExistsById(orgId);
+		requireOrgMember(orgId, currentUserId);
+		Equipment equipment = findByIdAndOrganizationIdOrThrow(equipmentId, orgId);
+		return enrichDto(equipment, orgId, currentUserId);
+	}
+
+	@Transactional(readOnly = true)
+	public EquipmentResponseDto getEquipmentByQrCode(Long orgId, String qrCode, Long currentUserId) {
+		organizationService.throwIfNotExistsById(orgId);
+		requireOrgMember(orgId, currentUserId);
+		if (qrCode == null || qrCode.isBlank()) {
+			throw new GlobalException(GlobalException.Type.INVALID_REQUEST, "QR code must not be empty");
+		}
+		Equipment equipment = equipmentRepository
+				.findByQrCodeAndLaboratoryOrganizationId(qrCode.trim(), orgId)
+				.orElseThrow(() -> new GlobalException(
+						GlobalException.Type.NOT_FOUND,
+						"Equipment not found for QR code: " + qrCode.trim()
+				));
+		return enrichDto(equipment, orgId, currentUserId);
+	}
+
+	@Transactional
+	public EquipmentResponseDto createEquipment(
+			Long orgId,
+			Long labId,
+			CreateEquipmentRequestDto request,
+			Long currentUserId
+	) {
+		organizationService.throwIfNotExistsById(orgId);
+		Laboratory laboratory = laboratoryService.findByIdAndOrganizationIdOrThrow(labId, orgId);
+		laboratoryManagerService.requireLabOrOrgManager(orgId, labId, currentUserId);
+
+		if (request == null || request.getName() == null || request.getName().isBlank()) {
+			throw new GlobalException(GlobalException.Type.INVALID_REQUEST, "Equipment name must not be empty");
+		}
+
+		Equipment.TrackingType trackingType = request.getTrackingType() != null
+				? request.getTrackingType()
+				: Equipment.TrackingType.INDIVIDUAL;
+
+		int quantity;
+		if (trackingType == Equipment.TrackingType.INDIVIDUAL) {
+			if (request.getQuantity() != null && request.getQuantity() != 1) {
+				throw new GlobalException(
+						GlobalException.Type.INVALID_REQUEST,
+						"INDIVIDUAL tracking equipment must have quantity equal to 1"
+				);
+			}
+			quantity = 1;
+		} else {
+			quantity = request.getQuantity() != null ? request.getQuantity() : 1;
+			if (quantity < 0) {
+				throw new GlobalException(GlobalException.Type.INVALID_REQUEST, "Equipment quantity must be >= 0");
+			}
+		}
+
+		EquipmentCategory category = null;
+		if (request.getCategoryId() != null) {
+			category = equipmentCategoryService.findByIdAndLaboratoryIdOrThrow(request.getCategoryId(), labId);
+		}
+
+		Equipment.Status initialStatus = request.getStatus() != null ? request.getStatus() : Equipment.Status.AVAILABLE;
+		if (initialStatus == Equipment.Status.BORROWED) {
+			throw new GlobalException(
+					GlobalException.Type.INVALID_REQUEST,
+					"New equipment cannot be created directly in BORROWED status"
+			);
+		}
+
+		Equipment equipment = Equipment.create(
+				laboratory,
+				category,
+				request.getName().trim(),
+				normalizeOptionalText(request.getDescription()),
+				trackingType,
+				quantity,
+				initialStatus
+		);
+
+		Equipment saved = equipmentRepository.save(equipment);
+		User actor = userService.findByIdOrThrow(currentUserId);
+		auditLogService.record(
+				laboratory.getOrganization(),
+				laboratory,
+				actor,
+				"EQUIPMENT_CREATED",
+				"EQUIPMENT",
+				saved.getId(),
+				null,
+				snapshotEquipment(saved)
+		);
+
+		return enrichDto(saved, orgId, currentUserId);
+	}
+
+	@Transactional
+	public EquipmentResponseDto updateEquipment(
+			Long orgId,
+			Long labId,
+			Long equipmentId,
+			UpdateEquipmentRequestDto request,
+			Long currentUserId
+	) {
+		organizationService.throwIfNotExistsById(orgId);
+		Laboratory laboratory = laboratoryService.findByIdAndOrganizationIdOrThrow(labId, orgId);
+		laboratoryManagerService.requireLabOrOrgManager(orgId, labId, currentUserId);
+
+		if (request == null) {
+			throw new GlobalException(GlobalException.Type.INVALID_REQUEST, "Update equipment request must not be empty");
+		}
+
+		Equipment equipment = findByIdAndLaboratoryIdOrThrow(equipmentId, labId);
+		Map<String, Object> oldSnapshot = snapshotEquipment(equipment);
+		Equipment.Status oldStatus = equipment.getStatus();
+		Integer oldQuantity = equipment.getQuantity();
+
+		if (request.getName() != null) {
+			if (request.getName().isBlank()) {
+				throw new GlobalException(GlobalException.Type.INVALID_REQUEST, "Equipment name must not be empty");
+			}
+			equipment.setName(request.getName().trim());
+		}
+
+		if (request.getDescription() != null) {
+			equipment.setDescription(normalizeOptionalText(request.getDescription()));
+		}
+
+		if (Boolean.TRUE.equals(request.getClearCategory())) {
+			equipment.setCategory(null);
+		} else if (request.getCategoryId() != null) {
+			EquipmentCategory category = equipmentCategoryService.findByIdAndLaboratoryIdOrThrow(request.getCategoryId(), labId);
+			equipment.setCategory(category);
+		}
+
+		long heldQty = equipmentBorrowRepository.sumQuantityByEquipmentIdAndStatusIn(equipmentId, HELD_BORROW_STATUSES);
+
+		if (request.getQuantity() != null) {
+			if (equipment.getTrackingType() == Equipment.TrackingType.INDIVIDUAL && request.getQuantity() != 1) {
+				throw new GlobalException(
+						GlobalException.Type.INVALID_REQUEST,
+						"INDIVIDUAL tracking equipment quantity must always be 1"
+				);
+			}
+			if (request.getQuantity() < 0) {
+				throw new GlobalException(GlobalException.Type.INVALID_REQUEST, "Equipment quantity must be >= 0");
+			}
+			if (request.getQuantity() < heldQty) {
+				throw new GlobalException(
+						GlobalException.Type.INVALID_REQUEST,
+						"Equipment quantity cannot be less than currently borrowed quantity (" + heldQty + ")"
+				);
+			}
+			equipment.setQuantity(request.getQuantity());
+		}
+
+		int targetQuantity = equipment.getQuantity();
+		if (request.getStatus() != null) {
+			Equipment.Status nextStatus = request.getStatus();
+			if (nextStatus == Equipment.Status.BORROWED
+					&& (heldQty == 0 || (equipment.getTrackingType() == Equipment.TrackingType.QUANTITY && heldQty < targetQuantity))) {
+				throw new GlobalException(
+						GlobalException.Type.INVALID_REQUEST,
+						"Equipment status BORROWED is managed automatically by active borrow hand-overs"
+				);
+			}
+			if (nextStatus == Equipment.Status.AVAILABLE
+					&& ((equipment.getTrackingType() == Equipment.TrackingType.INDIVIDUAL && heldQty > 0)
+					|| (equipment.getTrackingType() == Equipment.TrackingType.QUANTITY && heldQty >= targetQuantity))) {
+				throw new GlobalException(
+						GlobalException.Type.INVALID_REQUEST,
+						"Cannot mark equipment AVAILABLE while all units are actively handed over"
+				);
+			}
+			if ((nextStatus == Equipment.Status.MAINTENANCE || nextStatus == Equipment.Status.BROKEN)
+					&& equipment.getTrackingType() == Equipment.TrackingType.INDIVIDUAL && heldQty > 0) {
+				throw new GlobalException(
+						GlobalException.Type.INVALID_REQUEST,
+						"Cannot mark actively borrowed individual equipment as " + nextStatus + " before return"
+				);
+			}
+			equipment.setStatus(nextStatus);
+		} else if (equipment.getStatus() == Equipment.Status.BORROWED && targetQuantity > heldQty) {
+			equipment.setStatus(Equipment.Status.AVAILABLE);
+		}
+
+		Equipment saved = equipmentRepository.save(equipment);
+		User actor = userService.findByIdOrThrow(currentUserId);
+
+		String action = "EQUIPMENT_UPDATED";
+		if (oldStatus != saved.getStatus()) {
+			action = "EQUIPMENT_STATUS_CHANGED";
+		} else if (!Objects.equals(oldQuantity, saved.getQuantity())) {
+			action = "EQUIPMENT_QUANTITY_CHANGED";
+		}
+
+		auditLogService.record(
+				laboratory.getOrganization(),
+				laboratory,
+				actor,
+				action,
+				"EQUIPMENT",
+				saved.getId(),
+				oldSnapshot,
+				snapshotEquipment(saved)
+		);
+
+		return enrichDto(saved, orgId, currentUserId);
+	}
+
+	@Transactional
+	public void deleteEquipment(Long orgId, Long labId, Long equipmentId, Long currentUserId) {
+		organizationService.throwIfNotExistsById(orgId);
+		Laboratory laboratory = laboratoryService.findByIdAndOrganizationIdOrThrow(labId, orgId);
+		laboratoryManagerService.requireLabOrOrgManager(orgId, labId, currentUserId);
+
+		Equipment equipment = findByIdAndLaboratoryIdOrThrow(equipmentId, labId);
+		long heldQty = equipmentBorrowRepository.sumQuantityByEquipmentIdAndStatusIn(equipmentId, HELD_BORROW_STATUSES);
+		if (heldQty > 0) {
+			throw new GlobalException(
+					GlobalException.Type.INVALID_REQUEST,
+					"Cannot delete equipment while it is currently borrowed out"
+			);
+		}
+
+		User actor = userService.findByIdOrThrow(currentUserId);
+		Map<String, Object> oldSnapshot = snapshotEquipment(equipment);
+		equipmentRepository.delete(equipment);
+
+		auditLogService.record(
+				laboratory.getOrganization(),
+				laboratory,
+				actor,
+				"EQUIPMENT_DELETED",
+				"EQUIPMENT",
+				equipmentId,
+				oldSnapshot,
+				null
+		);
+	}
+
+	@Transactional(readOnly = true)
+	public Equipment findByIdAndOrganizationIdOrThrow(Long equipmentId, Long orgId) {
+		return equipmentRepository.findByIdAndLaboratoryOrganizationId(equipmentId, orgId)
+				.orElseThrow(() -> new GlobalException(
+						GlobalException.Type.NOT_FOUND,
+						"Equipment not found with ID: " + equipmentId + " in organization ID: " + orgId
+				));
+	}
+
+	@Transactional(readOnly = true)
+	public Equipment findByIdAndLaboratoryIdOrThrow(Long equipmentId, Long labId) {
+		return equipmentRepository.findByIdAndLaboratoryId(equipmentId, labId)
+				.orElseThrow(() -> new GlobalException(
+						GlobalException.Type.NOT_FOUND,
+						"Equipment not found with ID: " + equipmentId + " in laboratory ID: " + labId
+				));
+	}
+
+	private void requireOrgMember(Long orgId, Long currentUserId) {
+		if (!organizationUserService.isUserInOrganization(orgId, currentUserId)) {
+			throw new GlobalException(
+					GlobalException.Type.FORBIDDEN,
+					"You must be a member of this organization to view equipments"
+			);
+		}
+	}
+
+	private EquipmentResponseDto enrichDto(Equipment equipment, Long orgId, Long currentUserId) {
+		long heldQty = equipmentBorrowRepository.sumQuantityByEquipmentIdAndStatusIn(equipment.getId(), HELD_BORROW_STATUSES);
+		boolean canManage = laboratoryManagerService.isLabOrOrgManager(orgId, equipment.getLaboratory().getId(), currentUserId);
+		EquipmentResponseDto dto = equipmentMapper.toDto(equipment);
+		int borrowed = (int) Math.min(Integer.MAX_VALUE, heldQty);
+		dto.setBorrowedQuantity(borrowed);
+		dto.setAvailableQuantity(Math.max(0, equipment.getQuantity() - borrowed));
+		dto.setCanManage(canManage);
+		return dto;
+	}
+
+	private List<EquipmentResponseDto> enrichDtoList(List<Equipment> equipments, Long orgId, Long currentUserId) {
+		if (equipments.isEmpty()) {
+			return Collections.emptyList();
+		}
+		boolean isOrgManager = organizationUserService.isManager(orgId, currentUserId);
+		Set<Long> managedLabIds = isOrgManager
+				? Collections.emptySet()
+				: laboratoryManagerRepository
+						.findAllByOrganizationUserUserIdAndLaboratoryOrganizationId(currentUserId, orgId)
+						.stream()
+						.map(LaboratoryManager::getLaboratory)
+						.map(Laboratory::getId)
+						.collect(Collectors.toSet());
+
+		List<Long> eqIds = equipments.stream().map(Equipment::getId).toList();
+		Map<Long, Integer> borrowedByEquipment = new HashMap<>();
+		for (Object[] row : equipmentBorrowRepository.sumQuantityByEquipmentIdsAndStatusIn(eqIds, HELD_BORROW_STATUSES)) {
+			Long eqId = (Long) row[0];
+			Long sum = (Long) row[1];
+			borrowedByEquipment.put(eqId, sum != null ? (int) Math.min(Integer.MAX_VALUE, sum) : 0);
+		}
+
+		return equipments.stream().map(eq -> {
+			EquipmentResponseDto dto = equipmentMapper.toDto(eq);
+			int borrowed = borrowedByEquipment.getOrDefault(eq.getId(), 0);
+			dto.setBorrowedQuantity(borrowed);
+			dto.setAvailableQuantity(Math.max(0, eq.getQuantity() - borrowed));
+			dto.setCanManage(isOrgManager || managedLabIds.contains(eq.getLaboratory().getId()));
+			return dto;
+		}).toList();
+	}
+
+	private Map<String, Object> snapshotEquipment(Equipment eq) {
+		Map<String, Object> map = new HashMap<>();
+		map.put("name", eq.getName());
+		map.put("status", eq.getStatus() != null ? eq.getStatus().name() : null);
+		map.put("quantity", eq.getQuantity());
+		map.put("tracking_type", eq.getTrackingType() != null ? eq.getTrackingType().name() : null);
+		map.put("category_id", eq.getCategory() != null ? eq.getCategory().getId() : null);
+		return map;
+	}
+
+	private String normalizeOptionalText(String value) {
+		if (value == null) {
+			return null;
+		}
+		String trimmed = value.trim();
+		return trimmed.isEmpty() ? null : trimmed;
+	}
+
+}

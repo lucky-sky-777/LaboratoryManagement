@@ -48,10 +48,12 @@ export const AuthApi = {
 	/**
 	 * Refresh
 	 */
-	refresh(): Promise<ResponseDTO<SignInResponse>> {
+	refresh(refreshToken?: string): Promise<ResponseDTO<SignInResponse>> {
+		const token = refreshToken ?? localStorage.getItem(REFRESH_TOKEN) ?? "";
 		return HttpService.post<ResponseDTO<SignInResponse>>("/api/auth/refresh", null, {
+			skipAuth: true,
 			headers: {
-				"X-Refresh-Token": localStorage.getItem(REFRESH_TOKEN) || "",
+				"X-Refresh-Token": token,
 			},
 		});
 	},
@@ -59,8 +61,13 @@ export const AuthApi = {
 	/**
 	 * Đăng xuất
 	 */
-	signOut() {
-		HttpService.post<void>("/api/auth/signout");
+	signOut(): Promise<void> {
+		const refreshToken = localStorage.getItem(REFRESH_TOKEN);
+		return HttpService.post<void>("/api/auth/signout", null, {
+			headers: refreshToken
+				? { "X-Refresh-Token": refreshToken }
+				: undefined,
+		});
 	},
 
 	/**

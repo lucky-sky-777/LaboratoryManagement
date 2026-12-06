@@ -31,9 +31,17 @@ public class OrganizationService {
 
 	@Transactional
 	public OrganizationResponseDto createOrganization(CreateOrganizationRequestDto request, Long currentUserId) {
+		if (request == null || request.getName() == null || request.getName().isBlank()) {
+			throw new GlobalException(GlobalException.Type.INVALID_REQUEST, "Organization name must not be empty");
+		}
 		User creator = userService.findByIdOrThrow(currentUserId);
 
 		Organization organization = organizationMapper.toOrganization(request);
+		organization.setName(request.getName().trim());
+		if (request.getDescription() != null) {
+			String desc = request.getDescription().trim();
+			organization.setDescription(desc.isEmpty() ? null : desc);
+		}
 		organization.setCreator(creator);
 
 		Organization saved = organizationRepository.save(organization);
@@ -83,8 +91,31 @@ public class OrganizationService {
 	public OrganizationResponseDto updateOrganization(Long id, UpdateOrganizationRequestDto request, Long currentUserId) {
 		Organization organization = findByIdOrThrow(id);
 
-		if (!organization.getCreator().getId().equals(currentUserId)) {
-			throw new GlobalException(GlobalException.Type.FORBIDDEN, "Only the creator/owner can update this organization");
+		OrganizationUser membership = organizationUserRepository
+				.findByOrganizationIdAndUserId(id, currentUserId)
+				.orElse(null);
+
+		boolean canUpdate = membership != null && (
+				OrganizationUser.Role.OWNER.equals(membership.getRole())
+						|| OrganizationUser.Role.ORGANIZATION_MANAGER.equals(membership.getRole())
+		);
+		if (!canUpdate) {
+			throw new GlobalException(GlobalException.Type.FORBIDDEN, "Only the owner or organization manager can update this organization");
+		}
+
+		if (request == null) {
+			throw new GlobalException(GlobalException.Type.INVALID_REQUEST, "Update organization request must not be empty");
+		}
+		if (request.getName() != null) {
+			if (request.getName().isBlank()) {
+				throw new GlobalException(GlobalException.Type.INVALID_REQUEST, "Organization name must not be empty");
+			}
+			request.setName(request.getName().trim());
+		}
+		if (request.getDescription() != null) {
+			String desc = request.getDescription().trim();
+			organization.setDescription(desc.isEmpty() ? null : desc);
+			request.setDescription(null);
 		}
 
 		organizationMapper.updateOrganizationFromDto(request, organization);
@@ -96,8 +127,13 @@ public class OrganizationService {
 	public void deleteById(Long id, Long currentUserId) {
 		Organization organization = findByIdOrThrow(id);
 
-		if (!organization.getCreator().getId().equals(currentUserId)) {
-			throw new GlobalException(GlobalException.Type.FORBIDDEN, "Only the creator/owner can delete this organization");
+		OrganizationUser membership = organizationUserRepository
+				.findByOrganizationIdAndUserId(id, currentUserId)
+				.orElse(null);
+		boolean isOwner = (membership != null && OrganizationUser.Role.OWNER.equals(membership.getRole()))
+				|| (organization.getCreator() != null && organization.getCreator().getId().equals(currentUserId));
+		if (!isOwner) {
+			throw new GlobalException(GlobalException.Type.FORBIDDEN, "Only the owner can delete this organization");
 		}
 
 		organizationRepository.delete(organization);

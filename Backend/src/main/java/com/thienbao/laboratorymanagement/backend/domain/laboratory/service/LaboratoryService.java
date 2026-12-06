@@ -9,8 +9,13 @@ import com.thienbao.laboratorymanagement.backend.domain.laboratory.dto.UpdateLab
 import com.thienbao.laboratorymanagement.backend.domain.laboratory.entity.Laboratory;
 import com.thienbao.laboratorymanagement.backend.domain.laboratory.mapper.LaboratoryMapper;
 import com.thienbao.laboratorymanagement.backend.domain.laboratory.repository.LaboratoryRepository;
+import com.thienbao.laboratorymanagement.backend.domain.laboratory_manager.dto.LaboratoryManagerResponseDto;
+import com.thienbao.laboratorymanagement.backend.domain.laboratory_manager.entity.LaboratoryManager;
+import com.thienbao.laboratorymanagement.backend.domain.laboratory_manager.mapper.LaboratoryManagerMapper;
+import com.thienbao.laboratorymanagement.backend.domain.laboratory_manager.repository.LaboratoryManagerRepository;
 import com.thienbao.laboratorymanagement.backend.domain.org.entity.Organization;
 import com.thienbao.laboratorymanagement.backend.domain.org.service.OrganizationService;
+import com.thienbao.laboratorymanagement.backend.domain.org_user.entity.OrganizationUser;
 import com.thienbao.laboratorymanagement.backend.domain.org_user.service.OrganizationUserService;
 import lombok.AccessLevel;
 import lombok.RequiredArgsConstructor;
@@ -18,7 +23,10 @@ import lombok.experimental.FieldDefaults;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.util.Collections;
 import java.util.List;
+import java.util.Map;
+import java.util.stream.Collectors;
 
 @FieldDefaults(level = AccessLevel.PRIVATE, makeFinal = true)
 @RequiredArgsConstructor
@@ -26,10 +34,12 @@ import java.util.List;
 public class LaboratoryService {
 
 	LaboratoryRepository laboratoryRepository;
+	LaboratoryManagerRepository laboratoryManagerRepository;
 	OrganizationService organizationService;
 	OrganizationUserService organizationUserService;
 	UserService userService;
 	LaboratoryMapper laboratoryMapper;
+	LaboratoryManagerMapper laboratoryManagerMapper;
 
 	@Transactional
 	public LaboratoryResponseDto createLaboratory(
@@ -66,7 +76,7 @@ public class LaboratoryService {
 		);
 
 		Laboratory saved = laboratoryRepository.save(laboratory);
-		return laboratoryMapper.toDto(saved);
+		return enrichDto(saved, currentUserId, true);
 	}
 
 	@Transactional(readOnly = true)
@@ -82,7 +92,7 @@ public class LaboratoryService {
 				? laboratoryRepository.findAllByOrganizationIdAndStatusOrderByCreatedAtDesc(orgId, status)
 				: laboratoryRepository.findAllByOrganizationIdOrderByCreatedAtDesc(orgId);
 
-		return laboratoryMapper.toDtoList(laboratories);
+		return enrichDtoList(laboratories, orgId, currentUserId);
 	}
 
 	@Transactional(readOnly = true)
@@ -95,7 +105,8 @@ public class LaboratoryService {
 		requireOrganizationMember(orgId, currentUserId);
 
 		Laboratory laboratory = findByIdAndOrganizationIdOrThrow(labId, orgId);
-		return laboratoryMapper.toDto(laboratory);
+		boolean canManage = isLabOrOrgManager(orgId, labId, currentUserId);
+		return enrichDto(laboratory, currentUserId, canManage);
 	}
 
 	@Transactional
@@ -106,7 +117,7 @@ public class LaboratoryService {
 			Long currentUserId
 	) {
 		organizationService.throwIfNotExistsById(orgId);
-		organizationUserService.requireManager(orgId, currentUserId);
+		requireLabOrOrgManager(orgId, labId, currentUserId);
 
 		if (request == null) {
 			throw new GlobalException(
@@ -147,7 +158,7 @@ public class LaboratoryService {
 		}
 
 		Laboratory saved = laboratoryRepository.save(laboratory);
-		return laboratoryMapper.toDto(saved);
+		return enrichDto(saved, currentUserId, true);
 	}
 
 	@Transactional
@@ -158,7 +169,7 @@ public class LaboratoryService {
 			Long currentUserId
 	) {
 		organizationService.throwIfNotExistsById(orgId);
-		organizationUserService.requireManager(orgId, currentUserId);
+		requireLabOrOrgManager(orgId, labId, currentUserId);
 
 		if (status == null) {
 			throw new GlobalException(
@@ -170,7 +181,7 @@ public class LaboratoryService {
 		Laboratory laboratory = findByIdAndOrganizationIdOrThrow(labId, orgId);
 		laboratory.updateStatus(status);
 		Laboratory saved = laboratoryRepository.save(laboratory);
-		return laboratoryMapper.toDto(saved);
+		return enrichDto(saved, currentUserId, true);
 	}
 
 	@Transactional
@@ -205,6 +216,59 @@ public class LaboratoryService {
 					"You must be a member of this organization to view its laboratories"
 			);
 		}
+	}
+
+	private boolean isLabOrOrgManager(Long orgId, Long labId, Long userId) {
+		if (organizationUserService.isManager(orgId, userId)) {
+			return true;
+		}
+		OrganizationUser membership = organizationUserService.isUserInOrganization(orgId, userId)
+				? organizationUserService.getMemberOrThrow(orgId, userId)
+				: null;
+		return membership != null
+				&& OrganizationUser.Role.LABORATORY_MANAGER.equals(membership.getRole())
+				&& laboratoryManagerRepository.existsByLaboratoryIdAndOrganizationUserUserId(labId, userId);
+	}
+
+	private void requireLabOrOrgManager(Long orgId, Long labId, Long userId) {
+		if (!isLabOrOrgManager(orgId, labId, userId)) {
+			throw new GlobalException(
+					GlobalException.Type.FORBIDDEN,
+					"You do not have permission to manage this laboratory"
+			);
+		}
+	}
+
+	private LaboratoryResponseDto enrichDto(Laboratory laboratory, Long currentUserId, boolean canManage) {
+		LaboratoryResponseDto dto = laboratoryMapper.toDto(laboratory);
+		List<LaboratoryManager> managers = laboratory.getId() != null
+				? laboratoryManagerRepository.findAllByLaboratoryIdOrderByAssignedAtDesc(laboratory.getId())
+				: Collections.emptyList();
+		dto.setManagers(laboratoryManagerMapper.toDtoList(managers));
+		dto.setCanManage(canManage);
+		return dto;
+	}
+
+	private List<LaboratoryResponseDto> enrichDtoList(List<Laboratory> laboratories, Long orgId, Long currentUserId) {
+		if (laboratories.isEmpty()) {
+			return Collections.emptyList();
+		}
+		boolean isOrgManager = organizationUserService.isManager(orgId, currentUserId);
+		List<Long> labIds = laboratories.stream().map(Laboratory::getId).toList();
+		Map<Long, List<LaboratoryManagerResponseDto>> managersByLab = laboratoryManagerRepository
+				.findAllByLaboratoryIdInOrderByAssignedAtDesc(labIds)
+				.stream()
+				.map(laboratoryManagerMapper::toDto)
+				.collect(Collectors.groupingBy(LaboratoryManagerResponseDto::getLaboratoryId));
+
+		return laboratories.stream().map(lab -> {
+			LaboratoryResponseDto dto = laboratoryMapper.toDto(lab);
+			List<LaboratoryManagerResponseDto> labManagers = managersByLab.getOrDefault(lab.getId(), Collections.emptyList());
+			dto.setManagers(labManagers);
+			boolean isAssigned = labManagers.stream().anyMatch(m -> currentUserId.equals(m.getUserId()));
+			dto.setCanManage(isOrgManager || isAssigned);
+			return dto;
+		}).toList();
 	}
 
 	private String normalizeOptionalText(String value) {

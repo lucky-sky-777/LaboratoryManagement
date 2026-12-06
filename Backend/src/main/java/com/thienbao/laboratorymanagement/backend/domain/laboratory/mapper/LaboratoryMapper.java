@@ -19,6 +19,8 @@ public interface LaboratoryMapper {
 	@Mapping(target = "creatorDisplayName", source = "creator.displayName")
 	@Mapping(target = "creatorAvatarUrl", source = "creator.avatarUrl")
 	@Mapping(target = "creatorEmail", source = "creator.email")
+	@Mapping(target = "managers", ignore = true)
+	@Mapping(target = "canManage", ignore = true)
 	LaboratoryResponseDto toDto(Laboratory laboratory);
 
 	List<LaboratoryResponseDto> toDtoList(List<Laboratory> laboratories);

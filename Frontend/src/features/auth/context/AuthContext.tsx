@@ -44,7 +44,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
                 // 2. Thành công thì gọi tiếp API lấy thông tin user lưu vào phiên
                 await fetchUserProfile();
-            } catch (error) {
+            } catch {
                 setUser(null);
             } finally {
                 setIsInitializing(false);
@@ -79,9 +79,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
     const signout = useCallback(async (): Promise<void> => {
 		try {
-			AuthApi.signOut();
-			// (Tùy chọn) Nếu Backend có API hủy token trên server thì mở comment dòng dưới:
-			// await HttpService.post("/auth/logout");
+			await AuthApi.signOut();
 		} catch {
 			// Bỏ qua lỗi nếu API logout thất bại
 		} finally {
@@ -104,6 +102,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     );
 };
 
+// eslint-disable-next-line react-refresh/only-export-components
 export const useAuth = () => {
     const context = useContext(AuthContext);
     if (!context) {

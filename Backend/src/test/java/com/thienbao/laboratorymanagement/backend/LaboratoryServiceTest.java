@@ -10,8 +10,11 @@ import com.thienbao.laboratorymanagement.backend.domain.laboratory.entity.Labora
 import com.thienbao.laboratorymanagement.backend.domain.laboratory.mapper.LaboratoryMapper;
 import com.thienbao.laboratorymanagement.backend.domain.laboratory.repository.LaboratoryRepository;
 import com.thienbao.laboratorymanagement.backend.domain.laboratory.service.LaboratoryService;
+import com.thienbao.laboratorymanagement.backend.domain.laboratory_manager.mapper.LaboratoryManagerMapper;
+import com.thienbao.laboratorymanagement.backend.domain.laboratory_manager.repository.LaboratoryManagerRepository;
 import com.thienbao.laboratorymanagement.backend.domain.org.entity.Organization;
 import com.thienbao.laboratorymanagement.backend.domain.org.service.OrganizationService;
+import com.thienbao.laboratorymanagement.backend.domain.org_user.entity.OrganizationUser;
 import com.thienbao.laboratorymanagement.backend.domain.org_user.service.OrganizationUserService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -41,6 +44,9 @@ class LaboratoryServiceTest {
 	LaboratoryRepository laboratoryRepository;
 
 	@Mock
+	LaboratoryManagerRepository laboratoryManagerRepository;
+
+	@Mock
 	OrganizationService organizationService;
 
 	@Mock
@@ -50,6 +56,7 @@ class LaboratoryServiceTest {
 	UserService userService;
 
 	LaboratoryMapper laboratoryMapper;
+	LaboratoryManagerMapper laboratoryManagerMapper;
 	LaboratoryService laboratoryService;
 
 	Organization organization;
@@ -59,12 +66,15 @@ class LaboratoryServiceTest {
 	@BeforeEach
 	void setUp() {
 		laboratoryMapper = Mappers.getMapper(LaboratoryMapper.class);
+		laboratoryManagerMapper = Mappers.getMapper(LaboratoryManagerMapper.class);
 		laboratoryService = new LaboratoryService(
 				laboratoryRepository,
+				laboratoryManagerRepository,
 				organizationService,
 				organizationUserService,
 				userService,
-				laboratoryMapper
+				laboratoryMapper,
+				laboratoryManagerMapper
 		);
 
 		manager = User.builder()
@@ -235,6 +245,7 @@ class LaboratoryServiceTest {
 				.createdAt(Instant.now())
 				.build();
 
+		when(organizationUserService.isManager(10L, 1L)).thenReturn(true);
 		when(laboratoryRepository.findByIdAndOrganizationId(101L, 10L)).thenReturn(Optional.of(existing));
 		when(laboratoryRepository.existsByOrganizationIdAndNameIgnoreCaseAndIdNot(10L, "New Lab", 101L))
 				.thenReturn(false);
@@ -277,6 +288,7 @@ class LaboratoryServiceTest {
 				.createdAt(Instant.now())
 				.build();
 
+		when(organizationUserService.isManager(10L, 1L)).thenReturn(true);
 		when(laboratoryRepository.findByIdAndOrganizationId(101L, 10L)).thenReturn(Optional.of(existing));
 		when(laboratoryRepository.save(any(Laboratory.class))).thenAnswer(inv -> inv.getArgument(0));
 
@@ -316,6 +328,34 @@ class LaboratoryServiceTest {
 				() -> laboratoryService.deleteLaboratory(10L, 999L, 1L)
 		);
 		assertEquals(404, notFound.getCode());
+	}
+
+	@Test
+	void updateLaboratory_assignedLabManagerSuccess() {
+		Laboratory existing = Laboratory.builder()
+				.id(101L)
+				.organization(organization)
+				.creator(manager)
+				.name("Bio Lab")
+				.status(Laboratory.Status.ACTIVE)
+				.createdAt(Instant.now())
+				.build();
+		OrganizationUser labManagerMembership = OrganizationUser.builder()
+				.id(20L)
+				.organization(organization)
+				.user(member)
+				.role(OrganizationUser.Role.LABORATORY_MANAGER)
+				.build();
+
+		when(organizationUserService.isManager(10L, 2L)).thenReturn(false);
+		when(organizationUserService.isUserInOrganization(10L, 2L)).thenReturn(true);
+		when(organizationUserService.getMemberOrThrow(10L, 2L)).thenReturn(labManagerMembership);
+		when(laboratoryManagerRepository.existsByLaboratoryIdAndOrganizationUserUserId(101L, 2L)).thenReturn(true);
+		when(laboratoryRepository.findByIdAndOrganizationId(101L, 10L)).thenReturn(Optional.of(existing));
+		when(laboratoryRepository.save(any(Laboratory.class))).thenAnswer(inv -> inv.getArgument(0));
+
+		LaboratoryResponseDto updated = laboratoryService.updateLaboratoryStatus(10L, 101L, Laboratory.Status.INACTIVE, 2L);
+		assertEquals(Laboratory.Status.INACTIVE, updated.getStatus());
 	}
 
 }

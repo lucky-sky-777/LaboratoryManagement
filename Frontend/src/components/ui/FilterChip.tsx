@@ -25,21 +25,24 @@ export function FilterChip({
       type="button"
       onClick={onClick}
       disabled={disabled}
-      className={`inline-flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-xs font-semibold select-none cursor-pointer transition-all duration-150 active:scale-95 disabled:opacity-50 disabled:pointer-events-none ${
+      aria-pressed={selected}
+      className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 min-h-[32px] text-xs font-medium tabular-nums select-none cursor-pointer transition-[transform,background-color,border-color,color] duration-150 ease-[var(--ease-out)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-brand)]/40 focus-visible:ring-offset-1 active:scale-[0.97] disabled:opacity-50 disabled:pointer-events-none ${
         selected
-          ? "bg-[#d2f6dc] text-[#00210d] shadow-xs"
-          : "border border-[#717971] bg-white text-[#414942] hover:bg-[#ecefe9]"
+          ? "border border-[var(--color-brand)]/35 bg-[var(--color-brand-soft)] text-[var(--color-brand-ink)] font-semibold"
+          : "border border-[var(--color-border)] bg-[var(--color-surface)] text-[var(--color-ink-secondary)] hover:bg-[var(--color-surface-subtle)] hover:border-[var(--color-border-strong)]"
       } ${className}`}
       {...props}
     >
-      {selected ? (
-        <Icon name="check" size={16} className="text-[#00210d]" />
-      ) : leadingColorDot ? (
-        <span className={`h-3 w-3 rounded-full shrink-0 ${leadingColorDot}`} />
+      {leadingColorDot ? (
+        <span
+          className={`h-2.5 w-2.5 rounded-full shrink-0 ${leadingColorDot}`}
+        />
+      ) : selected ? (
+        <Icon name="check" size={14} className="text-[var(--color-brand)]" />
       ) : icon ? (
-        <Icon name={icon} size={16} className="text-[#717971]" />
+        <Icon name={icon} size={14} className="text-[var(--color-ink-muted)]" />
       ) : null}
-      <span>{label}</span>
+      <span className="whitespace-nowrap">{label}</span>
     </button>
   );
 }
