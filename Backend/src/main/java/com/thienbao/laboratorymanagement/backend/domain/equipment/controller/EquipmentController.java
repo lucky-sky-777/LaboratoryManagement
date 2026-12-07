@@ -118,9 +118,21 @@ public class EquipmentController {
 	) {
 		UpdateEquipmentRequestDto statusOnly = UpdateEquipmentRequestDto.builder()
 				.status(request != null ? request.getStatus() : null)
+				.maintenanceQuantity(request != null ? request.getMaintenanceQuantity() : null)
+				.brokenQuantity(request != null ? request.getBrokenQuantity() : null)
 				.build();
 		EquipmentResponseDto updated = equipmentService.updateEquipment(orgId, labId, equipmentId, statusOnly, getCurrentUserId());
 		return ResponseDTO.ok("Update equipment status successful", updated);
+	}
+
+	@PostMapping("/laboratories/{labId}/equipments/{equipmentId}/qr/regenerate")
+	public ResponseDTO<EquipmentResponseDto> regenerateEquipmentQrCode(
+			@PathVariable("orgId") Long orgId,
+			@PathVariable("labId") Long labId,
+			@PathVariable("equipmentId") Long equipmentId
+	) {
+		EquipmentResponseDto updated = equipmentService.regenerateQrCode(orgId, labId, equipmentId, getCurrentUserId());
+		return ResponseDTO.ok("Regenerate equipment QR code successful", updated);
 	}
 
 	@DeleteMapping("/laboratories/{labId}/equipments/{equipmentId}")

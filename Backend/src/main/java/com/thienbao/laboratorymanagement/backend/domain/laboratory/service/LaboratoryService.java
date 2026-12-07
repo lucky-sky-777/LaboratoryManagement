@@ -72,7 +72,7 @@ public class LaboratoryService {
 				trimmedName,
 				normalizeOptionalText(request.getDescription()),
 				normalizeOptionalText(request.getLocation()),
-				request.getStatus()
+				Laboratory.Status.ACTIVE
 		);
 
 		Laboratory saved = laboratoryRepository.save(laboratory);

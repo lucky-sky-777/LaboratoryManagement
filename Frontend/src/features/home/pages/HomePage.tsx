@@ -123,6 +123,7 @@ export function HomePage() {
     if (tab === "members") return "members";
     if (tab === "requests") return "requests";
     if (tab === "invites") return "invites";
+    if (tab === "settings") return "settings";
     return "overview";
   }, [tab]);
 

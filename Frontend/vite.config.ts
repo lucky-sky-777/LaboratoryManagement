@@ -3,11 +3,37 @@ import babel from '@rolldown/plugin-babel'
 import { defineConfig } from 'vite'
 import tailwindcss from "@tailwindcss/vite";
 
+const proxyTarget = process.env.VITE_PROXY_TARGET || 'http://127.0.0.1:8080'
+
 // https://vite.dev/config/
 export default defineConfig({
   plugins: [
     react(),
-	tailwindcss(),
+    tailwindcss(),
     babel({ presets: [reactCompilerPreset()] })
   ],
+  server: {
+    host: '0.0.0.0',
+    port: 5173,
+    strictPort: true,
+    allowedHosts: true,
+    proxy: {
+      '/api': {
+        target: proxyTarget,
+        changeOrigin: true,
+      },
+    },
+  },
+  preview: {
+    host: '0.0.0.0',
+    port: 5173,
+    strictPort: true,
+    allowedHosts: true,
+    proxy: {
+      '/api': {
+        target: proxyTarget,
+        changeOrigin: true,
+      },
+    },
+  },
 })

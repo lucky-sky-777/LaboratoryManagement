@@ -61,6 +61,14 @@ public class Equipment {
 	@Column(name = "quantity", nullable = false)
 	Integer quantity;
 
+	@Builder.Default
+	@Column(name = "maintenance_quantity", nullable = false)
+	Integer maintenanceQuantity = 0;
+
+	@Builder.Default
+	@Column(name = "broken_quantity", nullable = false)
+	Integer brokenQuantity = 0;
+
 	@Enumerated(EnumType.STRING)
 	@Column(name = "status", nullable = false)
 	Status status;
@@ -91,6 +99,12 @@ public class Equipment {
 		if (quantity == null) {
 			quantity = 1;
 		}
+		if (maintenanceQuantity == null || maintenanceQuantity < 0) {
+			maintenanceQuantity = 0;
+		}
+		if (brokenQuantity == null || brokenQuantity < 0) {
+			brokenQuantity = 0;
+		}
 		if (trackingType == TrackingType.INDIVIDUAL) {
 			quantity = 1;
 		}
@@ -99,6 +113,38 @@ public class Equipment {
 		}
 		if (qrCode == null || qrCode.isBlank()) {
 			qrCode = UUID.randomUUID().toString();
+		}
+	}
+
+	public int getSafeMaintenanceQuantity() {
+		return maintenanceQuantity != null ? Math.max(0, maintenanceQuantity) : 0;
+	}
+
+	public int getSafeBrokenQuantity() {
+		return brokenQuantity != null ? Math.max(0, brokenQuantity) : 0;
+	}
+
+	public int getUsableQuantity() {
+		int total = quantity != null ? Math.max(0, quantity) : 0;
+		return Math.max(0, total - getSafeMaintenanceQuantity() - getSafeBrokenQuantity());
+	}
+
+	public void syncStatusFromQuantities(long heldQty) {
+		int maint = getSafeMaintenanceQuantity();
+		int broken = getSafeBrokenQuantity();
+		int usable = getUsableQuantity();
+		long available = Math.max(0L, usable - heldQty);
+
+		if (available > 0) {
+			this.status = Status.AVAILABLE;
+		} else if (heldQty > 0) {
+			this.status = Status.BORROWED;
+		} else if (maint > 0) {
+			this.status = Status.MAINTENANCE;
+		} else if (broken > 0) {
+			this.status = Status.BROKEN;
+		} else {
+			this.status = Status.AVAILABLE;
 		}
 	}
 
@@ -113,6 +159,7 @@ public class Equipment {
 	) {
 		TrackingType resolvedType = trackingType != null ? trackingType : TrackingType.INDIVIDUAL;
 		int resolvedQuantity = resolvedType == TrackingType.INDIVIDUAL ? 1 : (quantity != null ? quantity : 1);
+		Status resolvedStatus = status != null ? status : Status.AVAILABLE;
 		return Equipment.builder()
 				.laboratory(laboratory)
 				.category(category)
@@ -120,7 +167,9 @@ public class Equipment {
 				.description(description)
 				.trackingType(resolvedType)
 				.quantity(resolvedQuantity)
-				.status(status != null ? status : Status.AVAILABLE)
+				.maintenanceQuantity(resolvedStatus == Status.MAINTENANCE ? resolvedQuantity : 0)
+				.brokenQuantity(resolvedStatus == Status.BROKEN ? resolvedQuantity : 0)
+				.status(resolvedStatus)
 				.qrCode(UUID.randomUUID().toString())
 				.createdAt(Instant.now())
 				.build();

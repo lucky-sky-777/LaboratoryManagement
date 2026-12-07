@@ -291,25 +291,4 @@ class LaboratoryBookingServiceTest {
 		verify(notificationService).notify(eq(memberUser), eq("BOOKING_REJECTED"), any(), eq("LABORATORY_BOOKING"), eq(603L));
 	}
 
-	@Test
-	void expireUnusedBookings_marksExpiredAndNotifies() {
-		LaboratoryBooking unused = LaboratoryBooking.builder()
-				.id(604L)
-				.laboratory(laboratory)
-				.creator(memberUser)
-				.startAt(Instant.now().minus(4, ChronoUnit.HOURS))
-				.endAt(Instant.now().minus(1, ChronoUnit.HOURS))
-				.status(LaboratoryBooking.Status.APPROVED)
-				.build();
-
-		when(laboratoryBookingRepository.findAllByStatusAndEndAtBefore(eq(LaboratoryBooking.Status.APPROVED), any()))
-				.thenReturn(List.of(unused));
-
-		laboratoryBookingService.expireUnusedBookings();
-
-		assertEquals(LaboratoryBooking.Status.EXPIRED, unused.getStatus());
-		verify(laboratoryBookingRepository).save(unused);
-		verify(notificationService).notify(eq(memberUser), eq("BOOKING_EXPIRED"), any(), eq("LABORATORY_BOOKING"), eq(604L));
-	}
-
 }

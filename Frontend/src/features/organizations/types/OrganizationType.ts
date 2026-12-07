@@ -189,7 +189,6 @@ export interface CreateLaboratoryRequest {
   name: string;
   description?: string;
   location?: string;
-  status?: LaboratoryStatus;
 }
 
 export interface UpdateLaboratoryRequest {
@@ -295,6 +294,8 @@ export interface EquipmentResponse {
   quantity: number;
   available_quantity: number;
   borrowed_quantity: number;
+  maintenance_quantity: number;
+  broken_quantity: number;
   status: EquipmentStatus;
   qr_code: string;
   can_manage?: boolean;
@@ -307,7 +308,6 @@ export interface CreateEquipmentRequest {
   description?: string;
   tracking_type: EquipmentTrackingType;
   quantity?: number;
-  status?: EquipmentStatus;
 }
 
 export interface UpdateEquipmentRequest {
@@ -316,6 +316,8 @@ export interface UpdateEquipmentRequest {
   name?: string;
   description?: string;
   quantity?: number;
+  maintenance_quantity?: number;
+  broken_quantity?: number;
   status?: EquipmentStatus;
 }
 

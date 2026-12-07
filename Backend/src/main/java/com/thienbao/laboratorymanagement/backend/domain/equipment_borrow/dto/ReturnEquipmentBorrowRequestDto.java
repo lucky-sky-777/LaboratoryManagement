@@ -23,4 +23,10 @@ public class ReturnEquipmentBorrowRequestDto {
 	@JsonProperty("equipment_status")
 	Equipment.Status equipmentStatus;
 
+	@JsonProperty("maintenance_quantity")
+	Integer maintenanceQuantity;
+
+	@JsonProperty("broken_quantity")
+	Integer brokenQuantity;
+
 }

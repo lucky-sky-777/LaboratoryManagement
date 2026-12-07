@@ -14,6 +14,7 @@ import { OrgOverviewTab } from "./OrgOverviewTab";
 import { OrgMembersTab } from "./OrgMembersTab";
 import { OrgRequestsTab } from "./OrgRequestsTab";
 import { OrgInvitesTab } from "./OrgInvitesTab";
+import { OrgSettingsTab } from "./OrgSettingsTab";
 import type {
   EquipmentBorrowResponse,
   EquipmentCategoryResponse,
@@ -26,15 +27,12 @@ import type {
   OrganizationRole,
   OrganizationUserResponse,
 } from "../types/OrganizationType";
-import { getRoleLabel } from "../types/OrganizationType";
 import type { OrganizationJoinRequestEntity } from "../../home/types/organization";
 import type { UserProfile } from "../../auth/types/AuthType";
 import {
-  Badge,
   Button,
   ConfirmDialog,
   Icon,
-  type BadgeTone,
 } from "../../../components/ui";
 
 export type OrganizationDetailTab =
@@ -45,7 +43,8 @@ export type OrganizationDetailTab =
   | "borrows"
   | "members"
   | "requests"
-  | "invites";
+  | "invites"
+  | "settings";
 
 interface OrganizationDetailViewProps {
   organization: OrganizationItemDTO;
@@ -60,19 +59,6 @@ interface OrganizationDetailViewProps {
   onLeftOrDeletedOrg?: (orgId: number) => void;
 }
 
-function getRoleTone(role: OrganizationRole): BadgeTone {
-  switch (role) {
-    case "OWNER":
-      return "warning";
-    case "ORGANIZATION_MANAGER":
-      return "brand";
-    case "LABORATORY_MANAGER":
-      return "info";
-    case "MEMBER":
-      return "neutral";
-  }
-}
-
 export function OrganizationDetailView({
   organization,
   currentUser,
@@ -81,7 +67,6 @@ export function OrganizationDetailView({
   onBack,
   onShowToast,
   onRefreshOrg,
-  onEditOrg,
   onLeftOrDeletedOrg,
 }: OrganizationDetailViewProps) {
   const [internalTab, setInternalTab] =
@@ -148,8 +133,6 @@ export function OrganizationDetailView({
     useState<OrganizationUserResponse | null>(null);
   const [transferLoading, setTransferLoading] = useState(false);
   const [deletingUserId, setDeletingUserId] = useState<number | null>(null);
-  const [isLeaveConfirmOpen, setIsLeaveConfirmOpen] = useState(false);
-  const [leaveLoading, setLeaveLoading] = useState(false);
 
   // Join Requests state
   const [orgRequests, setOrgRequests] = useState<
@@ -521,27 +504,6 @@ export function OrganizationDetailView({
     }
   };
 
-  const handleConfirmLeaveOrg = async () => {
-    setLeaveLoading(true);
-    try {
-      const res = await OrganizationUserApi.leaveOrganization(organization.id);
-      if (res.success) {
-        onShowToast(`Bạn đã rời khỏi tổ chức "${organization.name}".`, "info");
-        setIsLeaveConfirmOpen(false);
-        onLeftOrDeletedOrg?.(organization.id);
-      } else {
-        onShowToast(res.message || "Rời tổ chức thất bại.", "error");
-      }
-    } catch (err: unknown) {
-      onShowToast(
-        err instanceof Error ? err.message : "Rời tổ chức thất bại.",
-        "error"
-      );
-    } finally {
-      setLeaveLoading(false);
-    }
-  };
-
   const filteredMembers = useMemo(() => {
     return members.filter((m) => {
       if (roleFilter !== "ALL" && m.role !== roleFilter) return false;
@@ -624,6 +586,11 @@ export function OrganizationDetailView({
       count: pendingInvitesCount || undefined,
       hidden: !canManage,
     },
+    {
+      id: "settings",
+      label: "Cài đặt",
+      icon: "settings",
+    },
   ];
 
   return (
@@ -669,81 +636,6 @@ export function OrganizationDetailView({
         <Button variant="outlined" size="sm" icon="arrow_back" onClick={onBack}>
           Quay lại danh sách
         </Button>
-      </div>
-
-      {/* Organization Header Card */}
-      <div className="rounded-xl border border-[var(--color-border)] bg-[var(--color-surface)] p-5 sm:p-6 shadow-2xs">
-        <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
-          <div className="min-w-0 space-y-2.5">
-            <div className="flex flex-wrap items-center gap-2">
-              <Badge
-                tone={organization.privacy === "PUBLIC" ? "brand" : "warning"}
-                icon={organization.privacy === "PUBLIC" ? "public" : "lock"}
-              >
-                {organization.privacy === "PUBLIC" ? "Công khai" : "Riêng tư"}
-              </Badge>
-
-              <button
-                type="button"
-                onClick={handleCopyCode}
-                title="Bấm để sao chép mã tổ chức"
-                className="inline-flex items-center gap-1.5 rounded-md border border-[var(--color-border)] bg-[var(--color-surface-subtle)] px-2.5 py-0.5 font-mono text-[11px] font-semibold text-[var(--color-ink)] hover:bg-[var(--color-surface-hover)] transition-colors cursor-pointer"
-              >
-                <span>Mã: {organization.code}</span>
-                <Icon
-                  name="content_copy"
-                  size={12}
-                  className="text-[var(--color-ink-muted)]"
-                />
-              </button>
-
-              <Badge tone={getRoleTone(organization.user_role)}>
-                Vai trò: {getRoleLabel(organization.user_role)}
-              </Badge>
-            </div>
-
-            <h1 className="text-xl sm:text-2xl font-bold tracking-tight text-[var(--color-ink)] break-words">
-              {organization.name}
-            </h1>
-
-            <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-[var(--color-ink-muted)]">
-              <span>
-                Người tạo:{" "}
-                <strong className="font-semibold text-[var(--color-ink-secondary)]">
-                  {organization.creator_display_name || "Chủ nhiệm"}
-                </strong>
-              </span>
-              <span aria-hidden="true">·</span>
-              <span className="tabular-nums">
-                Ngày tạo:{" "}
-                {new Date(organization.created_at).toLocaleDateString("vi-VN")}
-              </span>
-            </div>
-          </div>
-
-          <div className="flex flex-wrap items-center gap-2 self-start lg:self-center shrink-0">
-            {!isOwner && (
-              <Button
-                variant="danger-text"
-                size="sm"
-                icon="logout"
-                onClick={() => setIsLeaveConfirmOpen(true)}
-              >
-                Rời tổ chức
-              </Button>
-            )}
-            {canManage && onEditOrg && (
-              <Button
-                variant="outlined"
-                size="sm"
-                icon="settings"
-                onClick={() => onEditOrg(organization)}
-              >
-                Cấu hình tổ chức
-              </Button>
-            )}
-          </div>
-        </div>
       </div>
 
       {/* Navigation Tabs */}
@@ -941,6 +833,19 @@ export function OrganizationDetailView({
         />
       )}
 
+      {activeTab === "settings" && (
+        <OrgSettingsTab
+          key={organization.id}
+          organization={organization}
+          canManage={canManage}
+          isOwner={isOwner}
+          onCopyCode={handleCopyCode}
+          onOrgUpdated={onRefreshOrg}
+          onLeftOrDeletedOrg={onLeftOrDeletedOrg}
+          onShowToast={onShowToast}
+        />
+      )}
+
       {/* Role Assignment Dialog */}
       <MemberRoleDialog
         key={selectedMemberForRole?.user_id ?? "role-dialog-closed"}
@@ -988,18 +893,6 @@ export function OrganizationDetailView({
         confirmLabel="Chuyển quyền"
         tone="warning"
         loading={transferLoading}
-      />
-
-      {/* Confirm Leave Organization */}
-      <ConfirmDialog
-        isOpen={isLeaveConfirmOpen}
-        onClose={() => setIsLeaveConfirmOpen(false)}
-        onConfirm={handleConfirmLeaveOrg}
-        title="Rời khỏi tổ chức"
-        description={`Bạn có chắc chắn muốn rời khỏi tổ chức "${organization.name}"?`}
-        confirmLabel="Rời tổ chức"
-        tone="warning"
-        loading={leaveLoading}
       />
     </div>
   );

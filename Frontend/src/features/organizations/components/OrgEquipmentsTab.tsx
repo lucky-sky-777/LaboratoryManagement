@@ -1,8 +1,11 @@
 import { useMemo, useState } from "react";
 import { EquipmentApi } from "../api/EquipmentApi";
 import { CategoryManagerModal } from "./CategoryManagerModal";
-import { EquipmentFormModal } from "./EquipmentFormModal";
+import { CreateEquipmentModal } from "./CreateEquipmentModal";
+import { EditEquipmentModal } from "./EditEquipmentModal";
+import { EquipmentDetailModal } from "./EquipmentDetailModal";
 import { EquipmentQrModal } from "./EquipmentQrModal";
+import { EquipmentQrScannerModal } from "./EquipmentQrScannerModal";
 import { BorrowEquipmentModal } from "./BorrowEquipmentModal";
 import { AuditHistoryModal } from "./AuditHistoryModal";
 import { OrgBorrowsTab } from "./OrgBorrowsTab";
@@ -22,10 +25,8 @@ import {
   FilterChip,
   Icon,
   IconButton,
-  Modal,
   Select,
   Spinner,
-  TextField,
   type BadgeTone,
 } from "../../../components/ui";
 
@@ -135,8 +136,10 @@ export function OrgEquipmentsTab({
   );
 
   const [isCategoryModalOpen, setIsCategoryModalOpen] = useState(false);
-  const [isFormOpen, setIsFormOpen] = useState(false);
+  const [isCreateOpen, setIsCreateOpen] = useState(false);
   const [editingEquipment, setEditingEquipment] =
+    useState<EquipmentResponse | null>(null);
+  const [detailEquipment, setDetailEquipment] =
     useState<EquipmentResponse | null>(null);
   const [qrEquipment, setQrEquipment] = useState<EquipmentResponse | null>(
     null
@@ -151,13 +154,8 @@ export function OrgEquipmentsTab({
     useState<EquipmentResponse | null>(null);
   const [isOrgHistoryOpen, setIsOrgHistoryOpen] = useState(false);
 
-  // QR lookup modal
-  const [isQrLookupOpen, setIsQrLookupOpen] = useState(false);
-  const [qrLookupCode, setQrLookupCode] = useState("");
-  const [qrLookupLoading, setQrLookupLoading] = useState(false);
-  const [qrLookupError, setQrLookupError] = useState<string | null>(null);
-  const [qrLookupResult, setQrLookupResult] =
-    useState<EquipmentResponse | null>(null);
+  // QR scanner modal
+  const [isQrScannerOpen, setIsQrScannerOpen] = useState(false);
 
   const canManageAnyLab = useMemo(
     () => labs.some((l) => l.can_manage),
@@ -172,9 +170,15 @@ export function OrgEquipmentsTab({
   const stats = useMemo(() => {
     const total = equipments.length;
     const available = equipments.filter((e) => e.status === "AVAILABLE").length;
-    const borrowed = equipments.filter((e) => e.status === "BORROWED").length;
+    const borrowed = equipments.filter(
+      (e) => e.status === "BORROWED" || e.borrowed_quantity > 0
+    ).length;
     const unavailable = equipments.filter(
-      (e) => e.status === "MAINTENANCE" || e.status === "BROKEN"
+      (e) =>
+        e.status === "MAINTENANCE" ||
+        e.status === "BROKEN" ||
+        e.maintenance_quantity > 0 ||
+        e.broken_quantity > 0
     ).length;
     return { total, available, borrowed, unavailable };
   }, [equipments]);
@@ -191,8 +195,22 @@ export function OrgEquipmentsTab({
       ) {
         return false;
       }
-      if (statusFilter !== "ALL" && eq.status !== statusFilter) {
-        return false;
+      if (statusFilter !== "ALL") {
+        if (statusFilter === "MAINTENANCE") {
+          if (eq.status !== "MAINTENANCE" && eq.maintenance_quantity <= 0) {
+            return false;
+          }
+        } else if (statusFilter === "BROKEN") {
+          if (eq.status !== "BROKEN" && eq.broken_quantity <= 0) {
+            return false;
+          }
+        } else if (statusFilter === "BORROWED") {
+          if (eq.status !== "BORROWED" && eq.borrowed_quantity <= 0) {
+            return false;
+          }
+        } else if (eq.status !== statusFilter) {
+          return false;
+        }
       }
       if (!q) return true;
       return (
@@ -233,34 +251,6 @@ export function OrgEquipmentsTab({
       );
     } finally {
       setDeletingId(null);
-    }
-  };
-
-  const handleQrLookup = async (e: React.FormEvent) => {
-    e.preventDefault();
-    const trimmed = qrLookupCode.trim();
-    if (!trimmed) {
-      setQrLookupError("Vui lòng nhập hoặc dán mã QR.");
-      return;
-    }
-    setQrLookupLoading(true);
-    setQrLookupError(null);
-    setQrLookupResult(null);
-    try {
-      const res = await EquipmentApi.getByQrCode(organizationId, trimmed);
-      if (res.success && res.data) {
-        setQrLookupResult(res.data);
-      } else {
-        setQrLookupError(res.message || "Không tìm thấy thiết bị với mã QR này.");
-      }
-    } catch (err: unknown) {
-      setQrLookupError(
-        err instanceof Error
-          ? err.message
-          : "Không tìm thấy thiết bị với mã QR này."
-      );
-    } finally {
-      setQrLookupLoading(false);
     }
   };
 
@@ -411,14 +401,9 @@ export function OrgEquipmentsTab({
               variant="outlined"
               size="sm"
               icon="qr_code"
-              onClick={() => {
-                setQrLookupCode("");
-                setQrLookupError(null);
-                setQrLookupResult(null);
-                setIsQrLookupOpen(true);
-              }}
+              onClick={() => setIsQrScannerOpen(true)}
             >
-              Tra cứu QR
+              Quét / Tra cứu QR
             </Button>
 
             {canManageAnyLab && (
@@ -443,10 +428,7 @@ export function OrgEquipmentsTab({
                   variant="filled"
                   size="sm"
                   icon="add"
-                  onClick={() => {
-                    setEditingEquipment(null);
-                    setIsFormOpen(true);
-                  }}
+                  onClick={() => setIsCreateOpen(true)}
                 >
                   Thêm thiết bị
                 </Button>
@@ -518,7 +500,13 @@ export function OrgEquipmentsTab({
                         )}
                       </div>
                       <h3 className="text-sm font-bold text-[var(--color-ink)] leading-snug break-words">
-                        {eq.name}
+                        <button
+                          type="button"
+                          onClick={() => setDetailEquipment(eq)}
+                          className="text-left hover:text-[var(--color-brand)] transition-colors cursor-pointer"
+                        >
+                          {eq.name}
+                        </button>
                       </h3>
                       <div className="mt-1 flex items-center gap-1 text-xs text-[var(--color-ink-muted)]">
                         <Icon
@@ -542,13 +530,37 @@ export function OrgEquipmentsTab({
                     {eq.description || "Chưa có mô tả chi tiết cho thiết bị này."}
                   </p>
 
-                  <div className="flex items-center justify-between rounded-lg border border-[var(--color-border)] bg-[var(--color-canvas)] px-3 py-2 text-xs">
-                    <span className="text-[var(--color-ink-muted)]">
-                      Khả dụng / Tổng số:
-                    </span>
-                    <span className="font-bold tabular-nums text-[var(--color-ink)]">
-                      {eq.available_quantity} / {eq.quantity}
-                    </span>
+                  <div className="space-y-1.5 rounded-lg border border-[var(--color-border)] bg-[var(--color-canvas)] px-3 py-2 text-xs">
+                    <div className="flex items-center justify-between">
+                      <span className="text-[var(--color-ink-muted)]">
+                        Khả dụng / Tổng số:
+                      </span>
+                      <span className="font-bold tabular-nums text-[var(--color-ink)]">
+                        {eq.available_quantity} / {eq.quantity}
+                      </span>
+                    </div>
+                    {eq.tracking_type === "QUANTITY" &&
+                      (eq.borrowed_quantity > 0 ||
+                        eq.maintenance_quantity > 0 ||
+                        eq.broken_quantity > 0) && (
+                        <div className="flex flex-wrap items-center gap-1 pt-1 border-t border-[var(--color-border)] text-[11px]">
+                          {eq.borrowed_quantity > 0 && (
+                            <Badge tone="warning">
+                              Mượn: {eq.borrowed_quantity}
+                            </Badge>
+                          )}
+                          {eq.maintenance_quantity > 0 && (
+                            <Badge tone="info">
+                              Bảo trì: {eq.maintenance_quantity}
+                            </Badge>
+                          )}
+                          {eq.broken_quantity > 0 && (
+                            <Badge tone="danger">
+                              Hư hỏng: {eq.broken_quantity}
+                            </Badge>
+                          )}
+                        </div>
+                      )}
                   </div>
                 </div>
 
@@ -569,7 +581,14 @@ export function OrgEquipmentsTab({
                       size="sm"
                       onClick={() => setQrEquipment(eq)}
                       ariaLabel={`Mã QR của ${eq.name}`}
-                      title="Xem mã QR"
+                      title="Xem & in mã QR"
+                    />
+                    <IconButton
+                      icon="visibility"
+                      size="sm"
+                      onClick={() => setDetailEquipment(eq)}
+                      ariaLabel={`Chi tiết ${eq.name}`}
+                      title="Xem chi tiết"
                     />
                   </div>
 
@@ -585,10 +604,7 @@ export function OrgEquipmentsTab({
                       <IconButton
                         icon="edit"
                         size="sm"
-                        onClick={() => {
-                          setEditingEquipment(eq);
-                          setIsFormOpen(true);
-                        }}
+                        onClick={() => setEditingEquipment(eq)}
                         ariaLabel={`Sửa ${eq.name}`}
                         title="Chỉnh sửa thiết bị"
                       />
@@ -642,10 +658,7 @@ export function OrgEquipmentsTab({
                 variant="filled"
                 size="sm"
                 icon="add"
-                onClick={() => {
-                  setEditingEquipment(null);
-                  setIsFormOpen(true);
-                }}
+                onClick={() => setIsCreateOpen(true)}
               >
                 Thêm thiết bị đầu tiên
               </Button>
@@ -668,19 +681,14 @@ export function OrgEquipmentsTab({
         />
       )}
 
-      {isFormOpen && (
-        <EquipmentFormModal
-          key={editingEquipment ? `eq-${editingEquipment.id}` : "eq-new"}
-          isOpen={isFormOpen}
+      {isCreateOpen && (
+        <CreateEquipmentModal
+          isOpen={isCreateOpen}
           organizationId={organizationId}
           labs={labs}
           categories={categories}
-          equipment={editingEquipment}
           defaultLabId={selectedLabIdFilter}
-          onClose={() => {
-            setIsFormOpen(false);
-            setEditingEquipment(null);
-          }}
+          onClose={() => setIsCreateOpen(false)}
           onSaved={async (msg) => {
             onShowToast(msg);
             await onRefresh();
@@ -688,11 +696,41 @@ export function OrgEquipmentsTab({
         />
       )}
 
+      {editingEquipment && (
+        <EditEquipmentModal
+          key={`eq-edit-${editingEquipment.id}`}
+          isOpen={Boolean(editingEquipment)}
+          organizationId={organizationId}
+          categories={categories}
+          equipment={editingEquipment}
+          onClose={() => setEditingEquipment(null)}
+          onSaved={async (msg) => {
+            onShowToast(msg);
+            await onRefresh();
+          }}
+        />
+      )}
+
+      <EquipmentDetailModal
+        isOpen={Boolean(detailEquipment)}
+        equipment={detailEquipment}
+        onClose={() => setDetailEquipment(null)}
+        onBorrow={(eq) => setBorrowEquipment(eq)}
+        onOpenQr={(eq) => setQrEquipment(eq)}
+        onEdit={(eq) => setEditingEquipment(eq)}
+        onViewHistory={(eq) => setHistoryEquipment(eq)}
+        onDelete={(eq) => setEquipmentToDelete(eq)}
+      />
+
       <EquipmentQrModal
         isOpen={Boolean(qrEquipment)}
         equipment={qrEquipment}
         onClose={() => setQrEquipment(null)}
         onShowToast={onShowToast}
+        onRegenerated={async (updated) => {
+          setQrEquipment(updated);
+          await onRefresh();
+        }}
       />
 
       {borrowEquipment && (
@@ -735,100 +773,19 @@ export function OrgEquipmentsTab({
         onClose={() => setIsOrgHistoryOpen(false)}
       />
 
-      {/* QR Code Lookup Modal */}
-      <Modal
-        isOpen={isQrLookupOpen}
-        onClose={() => setIsQrLookupOpen(false)}
-        title="Tra cứu nhanh bằng mã QR"
-        subtitle="Nhập hoặc quét chuỗi mã QR của thiết bị trong tổ chức"
-        icon="qr_code"
-        iconTone="brand"
-        maxWidthClass="max-w-md"
-        footer={
-          <Button variant="outlined" onClick={() => setIsQrLookupOpen(false)}>
-            Đóng
-          </Button>
-        }
-      >
-        <div className="space-y-4">
-          <form onSubmit={handleQrLookup} className="flex gap-2 items-end">
-            <div className="flex-1">
-              <TextField
-                label="Mã QR thiết bị"
-                value={qrLookupCode}
-                onChange={(e) => {
-                  setQrLookupCode(e.target.value);
-                  if (qrLookupError) setQrLookupError(null);
-                }}
-                placeholder="Dán mã QR UUID…"
-                leadingIcon="qr_code"
-              />
-            </div>
-            <Button
-              type="submit"
-              variant="filled"
-              icon="search"
-              loading={qrLookupLoading}
-            >
-              Tra cứu
-            </Button>
-          </form>
-
-          {qrLookupError && (
-            <div className="rounded-xl border border-[var(--color-danger-border)] bg-[var(--color-danger-bg)] p-3 text-xs text-[var(--color-danger-ink)]">
-              {qrLookupError}
-            </div>
-          )}
-
-          {qrLookupResult && (
-            <div className="rounded-xl border border-[var(--color-success-border)] bg-[var(--color-brand-soft)]/30 p-4 space-y-2.5">
-              <div className="flex items-start justify-between gap-2">
-                <div>
-                  <div className="text-sm font-bold text-[var(--color-ink)]">
-                    {qrLookupResult.name}
-                  </div>
-                  <div className="text-xs text-[var(--color-ink-muted)]">
-                    {qrLookupResult.laboratory_name}
-                    {qrLookupResult.category_name
-                      ? ` · ${qrLookupResult.category_name}`
-                      : ""}
-                  </div>
-                </div>
-                <Badge tone={getStatusBadge(qrLookupResult.status).tone}>
-                  {getStatusBadge(qrLookupResult.status).label}
-                </Badge>
-              </div>
-              <div className="text-xs text-[var(--color-ink-secondary)]">
-                Khả dụng:{" "}
-                <strong>
-                  {qrLookupResult.available_quantity} /{" "}
-                  {qrLookupResult.quantity}
-                </strong>
-              </div>
-              <div className="flex justify-end pt-1">
-                {(() => {
-                  const qrBorrowCheck = getBorrowEligibility(qrLookupResult);
-                  return (
-                    <Button
-                      variant="filled"
-                      size="sm"
-                      icon="swap_horiz"
-                      disabled={!qrBorrowCheck.canBorrow}
-                      title={qrBorrowCheck.reason}
-                      onClick={() => {
-                        setIsQrLookupOpen(false);
-                        setBorrowEquipment(qrLookupResult);
-                      }}
-                    >
-                      Mượn thiết bị
-                    </Button>
-                  );
-                })()}
-              </div>
-            </div>
-          )}
-        </div>
-      </Modal>
+      {/* Real QR Scanner Modal (Camera / Image / Manual) */}
+      <EquipmentQrScannerModal
+        isOpen={isQrScannerOpen}
+        organizationId={organizationId}
+        onClose={() => setIsQrScannerOpen(false)}
+        onShowToast={onShowToast}
+        onBorrow={(eq) => setBorrowEquipment(eq)}
+        onViewDetail={(eq) => setDetailEquipment(eq)}
+        onEdit={(eq) => setEditingEquipment(eq)}
+        onChanged={async () => {
+          await Promise.all([onRefresh(), onRefreshBorrows()]);
+        }}
+      />
 
       <ConfirmDialog
         isOpen={Boolean(equipmentToDelete)}

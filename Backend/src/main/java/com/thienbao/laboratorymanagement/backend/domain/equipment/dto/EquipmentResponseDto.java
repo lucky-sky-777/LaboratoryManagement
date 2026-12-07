@@ -30,6 +30,8 @@ import java.time.Instant;
 		"quantity",
 		"available_quantity",
 		"borrowed_quantity",
+		"maintenance_quantity",
+		"broken_quantity",
 		"status",
 		"qr_code",
 		"can_manage",
@@ -83,6 +85,12 @@ public class EquipmentResponseDto {
 
 	@JsonProperty("borrowed_quantity")
 	Integer borrowedQuantity;
+
+	@JsonProperty("maintenance_quantity")
+	Integer maintenanceQuantity;
+
+	@JsonProperty("broken_quantity")
+	Integer brokenQuantity;
 
 	@JsonProperty("status")
 	Equipment.Status status;

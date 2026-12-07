@@ -6,6 +6,7 @@ import type {
 } from "../types/OrganizationType";
 import {
   Button,
+  ConfirmDialog,
   EmptyState,
   Icon,
   IconButton,
@@ -50,6 +51,8 @@ export function CategoryManagerModal({
   const [newName, setNewName] = useState("");
   const [editingId, setEditingId] = useState<number | null>(null);
   const [editingName, setEditingName] = useState("");
+  const [categoryToDelete, setCategoryToDelete] =
+    useState<EquipmentCategoryResponse | null>(null);
   const [busy, setBusy] = useState(false);
 
   const labCategories = useMemo(
@@ -115,17 +118,18 @@ export function CategoryManagerModal({
     }
   };
 
-  const handleDelete = async (cat: EquipmentCategoryResponse) => {
-    if (!selectedLabId) return;
+  const handleConfirmDelete = async () => {
+    if (!selectedLabId || !categoryToDelete) return;
     setBusy(true);
     try {
       const res = await EquipmentCategoryApi.delete(
         organizationId,
         Number(selectedLabId),
-        cat.id
+        categoryToDelete.id
       );
       if (res.success) {
-        onShowToast(`Đã xóa danh mục "${cat.name}".`, "info");
+        onShowToast(`Đã xóa danh mục "${categoryToDelete.name}".`, "info");
+        setCategoryToDelete(null);
         await onUpdated();
       } else {
         onShowToast(res.message || "Xóa danh mục thất bại.", "error");
@@ -141,6 +145,7 @@ export function CategoryManagerModal({
   };
 
   return (
+    <>
     <Modal
       isOpen={isOpen}
       onClose={onClose}
@@ -266,7 +271,7 @@ export function CategoryManagerModal({
                               icon="delete"
                               size="sm"
                               disabled={busy}
-                              onClick={() => handleDelete(cat)}
+                              onClick={() => setCategoryToDelete(cat)}
                               ariaLabel="Xóa danh mục"
                               title="Xóa danh mục"
                               className="text-[var(--color-danger-ink)] hover:bg-[var(--color-danger-bg)]"
@@ -287,5 +292,19 @@ export function CategoryManagerModal({
         )}
       </div>
     </Modal>
+
+    <ConfirmDialog
+      isOpen={Boolean(categoryToDelete)}
+      onClose={() => setCategoryToDelete(null)}
+      onConfirm={handleConfirmDelete}
+      title="Xác nhận xóa danh mục"
+      description={`Bạn có chắc chắn muốn xóa danh mục "${
+        categoryToDelete?.name || ""
+      }"?\nCác thiết bị thuộc danh mục này sẽ không bị xóa và chuyển sang Không phân loại.`}
+      confirmLabel="Xóa danh mục"
+      tone="danger"
+      loading={busy}
+    />
+    </>
   );
 }

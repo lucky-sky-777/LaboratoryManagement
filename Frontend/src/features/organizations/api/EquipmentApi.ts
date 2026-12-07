@@ -41,6 +41,14 @@ export class EquipmentApi {
     );
   }
 
+  public static async getByQrCodeGlobal(
+    qrCode: string
+  ): Promise<ResponseDTO<EquipmentResponse>> {
+    return HttpService.get<ResponseDTO<EquipmentResponse>>(
+      `/api/equipments/qr/${encodeURIComponent(qrCode)}`
+    );
+  }
+
   public static async create(
     orgId: number,
     labId: number,
@@ -73,6 +81,32 @@ export class EquipmentApi {
     return HttpService.patch<ResponseDTO<EquipmentResponse>>(
       `/api/organizations/${orgId}/laboratories/${labId}/equipments/${equipmentId}/status`,
       { status }
+    );
+  }
+
+  public static async updateStatusBreakdown(
+    orgId: number,
+    labId: number,
+    equipmentId: number,
+    payload: {
+      status?: EquipmentStatus;
+      maintenance_quantity?: number;
+      broken_quantity?: number;
+    }
+  ): Promise<ResponseDTO<EquipmentResponse>> {
+    return HttpService.patch<ResponseDTO<EquipmentResponse>>(
+      `/api/organizations/${orgId}/laboratories/${labId}/equipments/${equipmentId}/status`,
+      payload
+    );
+  }
+
+  public static async regenerateQrCode(
+    orgId: number,
+    labId: number,
+    equipmentId: number
+  ): Promise<ResponseDTO<EquipmentResponse>> {
+    return HttpService.post<ResponseDTO<EquipmentResponse>>(
+      `/api/organizations/${orgId}/laboratories/${labId}/equipments/${equipmentId}/qr/regenerate`
     );
   }
 

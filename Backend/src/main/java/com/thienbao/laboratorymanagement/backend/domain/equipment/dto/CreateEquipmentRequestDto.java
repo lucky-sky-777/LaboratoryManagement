@@ -35,7 +35,4 @@ public class CreateEquipmentRequestDto {
 	@JsonProperty("quantity")
 	Integer quantity;
 
-	@JsonProperty("status")
-	Equipment.Status status;
-
 }

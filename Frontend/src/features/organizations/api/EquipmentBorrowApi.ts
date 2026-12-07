@@ -84,11 +84,23 @@ export class EquipmentBorrowApi {
   public static async returnEquipment(
     orgId: number,
     borrowId: number,
-    equipmentStatus?: EquipmentStatus
+    options?:
+      | EquipmentStatus
+      | {
+          equipment_status?: EquipmentStatus;
+          maintenance_quantity?: number;
+          broken_quantity?: number;
+        }
   ): Promise<ResponseDTO<EquipmentBorrowResponse>> {
+    const body =
+      typeof options === "string"
+        ? { equipment_status: options }
+        : options
+        ? options
+        : undefined;
     return HttpService.post<ResponseDTO<EquipmentBorrowResponse>>(
       `/api/organizations/${orgId}/borrows/${borrowId}/return`,
-      equipmentStatus ? { equipment_status: equipmentStatus } : undefined
+      body
     );
   }
 }

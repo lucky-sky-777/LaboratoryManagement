@@ -18,7 +18,7 @@ export const GoogleSignInButton: React.FC<GoogleSignInButtonProps> = ({
     if (disabled || isLoading) return;
     setIsLoading(true);
 
-    const apiUrl = import.meta.env.VITE_API_URL || "http://localhost:8080";
+    const apiUrl = import.meta.env.VITE_API_URL ?? "";
     const form = document.createElement("form");
     form.method = "POST";
     form.action = `${apiUrl}/api/auth/google/signin`;

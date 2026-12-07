@@ -29,7 +29,4 @@ public class CreateLaboratoryRequestDto {
 	@JsonProperty(value = "location")
 	String location;
 
-	@JsonProperty(value = "status")
-	Laboratory.Status status;
-
 }

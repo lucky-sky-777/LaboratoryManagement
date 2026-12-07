@@ -35,6 +35,12 @@ public class UpdateEquipmentRequestDto {
 	@JsonProperty("quantity")
 	Integer quantity;
 
+	@JsonProperty("maintenance_quantity")
+	Integer maintenanceQuantity;
+
+	@JsonProperty("broken_quantity")
+	Integer brokenQuantity;
+
 	@JsonProperty("status")
 	Equipment.Status status;
 

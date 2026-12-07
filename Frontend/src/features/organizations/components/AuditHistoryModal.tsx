@@ -54,6 +54,11 @@ const ACTION_META: Record<
     tone: "info",
     icon: "sliders",
   },
+  EQUIPMENT_QR_REGENERATED: {
+    label: "Cấp lại mã QR thiết bị",
+    tone: "warning",
+    icon: "qr_code",
+  },
   EQUIPMENT_DELETED: {
     label: "Xóa thiết bị",
     tone: "danger",
@@ -152,8 +157,11 @@ const FIELD_LABELS: Record<string, string> = {
   name: "Tên thiết bị",
   status: "Trạng thái",
   quantity: "Số lượng",
+  maintenance_quantity: "SL bảo trì",
+  broken_quantity: "SL hư hỏng",
   tracking_type: "Hình thức theo dõi",
   category_id: "Danh mục",
+  qr_code: "Mã QR",
   start_at: "Bắt đầu",
   end_at: "Kết thúc / Hẹn trả",
   reject_reason: "Lý do từ chối",

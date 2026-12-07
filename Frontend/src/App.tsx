@@ -1,5 +1,6 @@
 import { BrowserRouter, Routes, Route, Navigate } from "react-router";
 import HomePage from "./features/home/pages/HomePage";
+import { QrEquipmentPage } from "./features/organizations/pages/QrEquipmentPage";
 import SignInPage from "./features/auth/pages/SignInPage";
 import SignUpPage from "./features/auth/pages/SignUpPage";
 import OAuth2RedirectPage from "./features/auth/pages/OAuth2RedirectPage";
@@ -32,6 +33,7 @@ function App() {
 						<Route path="/join-requests" element={<Navigate to="/requests" replace />} />
 						<Route path="/settings" element={<HomePage />} />
 						<Route path="/profile" element={<HomePage />} />
+						<Route path="/qr/:qrCode" element={<QrEquipmentPage />} />
 					</Route>
 
 					{/* Điều hướng các đường dẫn không tồn tại */}

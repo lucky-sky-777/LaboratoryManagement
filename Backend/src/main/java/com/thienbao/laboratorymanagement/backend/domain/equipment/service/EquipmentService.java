@@ -34,6 +34,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
+import java.util.UUID;
 import java.util.stream.Collectors;
 
 @FieldDefaults(level = AccessLevel.PRIVATE, makeFinal = true)
@@ -81,7 +82,16 @@ public class EquipmentService {
 		String q = keyword != null ? keyword.trim().toLowerCase(Locale.ROOT) : "";
 		List<Equipment> filtered = equipments.stream()
 				.filter(eq -> categoryId == null || (eq.getCategory() != null && Objects.equals(eq.getCategory().getId(), categoryId)))
-				.filter(eq -> status == null || eq.getStatus() == status)
+				.filter(eq -> {
+					if (status == null) return true;
+					if (status == Equipment.Status.MAINTENANCE) {
+						return eq.getStatus() == Equipment.Status.MAINTENANCE || eq.getSafeMaintenanceQuantity() > 0;
+					}
+					if (status == Equipment.Status.BROKEN) {
+						return eq.getStatus() == Equipment.Status.BROKEN || eq.getSafeBrokenQuantity() > 0;
+					}
+					return eq.getStatus() == status;
+				})
 				.filter(eq -> {
 					if (q.isEmpty()) return true;
 					boolean matchName = eq.getName().toLowerCase(Locale.ROOT).contains(q);
@@ -116,6 +126,54 @@ public class EquipmentService {
 						"Equipment not found for QR code: " + qrCode.trim()
 				));
 		return enrichDto(equipment, orgId, currentUserId);
+	}
+
+	@Transactional(readOnly = true)
+	public EquipmentResponseDto getEquipmentByQrCodeGlobal(String qrCode, Long currentUserId) {
+		if (qrCode == null || qrCode.isBlank()) {
+			throw new GlobalException(GlobalException.Type.INVALID_REQUEST, "QR code must not be empty");
+		}
+		Equipment equipment = equipmentRepository
+				.findByQrCode(qrCode.trim())
+				.orElseThrow(() -> new GlobalException(
+						GlobalException.Type.NOT_FOUND,
+						"Equipment not found for QR code: " + qrCode.trim()
+				));
+		Long orgId = equipment.getLaboratory().getOrganization().getId();
+		requireOrgMember(orgId, currentUserId);
+		return enrichDto(equipment, orgId, currentUserId);
+	}
+
+	@Transactional
+	public EquipmentResponseDto regenerateQrCode(
+			Long orgId,
+			Long labId,
+			Long equipmentId,
+			Long currentUserId
+	) {
+		organizationService.throwIfNotExistsById(orgId);
+		Laboratory laboratory = laboratoryService.findByIdAndOrganizationIdOrThrow(labId, orgId);
+		laboratoryManagerService.requireLabOrOrgManager(orgId, labId, currentUserId);
+
+		Equipment equipment = findByIdAndLaboratoryIdOrThrow(equipmentId, labId);
+		String oldQrCode = equipment.getQrCode();
+		String newQrCode = UUID.randomUUID().toString();
+		equipment.setQrCode(newQrCode);
+
+		Equipment saved = equipmentRepository.save(equipment);
+		User actor = userService.findByIdOrThrow(currentUserId);
+		auditLogService.record(
+				laboratory.getOrganization(),
+				laboratory,
+				actor,
+				"EQUIPMENT_QR_REGENERATED",
+				"EQUIPMENT",
+				saved.getId(),
+				Map.of("qr_code", oldQrCode),
+				Map.of("qr_code", newQrCode)
+		);
+
+		return enrichDto(saved, orgId, currentUserId);
 	}
 
 	@Transactional
@@ -158,14 +216,6 @@ public class EquipmentService {
 			category = equipmentCategoryService.findByIdAndLaboratoryIdOrThrow(request.getCategoryId(), labId);
 		}
 
-		Equipment.Status initialStatus = request.getStatus() != null ? request.getStatus() : Equipment.Status.AVAILABLE;
-		if (initialStatus == Equipment.Status.BORROWED) {
-			throw new GlobalException(
-					GlobalException.Type.INVALID_REQUEST,
-					"New equipment cannot be created directly in BORROWED status"
-			);
-		}
-
 		Equipment equipment = Equipment.create(
 				laboratory,
 				category,
@@ -173,7 +223,7 @@ public class EquipmentService {
 				normalizeOptionalText(request.getDescription()),
 				trackingType,
 				quantity,
-				initialStatus
+				Equipment.Status.AVAILABLE
 		);
 
 		Equipment saved = equipmentRepository.save(equipment);
@@ -212,6 +262,8 @@ public class EquipmentService {
 		Map<String, Object> oldSnapshot = snapshotEquipment(equipment);
 		Equipment.Status oldStatus = equipment.getStatus();
 		Integer oldQuantity = equipment.getQuantity();
+		int oldMaintenance = equipment.getSafeMaintenanceQuantity();
+		int oldBroken = equipment.getSafeBrokenQuantity();
 
 		if (request.getName() != null) {
 			if (request.getName().isBlank()) {
@@ -233,6 +285,7 @@ public class EquipmentService {
 
 		long heldQty = equipmentBorrowRepository.sumQuantityByEquipmentIdAndStatusIn(equipmentId, HELD_BORROW_STATUSES);
 
+		int targetQuantity = equipment.getQuantity();
 		if (request.getQuantity() != null) {
 			if (equipment.getTrackingType() == Equipment.TrackingType.INDIVIDUAL && request.getQuantity() != 1) {
 				throw new GlobalException(
@@ -249,44 +302,109 @@ public class EquipmentService {
 						"Equipment quantity cannot be less than currently borrowed quantity (" + heldQty + ")"
 				);
 			}
-			equipment.setQuantity(request.getQuantity());
+			targetQuantity = request.getQuantity();
 		}
 
-		int targetQuantity = equipment.getQuantity();
-		if (request.getStatus() != null) {
-			Equipment.Status nextStatus = request.getStatus();
-			if (nextStatus == Equipment.Status.BORROWED
-					&& (heldQty == 0 || (equipment.getTrackingType() == Equipment.TrackingType.QUANTITY && heldQty < targetQuantity))) {
-				throw new GlobalException(
-						GlobalException.Type.INVALID_REQUEST,
-						"Equipment status BORROWED is managed automatically by active borrow hand-overs"
-				);
+		if (equipment.getTrackingType() == Equipment.TrackingType.INDIVIDUAL) {
+			equipment.setQuantity(targetQuantity);
+			if (request.getStatus() != null) {
+				Equipment.Status nextStatus = request.getStatus();
+				if (nextStatus == Equipment.Status.BORROWED && heldQty == 0) {
+					throw new GlobalException(
+							GlobalException.Type.INVALID_REQUEST,
+							"Equipment status BORROWED is managed automatically by active borrow hand-overs"
+					);
+				}
+				if (nextStatus == Equipment.Status.AVAILABLE && heldQty > 0) {
+					throw new GlobalException(
+							GlobalException.Type.INVALID_REQUEST,
+							"Cannot mark equipment AVAILABLE while all units are actively handed over"
+					);
+				}
+				if ((nextStatus == Equipment.Status.MAINTENANCE || nextStatus == Equipment.Status.BROKEN) && heldQty > 0) {
+					throw new GlobalException(
+							GlobalException.Type.INVALID_REQUEST,
+							"Cannot mark actively borrowed individual equipment as " + nextStatus + " before return"
+					);
+				}
+				equipment.setMaintenanceQuantity(nextStatus == Equipment.Status.MAINTENANCE ? 1 : 0);
+				equipment.setBrokenQuantity(nextStatus == Equipment.Status.BROKEN ? 1 : 0);
+				equipment.setStatus(nextStatus);
 			}
-			if (nextStatus == Equipment.Status.AVAILABLE
-					&& ((equipment.getTrackingType() == Equipment.TrackingType.INDIVIDUAL && heldQty > 0)
-					|| (equipment.getTrackingType() == Equipment.TrackingType.QUANTITY && heldQty >= targetQuantity))) {
-				throw new GlobalException(
-						GlobalException.Type.INVALID_REQUEST,
-						"Cannot mark equipment AVAILABLE while all units are actively handed over"
-				);
+		} else {
+			boolean hasQuantityBreakdown = request.getMaintenanceQuantity() != null || request.getBrokenQuantity() != null;
+			if (hasQuantityBreakdown) {
+				int nextMaint = request.getMaintenanceQuantity() != null
+						? request.getMaintenanceQuantity()
+						: equipment.getSafeMaintenanceQuantity();
+				int nextBroken = request.getBrokenQuantity() != null
+						? request.getBrokenQuantity()
+						: equipment.getSafeBrokenQuantity();
+				if (nextMaint < 0 || nextBroken < 0) {
+					throw new GlobalException(
+							GlobalException.Type.INVALID_REQUEST,
+							"Maintenance and broken quantities must be >= 0"
+					);
+				}
+				if (heldQty + nextMaint + nextBroken > targetQuantity) {
+					throw new GlobalException(
+							GlobalException.Type.INVALID_REQUEST,
+							"Borrowed (" + heldQty + "), maintenance (" + nextMaint + "), and broken (" + nextBroken
+									+ ") quantities cannot exceed total quantity (" + targetQuantity + ")"
+					);
+				}
+				equipment.setQuantity(targetQuantity);
+				equipment.setMaintenanceQuantity(nextMaint);
+				equipment.setBrokenQuantity(nextBroken);
+				equipment.syncStatusFromQuantities(heldQty);
+			} else if (request.getStatus() != null) {
+				Equipment.Status nextStatus = request.getStatus();
+				if (nextStatus == Equipment.Status.BORROWED && (heldQty == 0 || heldQty < targetQuantity)) {
+					throw new GlobalException(
+							GlobalException.Type.INVALID_REQUEST,
+							"Equipment status BORROWED is managed automatically by active borrow hand-overs"
+					);
+				}
+				if (nextStatus == Equipment.Status.AVAILABLE && heldQty >= targetQuantity) {
+					throw new GlobalException(
+							GlobalException.Type.INVALID_REQUEST,
+							"Cannot mark equipment AVAILABLE while all units are actively handed over"
+					);
+				}
+				if (nextStatus == Equipment.Status.AVAILABLE) {
+					equipment.setMaintenanceQuantity(0);
+					equipment.setBrokenQuantity(0);
+				} else if (nextStatus == Equipment.Status.MAINTENANCE) {
+					equipment.setMaintenanceQuantity((int) Math.max(0L, targetQuantity - heldQty));
+					equipment.setBrokenQuantity(0);
+				} else if (nextStatus == Equipment.Status.BROKEN) {
+					equipment.setBrokenQuantity((int) Math.max(0L, targetQuantity - heldQty));
+					equipment.setMaintenanceQuantity(0);
+				}
+				equipment.setQuantity(targetQuantity);
+				equipment.syncStatusFromQuantities(heldQty);
+			} else {
+				int currentMaint = equipment.getSafeMaintenanceQuantity();
+				int currentBroken = equipment.getSafeBrokenQuantity();
+				if (heldQty + currentMaint + currentBroken > targetQuantity) {
+					throw new GlobalException(
+							GlobalException.Type.INVALID_REQUEST,
+							"Equipment quantity cannot be less than borrowed (" + heldQty + "), maintenance ("
+									+ currentMaint + "), and broken (" + currentBroken + ") quantities"
+					);
+				}
+				equipment.setQuantity(targetQuantity);
+				equipment.syncStatusFromQuantities(heldQty);
 			}
-			if ((nextStatus == Equipment.Status.MAINTENANCE || nextStatus == Equipment.Status.BROKEN)
-					&& equipment.getTrackingType() == Equipment.TrackingType.INDIVIDUAL && heldQty > 0) {
-				throw new GlobalException(
-						GlobalException.Type.INVALID_REQUEST,
-						"Cannot mark actively borrowed individual equipment as " + nextStatus + " before return"
-				);
-			}
-			equipment.setStatus(nextStatus);
-		} else if (equipment.getStatus() == Equipment.Status.BORROWED && targetQuantity > heldQty) {
-			equipment.setStatus(Equipment.Status.AVAILABLE);
 		}
 
 		Equipment saved = equipmentRepository.save(equipment);
 		User actor = userService.findByIdOrThrow(currentUserId);
 
 		String action = "EQUIPMENT_UPDATED";
-		if (oldStatus != saved.getStatus()) {
+		if (oldStatus != saved.getStatus()
+				|| oldMaintenance != saved.getSafeMaintenanceQuantity()
+				|| oldBroken != saved.getSafeBrokenQuantity()) {
 			action = "EQUIPMENT_STATUS_CHANGED";
 		} else if (!Objects.equals(oldQuantity, saved.getQuantity())) {
 			action = "EQUIPMENT_QUANTITY_CHANGED";
@@ -369,8 +487,12 @@ public class EquipmentService {
 		boolean canManage = laboratoryManagerService.isLabOrOrgManager(orgId, equipment.getLaboratory().getId(), currentUserId);
 		EquipmentResponseDto dto = equipmentMapper.toDto(equipment);
 		int borrowed = (int) Math.min(Integer.MAX_VALUE, heldQty);
+		int maint = equipment.getSafeMaintenanceQuantity();
+		int broken = equipment.getSafeBrokenQuantity();
 		dto.setBorrowedQuantity(borrowed);
-		dto.setAvailableQuantity(Math.max(0, equipment.getQuantity() - borrowed));
+		dto.setMaintenanceQuantity(maint);
+		dto.setBrokenQuantity(broken);
+		dto.setAvailableQuantity(Math.max(0, equipment.getUsableQuantity() - borrowed));
 		dto.setCanManage(canManage);
 		return dto;
 	}
@@ -401,7 +523,9 @@ public class EquipmentService {
 			EquipmentResponseDto dto = equipmentMapper.toDto(eq);
 			int borrowed = borrowedByEquipment.getOrDefault(eq.getId(), 0);
 			dto.setBorrowedQuantity(borrowed);
-			dto.setAvailableQuantity(Math.max(0, eq.getQuantity() - borrowed));
+			dto.setMaintenanceQuantity(eq.getSafeMaintenanceQuantity());
+			dto.setBrokenQuantity(eq.getSafeBrokenQuantity());
+			dto.setAvailableQuantity(Math.max(0, eq.getUsableQuantity() - borrowed));
 			dto.setCanManage(isOrgManager || managedLabIds.contains(eq.getLaboratory().getId()));
 			return dto;
 		}).toList();
@@ -412,6 +536,8 @@ public class EquipmentService {
 		map.put("name", eq.getName());
 		map.put("status", eq.getStatus() != null ? eq.getStatus().name() : null);
 		map.put("quantity", eq.getQuantity());
+		map.put("maintenance_quantity", eq.getSafeMaintenanceQuantity());
+		map.put("broken_quantity", eq.getSafeBrokenQuantity());
 		map.put("tracking_type", eq.getTrackingType() != null ? eq.getTrackingType().name() : null);
 		map.put("category_id", eq.getCategory() != null ? eq.getCategory().getId() : null);
 		return map;

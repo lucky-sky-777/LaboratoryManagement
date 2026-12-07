@@ -27,9 +27,11 @@ import org.mapstruct.factory.Mappers;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
+import java.util.Map;
 import java.util.Optional;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
@@ -121,8 +123,80 @@ class EquipmentServiceTest {
 		assertEquals(300L, dto.getId());
 		assertEquals(1, dto.getQuantity());
 		assertEquals(1, dto.getAvailableQuantity());
+		assertEquals(Equipment.Status.AVAILABLE, dto.getStatus());
 		assertNotNull(dto.getQrCode());
 		verify(auditLogService).record(eq(organization), eq(laboratory), eq(manager), eq("EQUIPMENT_CREATED"), eq("EQUIPMENT"), eq(300L), eq(null), any());
+	}
+
+	@Test
+	void getEquipmentByQrCodeGlobal_memberSuccess_nonMemberForbidden_missingNotFound() {
+		Equipment eq = Equipment.builder()
+				.id(310L)
+				.laboratory(laboratory)
+				.name("Spectrometer")
+				.trackingType(Equipment.TrackingType.INDIVIDUAL)
+				.quantity(1)
+				.status(Equipment.Status.AVAILABLE)
+				.qrCode("qr-spec-310")
+				.build();
+
+		when(equipmentRepository.findByQrCode("qr-spec-310")).thenReturn(Optional.of(eq));
+		when(organizationUserService.isUserInOrganization(10L, 1L)).thenReturn(true);
+		when(equipmentBorrowRepository.sumQuantityByEquipmentIdAndStatusIn(eq(310L), any())).thenReturn(0L);
+		when(laboratoryManagerService.isLabOrOrgManager(10L, 100L, 1L)).thenReturn(true);
+
+		EquipmentResponseDto found = equipmentService.getEquipmentByQrCodeGlobal("qr-spec-310", 1L);
+		assertEquals(310L, found.getId());
+		assertEquals(10L, found.getOrganizationId());
+		assertEquals("qr-spec-310", found.getQrCode());
+
+		when(organizationUserService.isUserInOrganization(10L, 99L)).thenReturn(false);
+		GlobalException forbidden = assertThrows(
+				GlobalException.class,
+				() -> equipmentService.getEquipmentByQrCodeGlobal("qr-spec-310", 99L)
+		);
+		assertEquals(403, forbidden.getCode());
+
+		when(equipmentRepository.findByQrCode("missing-qr")).thenReturn(Optional.empty());
+		GlobalException notFound = assertThrows(
+				GlobalException.class,
+				() -> equipmentService.getEquipmentByQrCodeGlobal("missing-qr", 1L)
+		);
+		assertEquals(404, notFound.getCode());
+	}
+
+	@Test
+	void regenerateQrCode_updatesQrCodeAndRecordsAudit() {
+		Equipment eq = Equipment.builder()
+				.id(311L)
+				.laboratory(laboratory)
+				.name("pH Meter")
+				.trackingType(Equipment.TrackingType.INDIVIDUAL)
+				.quantity(1)
+				.status(Equipment.Status.AVAILABLE)
+				.qrCode("old-qr-311")
+				.build();
+
+		when(laboratoryService.findByIdAndOrganizationIdOrThrow(100L, 10L)).thenReturn(laboratory);
+		when(equipmentRepository.findByIdAndLaboratoryId(311L, 100L)).thenReturn(Optional.of(eq));
+		when(equipmentRepository.save(any(Equipment.class))).thenAnswer(inv -> inv.getArgument(0));
+		when(userService.findByIdOrThrow(1L)).thenReturn(manager);
+		when(equipmentBorrowRepository.sumQuantityByEquipmentIdAndStatusIn(eq(311L), any())).thenReturn(0L);
+		when(laboratoryManagerService.isLabOrOrgManager(10L, 100L, 1L)).thenReturn(true);
+
+		EquipmentResponseDto updated = equipmentService.regenerateQrCode(10L, 100L, 311L, 1L);
+		assertNotNull(updated.getQrCode());
+		assertNotEquals("old-qr-311", updated.getQrCode());
+		verify(auditLogService).record(
+				eq(organization),
+				eq(laboratory),
+				eq(manager),
+				eq("EQUIPMENT_QR_REGENERATED"),
+				eq("EQUIPMENT"),
+				eq(311L),
+				eq(Map.of("qr_code", "old-qr-311")),
+				eq(Map.of("qr_code", updated.getQrCode()))
+		);
 	}
 
 	@Test
@@ -221,6 +295,127 @@ class EquipmentServiceTest {
 				1L
 		));
 		assertEquals(400, ex.getCode());
+	}
+
+	@Test
+	void updateEquipment_quantityPartialMaintenanceAndBrokenKeepsRemainingAvailable() {
+		Equipment eq = Equipment.builder()
+				.id(305L)
+				.laboratory(laboratory)
+				.name("Pipette Set")
+				.trackingType(Equipment.TrackingType.QUANTITY)
+				.quantity(10)
+				.maintenanceQuantity(0)
+				.brokenQuantity(0)
+				.status(Equipment.Status.AVAILABLE)
+				.qrCode("qr-pipette")
+				.build();
+
+		when(laboratoryService.findByIdAndOrganizationIdOrThrow(100L, 10L)).thenReturn(laboratory);
+		when(equipmentRepository.findByIdAndLaboratoryId(305L, 100L)).thenReturn(Optional.of(eq));
+		when(equipmentBorrowRepository.sumQuantityByEquipmentIdAndStatusIn(eq(305L), any())).thenReturn(2L);
+		when(equipmentRepository.save(any(Equipment.class))).thenAnswer(inv -> inv.getArgument(0));
+		when(userService.findByIdOrThrow(1L)).thenReturn(manager);
+		when(laboratoryManagerService.isLabOrOrgManager(10L, 100L, 1L)).thenReturn(true);
+
+		EquipmentResponseDto updated = equipmentService.updateEquipment(
+				10L,
+				100L,
+				305L,
+				UpdateEquipmentRequestDto.builder()
+						.maintenanceQuantity(2)
+						.brokenQuantity(1)
+						.build(),
+				1L
+		);
+
+		assertEquals(Equipment.Status.AVAILABLE, updated.getStatus());
+		assertEquals(10, updated.getQuantity());
+		assertEquals(2, updated.getBorrowedQuantity());
+		assertEquals(2, updated.getMaintenanceQuantity());
+		assertEquals(1, updated.getBrokenQuantity());
+		assertEquals(5, updated.getAvailableQuantity());
+		verify(auditLogService).record(eq(organization), eq(laboratory), eq(manager), eq("EQUIPMENT_STATUS_CHANGED"), eq("EQUIPMENT"), eq(305L), any(), any());
+	}
+
+	@Test
+	void updateEquipment_quantityBreakdownExceedingTotalThrows() {
+		Equipment eq = Equipment.builder()
+				.id(306L)
+				.laboratory(laboratory)
+				.name("Flask 250ml")
+				.trackingType(Equipment.TrackingType.QUANTITY)
+				.quantity(10)
+				.maintenanceQuantity(0)
+				.brokenQuantity(0)
+				.status(Equipment.Status.AVAILABLE)
+				.qrCode("qr-flask")
+				.build();
+
+		when(laboratoryService.findByIdAndOrganizationIdOrThrow(100L, 10L)).thenReturn(laboratory);
+		when(equipmentRepository.findByIdAndLaboratoryId(306L, 100L)).thenReturn(Optional.of(eq));
+		when(equipmentBorrowRepository.sumQuantityByEquipmentIdAndStatusIn(eq(306L), any())).thenReturn(4L);
+
+		GlobalException ex = assertThrows(GlobalException.class, () -> equipmentService.updateEquipment(
+				10L,
+				100L,
+				306L,
+				UpdateEquipmentRequestDto.builder()
+						.maintenanceQuantity(4)
+						.brokenQuantity(3)
+						.build(),
+				1L
+		));
+		assertEquals(400, ex.getCode());
+	}
+
+	@Test
+	void updateEquipment_quantityAllNonBorrowedMaintenanceSetsMaintenanceOrBorrowed() {
+		Equipment eq = Equipment.builder()
+				.id(307L)
+				.laboratory(laboratory)
+				.name("Multimeter")
+				.trackingType(Equipment.TrackingType.QUANTITY)
+				.quantity(5)
+				.maintenanceQuantity(0)
+				.brokenQuantity(0)
+				.status(Equipment.Status.AVAILABLE)
+				.qrCode("qr-mm")
+				.build();
+
+		when(laboratoryService.findByIdAndOrganizationIdOrThrow(100L, 10L)).thenReturn(laboratory);
+		when(equipmentRepository.findByIdAndLaboratoryId(307L, 100L)).thenReturn(Optional.of(eq));
+		when(equipmentBorrowRepository.sumQuantityByEquipmentIdAndStatusIn(eq(307L), any())).thenReturn(0L);
+		when(equipmentRepository.save(any(Equipment.class))).thenAnswer(inv -> inv.getArgument(0));
+		when(userService.findByIdOrThrow(1L)).thenReturn(manager);
+		when(laboratoryManagerService.isLabOrOrgManager(10L, 100L, 1L)).thenReturn(true);
+
+		EquipmentResponseDto allMaint = equipmentService.updateEquipment(
+				10L,
+				100L,
+				307L,
+				UpdateEquipmentRequestDto.builder()
+						.maintenanceQuantity(3)
+						.brokenQuantity(2)
+						.build(),
+				1L
+		);
+		assertEquals(Equipment.Status.MAINTENANCE, allMaint.getStatus());
+		assertEquals(0, allMaint.getAvailableQuantity());
+
+		when(equipmentBorrowRepository.sumQuantityByEquipmentIdAndStatusIn(eq(307L), any())).thenReturn(1L);
+		EquipmentResponseDto heldAndMaint = equipmentService.updateEquipment(
+				10L,
+				100L,
+				307L,
+				UpdateEquipmentRequestDto.builder()
+						.maintenanceQuantity(2)
+						.brokenQuantity(2)
+						.build(),
+				1L
+		);
+		assertEquals(Equipment.Status.BORROWED, heldAndMaint.getStatus());
+		assertEquals(0, heldAndMaint.getAvailableQuantity());
 	}
 
 }

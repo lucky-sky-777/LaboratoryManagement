@@ -1,6 +1,7 @@
 import { Badge, Icon } from "../../../components/ui";
 import type { OrganizationItemDTO } from "../types/OrganizationType";
 import { getRoleLabel } from "../types/OrganizationType";
+import { formatDateVN } from "../../../utils/dateFormat";
 
 interface OrgOverviewTabProps {
   organization: OrganizationItemDTO;
@@ -103,7 +104,7 @@ export function OrgOverviewTab({
           </div>
           <div className="mt-2 text-xs text-[var(--color-ink-muted)] tabular-nums">
             Gia nhập:{" "}
-            {new Date(organization.user_joined_at).toLocaleDateString("vi-VN")}
+            {formatDateVN(organization.user_joined_at)}
           </div>
         </div>
       </div>
@@ -116,7 +117,7 @@ export function OrgOverviewTab({
           </h2>
           <p className="text-sm text-[var(--color-ink-secondary)] leading-relaxed whitespace-pre-wrap break-words">
             {organization.description ||
-              "Chưa có mô tả chi tiết cho tổ chức này. Quản trị viên có thể cập nhật trong mục Cấu hình tổ chức."}
+              "Chưa có mô tả chi tiết cho tổ chức này. Quản trị viên có thể cập nhật trong tab Cài đặt."}
           </p>
         </section>
 
@@ -171,11 +172,7 @@ export function OrgOverviewTab({
                 Ngày thành lập
               </dt>
               <dd className="font-semibold text-[var(--color-ink)] mt-1 tabular-nums">
-                {new Date(organization.created_at).toLocaleDateString("vi-VN", {
-                  day: "2-digit",
-                  month: "2-digit",
-                  year: "numeric",
-                })}
+                {formatDateVN(organization.created_at)}
               </dd>
             </div>
 

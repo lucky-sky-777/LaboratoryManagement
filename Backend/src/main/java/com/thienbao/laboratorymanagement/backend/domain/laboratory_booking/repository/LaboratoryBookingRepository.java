@@ -4,7 +4,6 @@ import com.thienbao.laboratorymanagement.backend.domain.laboratory_booking.entit
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.stereotype.Repository;
 
-import java.time.Instant;
 import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
@@ -27,8 +26,6 @@ public interface LaboratoryBookingRepository extends JpaRepository<LaboratoryBoo
 	List<LaboratoryBooking> findAllByCreatorIdOrderByCreatedAtDesc(Long creatorId);
 
 	Optional<LaboratoryBooking> findByIdAndLaboratoryOrganizationId(Long id, Long organizationId);
-
-	List<LaboratoryBooking> findAllByStatusAndEndAtBefore(LaboratoryBooking.Status status, Instant now);
 
 	long countByLaboratoryIdAndStatusIn(Long laboratoryId, Collection<LaboratoryBooking.Status> statuses);
 

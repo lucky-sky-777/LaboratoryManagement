@@ -1,6 +1,7 @@
 import { useMemo, useState } from "react";
 import { LaboratoryApi } from "../api/LaboratoryApi";
-import { LaboratoryFormModal } from "./LaboratoryFormModal";
+import { CreateLaboratoryModal } from "./CreateLaboratoryModal";
+import { EditLaboratoryModal } from "./EditLaboratoryModal";
 import { LabManagersModal } from "./LabManagersModal";
 import { BookLaboratoryModal } from "./BookLaboratoryModal";
 import { OrgBookingsTab } from "./OrgBookingsTab";
@@ -75,7 +76,7 @@ export function OrganizationLabsTab({
     "ALL"
   );
 
-  const [isFormOpen, setIsFormOpen] = useState(false);
+  const [isCreateOpen, setIsCreateOpen] = useState(false);
   const [editingLab, setEditingLab] = useState<LaboratoryResponse | null>(null);
   const [bookingLab, setBookingLab] = useState<LaboratoryResponse | null>(null);
   const [managingLabId, setManagingLabId] = useState<number | null>(null);
@@ -123,13 +124,11 @@ export function OrganizationLabsTab({
   }, [labs, statusFilter, searchQuery]);
 
   const handleOpenCreate = () => {
-    setEditingLab(null);
-    setIsFormOpen(true);
+    setIsCreateOpen(true);
   };
 
   const handleOpenEdit = (lab: LaboratoryResponse) => {
     setEditingLab(lab);
-    setIsFormOpen(true);
   };
 
   const handleSaved = async (message: string) => {
@@ -572,17 +571,23 @@ export function OrganizationLabsTab({
         />
       )}
 
-      {/* Create / Edit Modal */}
-      {isFormOpen && (
-        <LaboratoryFormModal
-          key={editingLab ? `edit-${editingLab.id}` : "create"}
-          isOpen={isFormOpen}
+      {/* Create / Edit Modals */}
+      {isCreateOpen && (
+        <CreateLaboratoryModal
+          isOpen={isCreateOpen}
+          organizationId={organizationId}
+          onClose={() => setIsCreateOpen(false)}
+          onSaved={handleSaved}
+        />
+      )}
+
+      {editingLab && (
+        <EditLaboratoryModal
+          key={`edit-${editingLab.id}`}
+          isOpen={Boolean(editingLab)}
           organizationId={organizationId}
           laboratory={editingLab}
-          onClose={() => {
-            setIsFormOpen(false);
-            setEditingLab(null);
-          }}
+          onClose={() => setEditingLab(null)}
           onSaved={handleSaved}
         />
       )}

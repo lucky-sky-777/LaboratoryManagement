@@ -6,7 +6,6 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 
-import java.time.Instant;
 import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
@@ -28,8 +27,6 @@ public interface EquipmentBorrowRepository extends JpaRepository<EquipmentBorrow
 	List<EquipmentBorrow> findAllByEquipmentLaboratoryIdInOrderByCreatedAtDesc(Collection<Long> laboratoryIds);
 
 	Optional<EquipmentBorrow> findByIdAndEquipmentLaboratoryOrganizationId(Long id, Long organizationId);
-
-	List<EquipmentBorrow> findAllByStatusAndEndAtBefore(EquipmentBorrow.Status status, Instant now);
 
 	@Query("""
 			select coalesce(sum(b.quantity), 0)

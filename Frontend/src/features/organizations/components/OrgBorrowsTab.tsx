@@ -79,6 +79,8 @@ export function OrgBorrowsTab({
     useState<EquipmentBorrowResponse | null>(null);
   const [returnedStatus, setReturnedStatus] =
     useState<EquipmentStatus>("AVAILABLE");
+  const [returnMaintQty, setReturnMaintQty] = useState<string>("0");
+  const [returnBrokenQty, setReturnBrokenQty] = useState<string>("0");
 
   const stats = useMemo(() => {
     const pending = borrows.filter((b) => b.status === "PENDING").length;
@@ -426,6 +428,8 @@ export function OrgBorrowsTab({
                           onClick={() => {
                             setReturnTarget(b);
                             setReturnedStatus("AVAILABLE");
+                            setReturnMaintQty("0");
+                            setReturnBrokenQty("0");
                           }}
                         >
                           Xác nhận trả
@@ -524,33 +528,53 @@ export function OrgBorrowsTab({
         iconTone="brand"
         maxWidthClass="max-w-md"
         footer={
-          <>
-            <Button variant="text" onClick={() => setReturnTarget(null)}>
-              Hủy
-            </Button>
-            <Button
-              variant="filled"
-              icon="check"
-              loading={returnTarget !== null && actingId === returnTarget.id}
-              onClick={async () => {
-                if (!returnTarget) return;
-                const id = returnTarget.id;
-                setReturnTarget(null);
-                await runAction(
-                  id,
-                  () =>
-                    EquipmentBorrowApi.returnEquipment(
-                      organizationId,
+          (() => {
+            const isQuantityBorrow =
+              returnTarget?.equipment_tracking_type === "QUANTITY";
+            const mQty = Math.max(0, Math.floor(Number(returnMaintQty) || 0));
+            const bQty = Math.max(0, Math.floor(Number(returnBrokenQty) || 0));
+            const invalidBreakdown =
+              isQuantityBorrow &&
+              returnTarget !== null &&
+              mQty + bQty > returnTarget.quantity;
+
+            return (
+              <>
+                <Button variant="text" onClick={() => setReturnTarget(null)}>
+                  Hủy
+                </Button>
+                <Button
+                  variant="filled"
+                  icon="check"
+                  disabled={invalidBreakdown}
+                  loading={returnTarget !== null && actingId === returnTarget.id}
+                  onClick={async () => {
+                    if (!returnTarget) return;
+                    const id = returnTarget.id;
+                    const payload = isQuantityBorrow
+                      ? {
+                          maintenance_quantity: mQty,
+                          broken_quantity: bQty,
+                        }
+                      : returnedStatus;
+                    setReturnTarget(null);
+                    await runAction(
                       id,
-                      returnedStatus
-                    ),
-                  "Đã xác nhận hoàn trả thiết bị!"
-                );
-              }}
-            >
-              Xác nhận hoàn trả
-            </Button>
-          </>
+                      () =>
+                        EquipmentBorrowApi.returnEquipment(
+                          organizationId,
+                          id,
+                          payload
+                        ),
+                      "Đã xác nhận hoàn trả thiết bị!"
+                    );
+                  }}
+                >
+                  Xác nhận hoàn trả
+                </Button>
+              </>
+            );
+          })()
         }
       >
         <div className="space-y-3">
@@ -564,21 +588,68 @@ export function OrgBorrowsTab({
             </strong>
             .
           </p>
-          <Select
-            label="Tình trạng thiết bị sau khi trả"
-            value={returnedStatus}
-            onChange={(e) =>
-              setReturnedStatus(e.target.value as EquipmentStatus)
-            }
-            options={[
-              {
-                value: "AVAILABLE",
-                label: "Bình thường · Sẵn sàng sử dụng",
-              },
-              { value: "MAINTENANCE", label: "Cần bảo trì" },
-              { value: "BROKEN", label: "Hư hỏng" },
-            ]}
-          />
+          {returnTarget?.equipment_tracking_type === "QUANTITY" ? (
+            (() => {
+              const mQty = Math.max(0, Math.floor(Number(returnMaintQty) || 0));
+              const bQty = Math.max(
+                0,
+                Math.floor(Number(returnBrokenQty) || 0)
+              );
+              const goodQty = Math.max(0, returnTarget.quantity - mQty - bQty);
+              const invalid = mQty + bQty > returnTarget.quantity;
+
+              return (
+                <div className="space-y-3 rounded-xl border border-[var(--color-border)] bg-[var(--color-surface-subtle)] p-3">
+                  <div className="grid grid-cols-2 gap-3">
+                    <TextField
+                      label="Số lượng cần bảo trì"
+                      type="number"
+                      min={0}
+                      max={returnTarget.quantity}
+                      value={returnMaintQty}
+                      onChange={(e) => setReturnMaintQty(e.target.value)}
+                    />
+                    <TextField
+                      label="Số lượng hư hỏng"
+                      type="number"
+                      min={0}
+                      max={returnTarget.quantity}
+                      value={returnBrokenQty}
+                      onChange={(e) => setReturnBrokenQty(e.target.value)}
+                    />
+                  </div>
+                  {invalid ? (
+                    <p className="text-xs text-[var(--color-danger-ink)]">
+                      Tổng số bảo trì và hư hỏng không được vượt quá{" "}
+                      {returnTarget.quantity}.
+                    </p>
+                  ) : (
+                    <div className="flex flex-wrap items-center gap-1.5 text-xs">
+                      <Badge tone="success">Bình thường: {goodQty}</Badge>
+                      <Badge tone="info">Bảo trì: {mQty}</Badge>
+                      <Badge tone="danger">Hư hỏng: {bQty}</Badge>
+                    </div>
+                  )}
+                </div>
+              );
+            })()
+          ) : (
+            <Select
+              label="Tình trạng thiết bị sau khi trả"
+              value={returnedStatus}
+              onChange={(e) =>
+                setReturnedStatus(e.target.value as EquipmentStatus)
+              }
+              options={[
+                {
+                  value: "AVAILABLE",
+                  label: "Bình thường · Sẵn sàng sử dụng",
+                },
+                { value: "MAINTENANCE", label: "Cần bảo trì" },
+                { value: "BROKEN", label: "Hư hỏng" },
+              ]}
+            />
+          )}
         </div>
       </Modal>
     </div>

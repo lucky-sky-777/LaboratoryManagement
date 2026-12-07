@@ -26,7 +26,6 @@ import com.thienbao.laboratorymanagement.backend.domain.org_user.service.Organiz
 import lombok.AccessLevel;
 import lombok.RequiredArgsConstructor;
 import lombok.experimental.FieldDefaults;
-import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -107,7 +106,7 @@ public class EquipmentBorrowService {
 					"Equipment is currently in " + equipment.getStatus() + " status and cannot be borrowed"
 			);
 		}
-		if (equipment.getQuantity() <= 0) {
+		if (equipment.getUsableQuantity() <= 0) {
 			throw new GlobalException(
 					GlobalException.Type.INVALID_REQUEST,
 					"Equipment has no available units to borrow"
@@ -297,7 +296,9 @@ public class EquipmentBorrowService {
 					"Cannot approve borrow request for an INACTIVE laboratory"
 			);
 		}
-		if (equipment.getStatus() == Equipment.Status.MAINTENANCE || equipment.getStatus() == Equipment.Status.BROKEN) {
+		if (equipment.getUsableQuantity() <= 0
+				|| equipment.getStatus() == Equipment.Status.MAINTENANCE
+				|| equipment.getStatus() == Equipment.Status.BROKEN) {
 			throw new GlobalException(
 					GlobalException.Type.INVALID_REQUEST,
 					"Equipment is currently in " + equipment.getStatus() + " status"
@@ -499,7 +500,9 @@ public class EquipmentBorrowService {
 			);
 		}
 
-		if (equipment.getStatus() == Equipment.Status.MAINTENANCE || equipment.getStatus() == Equipment.Status.BROKEN) {
+		if (equipment.getUsableQuantity() <= 0
+				|| equipment.getStatus() == Equipment.Status.MAINTENANCE
+				|| equipment.getStatus() == Equipment.Status.BROKEN) {
 			throw new GlobalException(
 					GlobalException.Type.INVALID_REQUEST,
 					"Equipment is currently in " + equipment.getStatus() + " status and cannot be handed over"
@@ -515,7 +518,7 @@ public class EquipmentBorrowService {
 				);
 			}
 		} else {
-			long physicalAvailable = equipment.getQuantity() - currentlyHeld;
+			long physicalAvailable = equipment.getUsableQuantity() - currentlyHeld;
 			if (physicalAvailable < borrow.getQuantity()) {
 				throw new GlobalException(
 						GlobalException.Type.INVALID_REQUEST,
@@ -533,13 +536,8 @@ public class EquipmentBorrowService {
 		borrow.setActedAt(now);
 		EquipmentBorrow saved = equipmentBorrowRepository.save(borrow);
 
-		if (equipment.getTrackingType() == Equipment.TrackingType.INDIVIDUAL) {
-			equipment.setStatus(Equipment.Status.BORROWED);
-			equipmentRepository.save(equipment);
-		} else if (currentlyHeld + borrow.getQuantity() >= equipment.getQuantity()) {
-			equipment.setStatus(Equipment.Status.BORROWED);
-			equipmentRepository.save(equipment);
-		}
+		equipment.syncStatusFromQuantities(currentlyHeld + borrow.getQuantity());
+		equipmentRepository.save(equipment);
 
 		notificationService.notify(
 				borrow.getCreator(),
@@ -603,17 +601,48 @@ public class EquipmentBorrowService {
 		EquipmentBorrow saved = equipmentBorrowRepository.save(borrow);
 
 		if (equipment.getTrackingType() == Equipment.TrackingType.INDIVIDUAL) {
-			equipment.setStatus(nextEquipmentStatus != null ? nextEquipmentStatus : Equipment.Status.AVAILABLE);
+			Equipment.Status resolved = nextEquipmentStatus != null ? nextEquipmentStatus : Equipment.Status.AVAILABLE;
+			equipment.setMaintenanceQuantity(resolved == Equipment.Status.MAINTENANCE ? 1 : 0);
+			equipment.setBrokenQuantity(resolved == Equipment.Status.BROKEN ? 1 : 0);
+			equipment.syncStatusFromQuantities(0L);
 			equipmentRepository.save(equipment);
 		} else {
-			long remainingHeld = equipmentBorrowRepository.sumQuantityByEquipmentIdAndStatusIn(equipment.getId(), HELD_STATUSES);
-			if (nextEquipmentStatus == Equipment.Status.MAINTENANCE || nextEquipmentStatus == Equipment.Status.BROKEN) {
-				equipment.setStatus(nextEquipmentStatus);
-				equipmentRepository.save(equipment);
-			} else if (equipment.getStatus() == Equipment.Status.BORROWED && remainingHeld < equipment.getQuantity()) {
-				equipment.setStatus(Equipment.Status.AVAILABLE);
-				equipmentRepository.save(equipment);
+			int addedMaint = 0;
+			int addedBroken = 0;
+			if (request != null && (request.getMaintenanceQuantity() != null || request.getBrokenQuantity() != null)) {
+				addedMaint = request.getMaintenanceQuantity() != null ? request.getMaintenanceQuantity() : 0;
+				addedBroken = request.getBrokenQuantity() != null ? request.getBrokenQuantity() : 0;
+				if (addedMaint < 0 || addedBroken < 0) {
+					throw new GlobalException(
+							GlobalException.Type.INVALID_REQUEST,
+							"Returned maintenance and broken quantities must be >= 0"
+					);
+				}
+				if (addedMaint + addedBroken > borrow.getQuantity()) {
+					throw new GlobalException(
+							GlobalException.Type.INVALID_REQUEST,
+							"Returned maintenance and broken quantities cannot exceed borrowed quantity (" + borrow.getQuantity() + ")"
+					);
+				}
+			} else if (nextEquipmentStatus == Equipment.Status.MAINTENANCE) {
+				addedMaint = borrow.getQuantity();
+			} else if (nextEquipmentStatus == Equipment.Status.BROKEN) {
+				addedBroken = borrow.getQuantity();
 			}
+
+			long remainingHeld = equipmentBorrowRepository.sumQuantityByEquipmentIdAndStatusIn(equipment.getId(), HELD_STATUSES);
+			int nextMaint = equipment.getSafeMaintenanceQuantity() + addedMaint;
+			int nextBroken = equipment.getSafeBrokenQuantity() + addedBroken;
+			if (remainingHeld + nextMaint + nextBroken > equipment.getQuantity()) {
+				throw new GlobalException(
+						GlobalException.Type.INVALID_REQUEST,
+						"Status quantities exceed total equipment quantity"
+				);
+			}
+			equipment.setMaintenanceQuantity(nextMaint);
+			equipment.setBrokenQuantity(nextBroken);
+			equipment.syncStatusFromQuantities(remainingHeld);
+			equipmentRepository.save(equipment);
 		}
 
 		notificationService.notify(
@@ -636,42 +665,6 @@ public class EquipmentBorrowService {
 		);
 
 		return enrichDto(saved, orgId, currentUserId);
-	}
-
-	@Scheduled(fixedDelay = 300_000)
-	@Transactional
-	public void markOverdueBorrows() {
-		Instant now = Instant.now();
-		List<EquipmentBorrow> overdueList = equipmentBorrowRepository
-				.findAllByStatusAndEndAtBefore(EquipmentBorrow.Status.HANDED_OVER, now);
-		if (overdueList.isEmpty()) {
-			return;
-		}
-		for (EquipmentBorrow borrow : overdueList) {
-			Map<String, Object> oldSnap = snapshotBorrow(borrow);
-			borrow.setStatus(EquipmentBorrow.Status.OVERDUE);
-			equipmentBorrowRepository.save(borrow);
-
-			Equipment equipment = borrow.getEquipment();
-			Laboratory laboratory = equipment.getLaboratory();
-			notificationService.notify(
-					borrow.getCreator(),
-					"BORROW_OVERDUE",
-					"Yêu cầu mượn thiết bị \"" + equipment.getName() + "\" đã quá hạn trả",
-					"EQUIPMENT_BORROW",
-					borrow.getId()
-			);
-			auditLogService.record(
-					laboratory.getOrganization(),
-					laboratory,
-					null,
-					"BORROW_OVERDUE",
-					"EQUIPMENT_BORROW",
-					borrow.getId(),
-					oldSnap,
-					snapshotBorrow(borrow)
-			);
-		}
 	}
 
 	private void validateAvailabilityForWindow(
@@ -707,7 +700,7 @@ public class EquipmentBorrowService {
 			}
 		}
 
-		int available = equipment.getQuantity() - occupiedQty;
+		int available = equipment.getUsableQuantity() - occupiedQty;
 		if (available < requestedQty) {
 			throw new GlobalException(
 					GlobalException.Type.INVALID_REQUEST,

@@ -6,29 +6,25 @@ import type {
 } from "../types/OrganizationType";
 import { Button, Icon, Modal, TextField } from "../../../components/ui";
 
-interface LaboratoryFormModalProps {
+interface EditLaboratoryModalProps {
   isOpen: boolean;
   organizationId: number;
-  laboratory: LaboratoryResponse | null;
+  laboratory: LaboratoryResponse;
   onClose: () => void;
   onSaved: (message: string) => void;
 }
 
-export function LaboratoryFormModal({
+export function EditLaboratoryModal({
   isOpen,
   organizationId,
   laboratory,
   onClose,
   onSaved,
-}: LaboratoryFormModalProps) {
-  const isEditing = laboratory !== null;
-
-  const [name, setName] = useState(laboratory?.name ?? "");
-  const [location, setLocation] = useState(laboratory?.location ?? "");
-  const [description, setDescription] = useState(laboratory?.description ?? "");
-  const [status, setStatus] = useState<LaboratoryStatus>(
-    laboratory?.status ?? "ACTIVE"
-  );
+}: EditLaboratoryModalProps) {
+  const [name, setName] = useState(laboratory.name);
+  const [location, setLocation] = useState(laboratory.location ?? "");
+  const [description, setDescription] = useState(laboratory.description ?? "");
+  const [status, setStatus] = useState<LaboratoryStatus>(laboratory.status);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -43,41 +39,24 @@ export function LaboratoryFormModal({
     setLoading(true);
     setError(null);
     try {
-      if (isEditing && laboratory) {
-        const res = await LaboratoryApi.update(organizationId, laboratory.id, {
-          name: trimmedName,
-          location: location.trim(),
-          description: description.trim(),
-          status,
-        });
-        if (res.success && res.data) {
-          onSaved(`Đã cập nhật phòng thí nghiệm "${res.data.name}"!`);
-          onClose();
-        } else {
-          setError(res.message || "Cập nhật phòng thí nghiệm thất bại.");
-        }
+      const res = await LaboratoryApi.update(organizationId, laboratory.id, {
+        name: trimmedName,
+        location: location.trim(),
+        description: description.trim(),
+        status,
+      });
+      if (res.success && res.data) {
+        onSaved(`Đã cập nhật phòng thí nghiệm "${res.data.name}"!`);
+        onClose();
       } else {
-        const res = await LaboratoryApi.create(organizationId, {
-          name: trimmedName,
-          location: location.trim() || undefined,
-          description: description.trim() || undefined,
-          status,
-        });
-        if (res.success && res.data) {
-          onSaved(`Đã thêm phòng thí nghiệm "${res.data.name}"!`);
-          onClose();
-        } else {
-          setError(res.message || "Tạo phòng thí nghiệm thất bại.");
-        }
+        setError(res.message || "Cập nhật phòng thí nghiệm thất bại.");
       }
     } catch (err: unknown) {
-      const msg =
+      setError(
         err instanceof Error
           ? err.message
-          : isEditing
-          ? "Cập nhật phòng thí nghiệm thất bại."
-          : "Tạo phòng thí nghiệm thất bại.";
-      setError(msg);
+          : "Cập nhật phòng thí nghiệm thất bại."
+      );
     } finally {
       setLoading(false);
     }
@@ -87,17 +66,11 @@ export function LaboratoryFormModal({
     <Modal
       isOpen={isOpen}
       onClose={loading ? () => {} : onClose}
-      title={
-        isEditing ? "Chỉnh sửa phòng thí nghiệm" : "Thêm phòng thí nghiệm mới"
-      }
-      subtitle={
-        isEditing
-          ? "Cập nhật thông tin, vị trí và trạng thái hoạt động"
-          : "Khai báo phòng thí nghiệm trực thuộc tổ chức"
-      }
+      title="Chỉnh sửa phòng thí nghiệm"
+      subtitle="Cập nhật thông tin, vị trí và trạng thái hoạt động"
       icon="science"
       iconTone="brand"
-      titleId="lab-form-modal-title"
+      titleId="edit-lab-modal-title"
       footer={
         <>
           <Button variant="text" onClick={onClose} disabled={loading}>
@@ -106,18 +79,18 @@ export function LaboratoryFormModal({
           <Button
             variant="filled"
             type="submit"
-            form="lab-form"
-            icon={isEditing ? "check" : "add"}
+            form="edit-lab-form"
+            icon="check"
             loading={loading}
           >
-            {isEditing ? "Lưu thay đổi" : "Tạo phòng thí nghiệm"}
+            Lưu thay đổi
           </Button>
         </>
       }
     >
-      <form id="lab-form" onSubmit={handleSubmit} className="space-y-4">
+      <form id="edit-lab-form" onSubmit={handleSubmit} className="space-y-4">
         <TextField
-          id="lab-name-input"
+          id="edit-lab-name-input"
           label="Tên phòng thí nghiệm"
           placeholder="Ví dụ: Phòng thí nghiệm Hóa phân tích A1…"
           required
@@ -131,7 +104,7 @@ export function LaboratoryFormModal({
         />
 
         <TextField
-          id="lab-location-input"
+          id="edit-lab-location-input"
           label="Vị trí phòng"
           placeholder="Ví dụ: Tòa nhà B, Tầng 3, Phòng 302…"
           value={location}
@@ -141,7 +114,7 @@ export function LaboratoryFormModal({
         />
 
         <TextField
-          id="lab-description-input"
+          id="edit-lab-description-input"
           multiline
           rows={3}
           label="Mô tả"
@@ -166,7 +139,7 @@ export function LaboratoryFormModal({
             >
               <input
                 type="radio"
-                name="lab-status"
+                name="edit-lab-status"
                 value="ACTIVE"
                 checked={status === "ACTIVE"}
                 onChange={() => setStatus("ACTIVE")}
@@ -197,7 +170,7 @@ export function LaboratoryFormModal({
             >
               <input
                 type="radio"
-                name="lab-status"
+                name="edit-lab-status"
                 value="INACTIVE"
                 checked={status === "INACTIVE"}
                 onChange={() => setStatus("INACTIVE")}

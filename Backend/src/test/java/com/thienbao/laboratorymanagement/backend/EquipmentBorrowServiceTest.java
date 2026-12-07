@@ -303,28 +303,6 @@ class EquipmentBorrowServiceTest {
 	}
 
 	@Test
-	void markOverdueBorrows_marksAndNotifies() {
-		EquipmentBorrow borrow = EquipmentBorrow.builder()
-				.id(603L)
-				.equipment(individualEquipment)
-				.creator(borrowerUser)
-				.quantity(1)
-				.startAt(Instant.now().minus(5, ChronoUnit.HOURS))
-				.endAt(Instant.now().minus(1, ChronoUnit.HOURS))
-				.status(EquipmentBorrow.Status.HANDED_OVER)
-				.build();
-
-		when(equipmentBorrowRepository.findAllByStatusAndEndAtBefore(eq(EquipmentBorrow.Status.HANDED_OVER), any()))
-				.thenReturn(List.of(borrow));
-
-		equipmentBorrowService.markOverdueBorrows();
-
-		assertEquals(EquipmentBorrow.Status.OVERDUE, borrow.getStatus());
-		verify(equipmentBorrowRepository).save(borrow);
-		verify(notificationService).notify(eq(borrowerUser), eq("BORROW_OVERDUE"), any(), eq("EQUIPMENT_BORROW"), eq(603L));
-	}
-
-	@Test
 	void createBorrow_borrowedEquipmentRejected() {
 		individualEquipment.setStatus(Equipment.Status.BORROWED);
 		when(organizationUserService.isUserInOrganization(10L, 2L)).thenReturn(true);
@@ -409,6 +387,86 @@ class EquipmentBorrowServiceTest {
 		GlobalException ex = assertThrows(GlobalException.class,
 				() -> equipmentBorrowService.handOverBorrow(10L, 605L, 1L));
 		assertEquals(400, ex.getCode());
+	}
+
+	@Test
+	void createBorrow_quantityExcludesMaintenanceAndBrokenUnits() {
+		quantityEquipment.setQuantity(10);
+		quantityEquipment.setMaintenanceQuantity(1);
+		quantityEquipment.setBrokenQuantity(2);
+		quantityEquipment.setStatus(Equipment.Status.AVAILABLE);
+
+		Instant start = Instant.now().plus(1, ChronoUnit.HOURS);
+		Instant end = Instant.now().plus(3, ChronoUnit.HOURS);
+
+		when(organizationUserService.isUserInOrganization(10L, 2L)).thenReturn(true);
+		when(equipmentService.findByIdAndOrganizationIdOrThrow(201L, 10L)).thenReturn(quantityEquipment);
+		when(equipmentBorrowRepository.findAllByEquipmentIdAndStatusIn(eq(201L), any())).thenReturn(List.of());
+
+		GlobalException tooMany = assertThrows(GlobalException.class, () -> equipmentBorrowService.createBorrow(
+				10L,
+				201L,
+				CreateEquipmentBorrowRequestDto.builder().quantity(8).startAt(start).endAt(end).build(),
+				2L
+		));
+		assertEquals(400, tooMany.getCode());
+
+		when(userService.findByIdOrThrow(2L)).thenReturn(borrowerUser);
+		when(equipmentBorrowRepository.save(any(EquipmentBorrow.class))).thenAnswer(inv -> {
+			EquipmentBorrow b = inv.getArgument(0);
+			b.setId(606L);
+			return b;
+		});
+		when(laboratoryManagerService.isLabOrOrgManager(10L, 100L, 2L)).thenReturn(false);
+
+		EquipmentBorrowResponseDto ok = equipmentBorrowService.createBorrow(
+				10L,
+				201L,
+				CreateEquipmentBorrowRequestDto.builder().quantity(7).startAt(start).endAt(end).build(),
+				2L
+		);
+		assertEquals(7, ok.getQuantity());
+	}
+
+	@Test
+	void returnBorrow_quantityPartialBrokenUpdatesOnlyBrokenCountAndKeepsRestAvailable() {
+		quantityEquipment.setQuantity(10);
+		quantityEquipment.setMaintenanceQuantity(0);
+		quantityEquipment.setBrokenQuantity(0);
+		quantityEquipment.setStatus(Equipment.Status.AVAILABLE);
+
+		EquipmentBorrow borrow = EquipmentBorrow.builder()
+				.id(607L)
+				.equipment(quantityEquipment)
+				.creator(borrowerUser)
+				.quantity(3)
+				.startAt(Instant.now().minus(2, ChronoUnit.HOURS))
+				.endAt(Instant.now().plus(2, ChronoUnit.HOURS))
+				.status(EquipmentBorrow.Status.HANDED_OVER)
+				.build();
+
+		when(equipmentBorrowRepository.findByIdAndEquipmentLaboratoryOrganizationId(607L, 10L))
+				.thenReturn(Optional.of(borrow));
+		when(userService.findByIdOrThrow(1L)).thenReturn(labManagerUser);
+		when(equipmentBorrowRepository.save(any(EquipmentBorrow.class))).thenAnswer(inv -> inv.getArgument(0));
+		when(equipmentBorrowRepository.sumQuantityByEquipmentIdAndStatusIn(eq(201L), any())).thenReturn(0L);
+		when(laboratoryManagerService.isLabOrOrgManager(10L, 100L, 1L)).thenReturn(true);
+
+		EquipmentBorrowResponseDto returned = equipmentBorrowService.returnBorrow(
+				10L,
+				607L,
+				ReturnEquipmentBorrowRequestDto.builder()
+						.maintenanceQuantity(1)
+						.brokenQuantity(1)
+						.build(),
+				1L
+		);
+
+		assertEquals(EquipmentBorrow.Status.RETURNED, returned.getStatus());
+		assertEquals(1, quantityEquipment.getMaintenanceQuantity());
+		assertEquals(1, quantityEquipment.getBrokenQuantity());
+		assertEquals(Equipment.Status.AVAILABLE, quantityEquipment.getStatus());
+		assertEquals(8, quantityEquipment.getUsableQuantity());
 	}
 
 }

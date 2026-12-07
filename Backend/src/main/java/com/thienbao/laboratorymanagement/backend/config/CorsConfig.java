@@ -16,7 +16,7 @@ public class CorsConfig {
 	public CorsConfigurationSource corsConfigurationSource() {
 		CorsConfiguration corsConfiguration = new CorsConfiguration();
 
-		corsConfiguration.setAllowedOrigins(ClientConstant.ALLOWED_ORIGIN_LIST);
+		corsConfiguration.setAllowedOriginPatterns(ClientConstant.ALLOWED_ORIGIN_PATTERNS);
 		corsConfiguration.setAllowedMethods(List.of("GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"));
 		corsConfiguration.setAllowedHeaders(List.of("*"));
 		corsConfiguration.setAllowCredentials(true);

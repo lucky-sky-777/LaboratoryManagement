@@ -439,7 +439,9 @@ Lưu thông tin thiết bị thuộc phòng thí nghiệm. Thiết bị theo dõ
 | description | text | Mô tả |
 | tracking\_type | text | \[INDIVIDUAL, QUANTITY\] |
 | quantity | integer | Số lượng (với QUANTITY; INDIVIDUAL = 1) |
-| status | text | Trạng thái thiết bị |
+| maintenance\_quantity | integer | Số lượng đang bảo trì (>= 0) |
+| broken\_quantity | integer | Số lượng hư hỏng (>= 0) |
+| status | text | Trạng thái tổng thể của thiết bị |
 | qr\_code | text - unique | Mã QR của thiết bị |
 | created\_at | timestamptz |  |
 
@@ -454,12 +456,15 @@ create table if not exists public."equipments" (
 
   "tracking_type" text not null check ("tracking_type" in ('INDIVIDUAL', 'QUANTITY')) default 'INDIVIDUAL',
   "quantity" integer not null default 1 check ("quantity" >= 0),
+  "maintenance_quantity" integer not null default 0 check ("maintenance_quantity" >= 0),
+  "broken_quantity" integer not null default 0 check ("broken_quantity" >= 0),
   "status" text not null check ("status" in ('AVAILABLE', 'BORROWED', 'MAINTENANCE', 'BROKEN')) default 'AVAILABLE',
 
   "qr_code" text not null unique default gen_random_uuid()::text,
   "created_at" timestamptz not null default now(),
 
-  check ("tracking_type" = 'QUANTITY' or "quantity" = 1)
+  check ("tracking_type" = 'QUANTITY' or "quantity" = 1),
+  check ("maintenance_quantity" + "broken_quantity" <= "quantity")
 );
 create index "index_equipments_laboratory_id" on public."equipments"("laboratory_id");
 ```
@@ -520,11 +525,31 @@ select cron.schedule(
       update public."laboratory_bookings"
       set "status" = 'EXPIRED'
       where "status" = 'APPROVED' and "end_at" < now()
-      returning "id", "creator_user_id"
+      returning "id", "laboratory_id", "creator_user_id", "start_at", "end_at"
+    ),
+    ins_notif as (
+      insert into public."notifications"("user_id", "type", "content", "ref_type", "ref_id")
+      select
+        e."creator_user_id",
+        'BOOKING_EXPIRED',
+        'Đăng ký phòng "' || l."name" || '" đã hết hạn do không nhận phòng',
+        'LABORATORY_BOOKING',
+        e."id"
+      from expired e
+      join public."laboratories" l on l."id" = e."laboratory_id"
     )
-    insert into public."notifications"("user_id", "type", "content", "ref_type", "ref_id")
-    select "creator_user_id", 'BOOKING_EXPIRED', 'Đăng ký phòng đã hết hạn do không nhận phòng', 'LABORATORY_BOOKING', "id"
-    from expired;
+    insert into public."audit_logs"("organization_id", "laboratory_id", "actor_user_id", "action", "entity_type", "entity_id", "old_value", "new_value")
+    select
+      l."organization_id",
+      e."laboratory_id",
+      null,
+      'BOOKING_EXPIRED',
+      'LABORATORY_BOOKING',
+      e."id",
+      jsonb_build_object('laboratory_id', e."laboratory_id", 'status', 'APPROVED', 'start_at', e."start_at"::text, 'end_at', e."end_at"::text),
+      jsonb_build_object('laboratory_id', e."laboratory_id", 'status', 'EXPIRED', 'start_at', e."start_at"::text, 'end_at', e."end_at"::text)
+    from expired e
+    join public."laboratories" l on l."id" = e."laboratory_id";
   $$
 );
 ```
@@ -584,11 +609,32 @@ select cron.schedule(
       update public."equipment_borrows"
       set "status" = 'OVERDUE'
       where "status" = 'HANDED_OVER' and "end_at" < now()
-      returning "id", "creator_user_id"
+      returning "id", "equipment_id", "quantity", "creator_user_id", "start_at", "end_at"
+    ),
+    ins_notif as (
+      insert into public."notifications"("user_id", "type", "content", "ref_type", "ref_id")
+      select
+        o."creator_user_id",
+        'BORROW_OVERDUE',
+        'Yêu cầu mượn thiết bị "' || eq."name" || '" đã quá hạn trả',
+        'EQUIPMENT_BORROW',
+        o."id"
+      from overdue o
+      join public."equipments" eq on eq."id" = o."equipment_id"
     )
-    insert into public."notifications"("user_id", "type", "content", "ref_type", "ref_id")
-    select "creator_user_id", 'BORROW_OVERDUE', 'Yêu cầu mượn thiết bị đã quá hạn trả', 'EQUIPMENT_BORROW', "id"
-    from overdue;
+    insert into public."audit_logs"("organization_id", "laboratory_id", "actor_user_id", "action", "entity_type", "entity_id", "old_value", "new_value")
+    select
+      l."organization_id",
+      eq."laboratory_id",
+      null,
+      'BORROW_OVERDUE',
+      'EQUIPMENT_BORROW',
+      o."id",
+      jsonb_build_object('equipment_id', o."equipment_id", 'quantity', o."quantity", 'status', 'HANDED_OVER', 'start_at', o."start_at"::text, 'end_at', o."end_at"::text),
+      jsonb_build_object('equipment_id', o."equipment_id", 'quantity', o."quantity", 'status', 'OVERDUE', 'start_at', o."start_at"::text, 'end_at', o."end_at"::text)
+    from overdue o
+    join public."equipments" eq on eq."id" = o."equipment_id"
+    join public."laboratories" l on l."id" = eq."laboratory_id";
   $$
 );
 ```
@@ -865,7 +911,7 @@ Quản lý danh sách thành viên và vai trò của họ trong tổ chức.
 
 Thêm, sửa, xóa phòng thí nghiệm thuộc tổ chức và quản lý trạng thái hoạt động của phòng.
 
-- **Thêm:** Owner và Organization Manager tạo phòng với tên, mô tả, vị trí và trạng thái ACTIVE hoặc INACTIVE. Mỗi phòng thuộc một tổ chức.
+- **Thêm:** Owner và Organization Manager tạo phòng với tên, mô tả và vị trí; phòng mới tạo luôn mặc định ở trạng thái `ACTIVE` (không chọn trạng thái khi tạo mới; việc chuyển trạng thái `ACTIVE`/`INACTIVE` thực hiện khi chỉnh sửa hoặc qua thao tác chuyển trạng thái riêng). Mỗi phòng thuộc một tổ chức.
 - **Sửa:** Owner, Organization Manager và Laboratory Manager của phòng cập nhật thông tin và đổi trạng thái. Phòng INACTIVE tạm ngừng hoạt động và không nhận đăng ký sử dụng mới.
 - **Xóa:** Owner và Organization Manager xóa phòng; danh mục, thiết bị và các bản ghi liên quan của phòng cũng bị xóa theo.
 - **Phạm vi quản lý:** Laboratory Manager chỉ quản lý các phòng được phân công.
@@ -882,8 +928,11 @@ Owner và Organization Manager phân công thành viên có vai trò LABORATORY\
 
 Thêm, sửa, xóa thiết bị thuộc phòng thí nghiệm và theo dõi số lượng, trạng thái, vị trí của thiết bị.
 
-- **Thêm:** Owner, Organization Manager và Laboratory Manager của phòng thêm thiết bị với tên, mô tả, danh mục, hình thức theo dõi và số lượng. Hệ thống tự tạo mã QR duy nhất cho mỗi thiết bị. Không cho phép tạo mới thiết bị trực tiếp ở trạng thái `BORROWED`.
-- **Sửa:** cập nhật thông tin, số lượng và trạng thái thiết bị (`AVAILABLE`, `BORROWED`, `MAINTENANCE`, `BROKEN`). Trạng thái `BORROWED` được quản lý tự động theo vòng đời bàn giao/hoàn trả: không cho phép chuyển thủ công sang `BORROWED` khi chưa có phiếu đang giữ thiết bị, không cho phép chuyển về `AVAILABLE` khi thiết bị `INDIVIDUAL` đang được giữ hoặc toàn bộ số lượng thiết bị `QUANTITY` đang được giữ (`heldQty >= quantity`), và không cho phép chuyển thiết bị `INDIVIDUAL` đang được giữ sang `MAINTENANCE`/`BROKEN` trước khi xác nhận hoàn trả. Nếu tăng `quantity` của thiết bị `QUANTITY` đang `BORROWED` vượt quá số lượng đang giữ, trạng thái tự động chuyển về `AVAILABLE`. Mọi thay đổi trạng thái và số lượng được ghi vào lịch sử hoạt động.
+- **Thêm:** Owner, Organization Manager và Laboratory Manager của phòng thêm thiết bị với tên, mô tả, danh mục, hình thức theo dõi và số lượng. Thiết bị mới tạo luôn mặc định ở trạng thái `AVAILABLE` (không chọn trạng thái khi tạo mới; việc đổi trạng thái `AVAILABLE`/`MAINTENANCE`/`BROKEN` thực hiện trong form chỉnh sửa hoặc theo vòng đời mượn/trả). Hệ thống tự tạo mã QR duy nhất (UUID) cho mỗi thiết bị.
+- **Sửa:** cập nhật thông tin, số lượng và trạng thái thiết bị (`AVAILABLE`, `BORROWED`, `MAINTENANCE`, `BROKEN`).
+  - Với thiết bị `INDIVIDUAL`: quản lý trạng thái tổng thể (`AVAILABLE`, `MAINTENANCE`, `BROKEN`). Không cho phép chuyển thủ công sang `BORROWED` khi chưa có phiếu đang giữ thiết bị, không cho phép chuyển về `AVAILABLE` hoặc `MAINTENANCE`/`BROKEN` khi đang có phiếu giữ thiết bị (`heldQty > 0`) trước khi xác nhận hoàn trả.
+  - Với thiết bị `QUANTITY`: quản lý trạng thái theo **số lượng cụ thể** qua `maintenance_quantity` (đang bảo trì) và `broken_quantity` (hư hỏng), đảm bảo ràng buộc `borrowed_quantity + maintenance_quantity + broken_quantity <= quantity`. Số lượng còn dùng được là `usable_quantity = quantity - maintenance_quantity - broken_quantity`, và số lượng sẵn sàng cho mượn là `available_quantity = max(0, usable_quantity - borrowed_quantity)`. Trạng thái tổng thể `status` tự động suy ra để không khóa các đơn vị còn dùng được: `AVAILABLE` nếu `available_quantity > 0`, ngược lại `BORROWED` nếu `borrowed_quantity > 0`, ngược lại `MAINTENANCE` nếu `maintenance_quantity > 0`, ngược lại `BROKEN` nếu `broken_quantity > 0` (hoặc `AVAILABLE` nếu `quantity == 0`).
+  - Mọi thay đổi trạng thái, phân bổ số lượng trạng thái và tổng số lượng đều được ghi vào lịch sử hoạt động.
 - **Xóa:** xóa thiết bị kéo theo các yêu cầu mượn và điều chuyển liên quan đến thiết bị đó.
 - **Tra cứu:** mọi thành viên xem được danh sách và chi tiết thiết bị của tổ chức, tìm kiếm và lọc theo phòng, danh mục, trạng thái; quét mã QR để mở nhanh thông tin thiết bị.
 - **Vị trí:** thiết bị thuộc một phòng tại một thời điểm; vị trí thay đổi khi điều chuyển sang phòng khác.
@@ -893,7 +942,7 @@ Thêm, sửa, xóa thiết bị thuộc phòng thí nghiệm và theo dõi số 
 Mỗi thiết bị theo dõi theo một trong hai hình thức, chọn khi tạo.
 
 - INDIVIDUAL: theo dõi từng cá thể, số lượng luôn bằng 1 và mỗi cá thể có mã QR riêng.
-- QUANTITY: theo dõi theo số lượng cho thiết bị dùng chung nhiều chiếc; số lượng không được âm và khi mượn hoặc điều chuyển không được vượt số đang có.
+- QUANTITY: theo dõi theo số lượng cho thiết bị dùng chung nhiều chiếc; số lượng không được âm, hỗ trợ gán số lượng cụ thể đang bảo trì (`maintenance_quantity`) hoặc hư hỏng (`broken_quantity`) để chỉ phần bị hỏng/bảo trì không cho mượn trong khi các đơn vị còn lại vẫn `AVAILABLE`, và khi mượn hoặc điều chuyển không được vượt số lượng khả dụng (`usable_quantity`).
 
 #### 4.3.2. Danh mục thiết bị
 
@@ -902,6 +951,15 @@ Phân loại thiết bị, quản lý riêng theo từng phòng.
 - Owner, Organization Manager và Laboratory Manager được phân công phụ trách phòng thêm, sửa, xóa danh mục của phòng đó.
 - Tên danh mục không trùng nhau trong cùng một phòng.
 - Xóa danh mục không xóa thiết bị; các thiết bị thuộc danh mục đó chuyển sang không có danh mục.
+
+#### 4.3.3. Quản lý và quét mã QR thiết bị
+
+Cung cấp luồng mã QR thực tế cho từng thiết bị để định danh, in tem dán vật lý và thao tác nhanh trên thiết bị.
+
+- **Sinh và hiển thị tem QR:** Mã QR sinh theo chuẩn ISO/IEC 18004, mã hóa liên kết `/qr/{qr_code}` để quét được trực tiếp bằng camera điện thoại hoặc trình quét trong ứng dụng. Hỗ trợ xem, sao chép mã/liên kết, tải ảnh tem QR (PNG) và in tem QR.
+- **Quét và tra cứu QR:** Hỗ trợ quét QR thực tế bằng camera trực tiếp, tải ảnh chứa mã QR hoặc nhập mã/liên kết thủ công; hỗ trợ tra cứu theo tổ chức và tra cứu toàn hệ thống (`GET /api/equipments/qr/{qrCode}`) có kiểm tra quyền thành viên của tổ chức chứa thiết bị.
+- **Thao tác từ kết quả quét QR:** Thành viên xem chi tiết và tạo yêu cầu mượn thiết bị; quản lý phòng/tổ chức chỉnh sửa thông tin/trạng thái, xem lịch sử hoạt động, và xác nhận bàn giao (`APPROVED -> HANDED_OVER`) hoặc hoàn trả (`HANDED_OVER | OVERDUE -> RETURNED`) trực tiếp.
+- **Cấp lại mã QR:** Quản lý phòng/tổ chức có thể cấp lại mã QR mới (`POST /api/organizations/{orgId}/laboratories/{labId}/equipments/{equipmentId}/qr/regenerate`) khi tem cũ bị hỏng hoặc thất lạc; hệ thống tạo UUID mới, vô hiệu hóa mã cũ và ghi nhật ký `EQUIPMENT_QR_REGENERATED`.
 
 ### 4.4. Quản lý mượn/trả thiết bị
 
@@ -912,12 +970,12 @@ Quản lý quy trình thành viên đăng ký mượn thiết bị và quản l�
 - **Kiểm tra khả năng đáp ứng:**
   - Khi **tạo yêu cầu (`createBorrow`)**, hệ thống tính tổng số lượng đang chiếm dụng/giữ chỗ gồm các phiếu `PENDING` và `APPROVED` (chưa hết hạn và có khoảng `[start_at, end_at)` chồng lấn) cùng các phiếu đang giữ vật lý (`HANDED_OVER`, `OVERDUE`). Phiếu `HANDED_OVER` đã quá `end_at` hoặc `OVERDUE` luôn bị tính là đang chiếm dụng bất kể khung giờ đăng ký mới.
   - Với thiết bị `INDIVIDUAL`: số lượng mượn phải bằng 1; không thể tạo thêm yêu cầu khi thiết bị đang `BORROWED` hoặc đã có phiếu `PENDING`/`APPROVED` trùng khung giờ hay phiếu `HANDED_OVER`/`OVERDUE` chưa hoàn trả.
-  - Với thiết bị `QUANTITY`: tổng số lượng đang chiếm dụng/giữ chỗ trong khung giờ cộng với số lượng yêu cầu không được vượt quá `equipments.quantity`.
-- **Xét duyệt (`PENDING -> APPROVED` / `REJECTED`):** Owner, Organization Manager hoặc Laboratory Manager được phân công của phòng chứa thiết bị duyệt hoặc từ chối kèm lý do (`reject_reason`). Chỉ duyệt được khi phòng đang `ACTIVE`, thiết bị không ở `MAINTENANCE`/`BROKEN`, hạn trả `end_at > now`, không mượn ngay khi thiết bị đang `BORROWED` (`start_at <= now` và `equipment.status == BORROWED`), và kiểm tra lại khả năng đáp ứng với các phiếu đã cam kết (`APPROVED`, `HANDED_OVER`, `OVERDUE`).
+  - Với thiết bị `QUANTITY`: tổng số lượng đang chiếm dụng/giữ chỗ trong khung giờ cộng với số lượng yêu cầu không được vượt quá số lượng dùng được `usable_quantity` (`quantity - maintenance_quantity - broken_quantity`).
+- **Xét duyệt (`PENDING -> APPROVED` / `REJECTED`):** Owner, Organization Manager hoặc Laboratory Manager được phân công của phòng chứa thiết bị duyệt hoặc từ chối kèm lý do (`reject_reason`). Chỉ duyệt được khi phòng đang `ACTIVE`, thiết bị còn số lượng dùng được (`usable_quantity > 0` và không bị khóa toàn bộ ở `MAINTENANCE`/`BROKEN`), hạn trả `end_at > now`, không mượn ngay khi thiết bị đang `BORROWED` (`start_at <= now` và `equipment.status == BORROWED`), và kiểm tra lại khả năng đáp ứng với các phiếu đã cam kết (`APPROVED`, `HANDED_OVER`, `OVERDUE`).
 - **Hủy yêu cầu (`PENDING | APPROVED -> CANCELLED`):** người tạo yêu cầu có thể hủy khi trạng thái là `PENDING`, hoặc khi đã `APPROVED` nhưng chưa đến thời điểm `start_at`. Quản lý có thẩm quyền có thể hủy bất kỳ lúc nào trước khi bàn giao.
-- **Bàn giao (`APPROVED -> HANDED_OVER`):** quản lý có thẩm quyền xác nhận bàn giao thực tế cho yêu cầu `APPROVED` khi phòng đang `ACTIVE`, hạn trả `end_at > now`, thiết bị không ở `MAINTENANCE`/`BROKEN` và còn đủ số lượng vật lý khả dụng. Với thiết bị `INDIVIDUAL` chuyển trạng thái thiết bị sang `BORROWED`; với thiết bị `QUANTITY` chuyển sang `BORROWED` nếu toàn bộ số lượng đang được giữ (`currentlyHeld + borrow.quantity >= equipment.quantity`).
-- **Quá hạn (`HANDED_OVER -> OVERDUE`):** tác vụ định kỳ tự động chuyển các yêu cầu `HANDED_OVER` có `end_at < now()` sang `OVERDUE` và phát sinh thông báo quá hạn cho người mượn; thiết bị vẫn giữ trạng thái đang được giữ cho đến khi hoàn trả.
-- **Hoàn trả (`HANDED_OVER | OVERDUE -> RETURNED`):** quản lý có thẩm quyền xác nhận hoàn trả, ghi nhận `returned_at` và cập nhật lại trạng thái thiết bị (không được chọn `BORROWED`): với `INDIVIDUAL` chuyển về `AVAILABLE`, `MAINTENANCE` hoặc `BROKEN`; với `QUANTITY` chuyển về `MAINTENANCE`/`BROKEN` nếu có hư hỏng, hoặc về `AVAILABLE` khi `remainingHeld < equipment.quantity`.
+- **Bàn giao (`APPROVED -> HANDED_OVER`):** quản lý có thẩm quyền xác nhận bàn giao thực tế cho yêu cầu `APPROVED` khi phòng đang `ACTIVE`, hạn trả `end_at > now`, thiết bị không ở `MAINTENANCE`/`BROKEN` và còn đủ số lượng vật lý khả dụng (`usable_quantity - currentlyHeld >= borrow.quantity`). Với thiết bị `INDIVIDUAL` chuyển trạng thái thiết bị sang `BORROWED`; với thiết bị `QUANTITY` cập nhật lại trạng thái tổng thể theo số lượng (`BORROWED` nếu toàn bộ số lượng dùng được đang được giữ và còn lại không có đơn vị nào `AVAILABLE`).
+- **Quá hạn (`HANDED_OVER -> OVERDUE`):** tác vụ `pg_cron` của cơ sở dữ liệu (`mark-overdue-equipment-borrows`, chạy mỗi giờ) tự động chuyển các yêu cầu `HANDED_OVER` có `end_at < now()` sang `OVERDUE`, phát sinh thông báo quá hạn cho người mượn và ghi nhật ký `BORROW_OVERDUE`; thiết bị vẫn giữ trạng thái đang được giữ cho đến khi hoàn trả.
+- **Hoàn trả (`HANDED_OVER | OVERDUE -> RETURNED`):** quản lý có thẩm quyền xác nhận hoàn trả, ghi nhận `returned_at` và cập nhật lại trạng thái thiết bị (không được chọn `BORROWED`): với `INDIVIDUAL` chuyển về `AVAILABLE`, `MAINTENANCE` hoặc `BROKEN`; với `QUANTITY` cho phép chỉ định số lượng cụ thể cần bảo trì (`maintenance_quantity`) và số lượng hư hỏng (`broken_quantity`) trong số thiết bị được trả (`maintenance_quantity + broken_quantity <= borrow.quantity`), cộng dồn vào `equipments.maintenance_quantity` / `equipments.broken_quantity` và đồng bộ lại trạng thái tổng thể để các đơn vị còn tốt vẫn `AVAILABLE`.
 - **Trạng thái kết thúc (`REJECTED`, `CANCELLED`, `RETURNED`):** không cho phép chuyển sang bất kỳ trạng thái nào khác.
 
 ### 4.5. Quản lý đăng ký sử dụng phòng thí nghiệm
@@ -931,7 +989,7 @@ Quản lý quy trình thành viên đăng ký sử dụng phòng thí nghiệm t
 - **Hủy yêu cầu (`PENDING | APPROVED -> CANCELLED`):** người tạo có thể hủy khi trạng thái là `PENDING`, hoặc khi đã `APPROVED` nhưng chưa đến thời điểm `start_at`. Quản lý có thẩm quyền có thể hủy bất kỳ lúc nào trước khi nhận phòng.
 - **Nhận phòng (`APPROVED -> IN_USE`):** quản lý có thẩm quyền xác nhận nhận phòng thực tế khi phòng đang `ACTIVE`, `end_at > now` và không có đơn `IN_USE` nào khác đang chiếm phòng; ghi nhận `started_at`.
 - **Trả phòng (`IN_USE -> COMPLETED`):** quản lý có thẩm quyền xác nhận hoàn tất sử dụng phòng và ghi nhận `finished_at`.
-- **Hết hạn (`APPROVED -> EXPIRED`):** tác vụ định kỳ tự động chuyển các đơn `APPROVED` có `end_at < now()` (không nhận phòng đến hết giờ) sang `EXPIRED` và phát sinh thông báo cho người đăng ký.
+- **Hết hạn (`APPROVED -> EXPIRED`):** tác vụ `pg_cron` của cơ sở dữ liệu (`expire-unused-laboratory-bookings`, chạy mỗi giờ) tự động chuyển các đơn `APPROVED` có `end_at < now()` (không nhận phòng đến hết giờ) sang `EXPIRED`, phát sinh thông báo cho người đăng ký và ghi nhật ký `BOOKING_EXPIRED`.
 - **Trạng thái kết thúc (`REJECTED`, `CANCELLED`, `COMPLETED`, `EXPIRED`):** không cho phép chuyển sang bất kỳ trạng thái nào khác.
 
 ### 4.6. Thông báo
@@ -943,7 +1001,7 @@ Thông báo cho người dùng về các sự kiện mượn/trả thiết bị,
 
 ### 4.7. Lịch sử hoạt động
 
-Ghi nhận nhật ký thay đổi trạng thái/số lượng thiết bị và các bước nghiệp vụ mượn/trả thiết bị, đăng ký sử dụng phòng (`BORROW_CREATED`, `BORROW_APPROVED`, `BORROW_REJECTED`, `BORROW_CANCELLED`, `BORROW_HANDED_OVER`, `BORROW_RETURNED`, `BORROW_OVERDUE`, `BOOKING_CREATED`, `BOOKING_APPROVED`, `BOOKING_REJECTED`, `BOOKING_CANCELLED`, `BOOKING_STARTED`, `BOOKING_COMPLETED`, `BOOKING_EXPIRED`, `EQUIPMENT_CREATED`, `EQUIPMENT_UPDATED`, `EQUIPMENT_STATUS_CHANGED`, `EQUIPMENT_QUANTITY_CHANGED`, `EQUIPMENT_DELETED`).
+Ghi nhận nhật ký thay đổi trạng thái/số lượng thiết bị và các bước nghiệp vụ mượn/trả thiết bị, đăng ký sử dụng phòng (`BORROW_CREATED`, `BORROW_APPROVED`, `BORROW_REJECTED`, `BORROW_CANCELLED`, `BORROW_HANDED_OVER`, `BORROW_RETURNED`, `BORROW_OVERDUE`, `BOOKING_CREATED`, `BOOKING_APPROVED`, `BOOKING_REJECTED`, `BOOKING_CANCELLED`, `BOOKING_STARTED`, `BOOKING_COMPLETED`, `BOOKING_EXPIRED`, `EQUIPMENT_CREATED`, `EQUIPMENT_UPDATED`, `EQUIPMENT_STATUS_CHANGED`, `EQUIPMENT_QUANTITY_CHANGED`, `EQUIPMENT_QR_REGENERATED`, `EQUIPMENT_DELETED`).
 
 - Owner và Organization Manager xem toàn bộ lịch sử trong tổ chức.
 - Laboratory Manager xem lịch sử thuộc các phòng được phân công phụ trách.

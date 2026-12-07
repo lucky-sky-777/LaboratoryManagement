@@ -23,7 +23,6 @@ import com.thienbao.laboratorymanagement.backend.domain.org_user.service.Organiz
 import lombok.AccessLevel;
 import lombok.RequiredArgsConstructor;
 import lombok.experimental.FieldDefaults;
-import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -554,41 +553,6 @@ public class LaboratoryBookingService {
 		);
 
 		return enrichDto(saved, orgId, currentUserId);
-	}
-
-	@Scheduled(fixedDelay = 300_000)
-	@Transactional
-	public void expireUnusedBookings() {
-		Instant now = Instant.now();
-		List<LaboratoryBooking> expiredList = laboratoryBookingRepository
-				.findAllByStatusAndEndAtBefore(LaboratoryBooking.Status.APPROVED, now);
-		if (expiredList.isEmpty()) {
-			return;
-		}
-		for (LaboratoryBooking booking : expiredList) {
-			Map<String, Object> oldSnap = snapshotBooking(booking);
-			booking.setStatus(LaboratoryBooking.Status.EXPIRED);
-			laboratoryBookingRepository.save(booking);
-
-			Laboratory laboratory = booking.getLaboratory();
-			notificationService.notify(
-					booking.getCreator(),
-					"BOOKING_EXPIRED",
-					"Đăng ký phòng \"" + laboratory.getName() + "\" đã hết hạn do không nhận phòng",
-					"LABORATORY_BOOKING",
-					booking.getId()
-			);
-			auditLogService.record(
-					laboratory.getOrganization(),
-					laboratory,
-					null,
-					"BOOKING_EXPIRED",
-					"LABORATORY_BOOKING",
-					booking.getId(),
-					oldSnap,
-					snapshotBooking(booking)
-			);
-		}
 	}
 
 	private void validateNoScheduleConflict(

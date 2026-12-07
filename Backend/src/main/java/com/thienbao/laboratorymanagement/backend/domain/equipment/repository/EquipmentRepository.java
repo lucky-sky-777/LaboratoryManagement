@@ -20,4 +20,6 @@ public interface EquipmentRepository extends JpaRepository<Equipment, Long> {
 
 	Optional<Equipment> findByQrCodeAndLaboratoryOrganizationId(String qrCode, Long organizationId);
 
+	Optional<Equipment> findByQrCode(String qrCode);
+
 }
