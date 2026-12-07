@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { useNavigate, useParams } from "react-router";
+import { UICard, UICardHeader } from "@/components/lg";
+import { useTheme } from "../../../hooks/useTheme";
 import { EquipmentApi } from "../api/EquipmentApi";
 import { EquipmentBorrowApi } from "../api/EquipmentBorrowApi";
 import { EquipmentCategoryApi } from "../api/EquipmentCategoryApi";
@@ -23,6 +25,7 @@ import {
   Button,
   EmptyState,
   Icon,
+  IconButton,
   Select,
   Spinner,
   TextField,
@@ -51,6 +54,7 @@ function getStatusBadge(status: EquipmentStatus): {
 export function QrEquipmentPage() {
   const { qrCode } = useParams<{ qrCode: string }>();
   const navigate = useNavigate();
+  const { isDark, toggleTheme } = useTheme();
 
   const [equipment, setEquipment] = useState<EquipmentResponse | null>(null);
   const [categories, setCategories] = useState<EquipmentCategoryResponse[]>([]);
@@ -351,9 +355,12 @@ export function QrEquipmentPage() {
 
   if (loading) {
     return (
-      <div className="min-h-screen bg-[var(--color-canvas)] flex flex-col items-center justify-center gap-3 px-4">
-        <Spinner size="lg" className="text-[var(--color-brand)]" />
-        <p className="text-sm font-medium text-[var(--color-ink-secondary)]">
+      <div
+        className="lg-root flex min-h-dvh flex-col items-center justify-center gap-3 bg-canvas-subtle px-4 text-ink"
+        data-density="product"
+      >
+        <Spinner size="lg" className="text-accent-strong" />
+        <p className="text-ui-body font-medium text-ink-2">
           Đang tra cứu thiết bị từ mã QR…
         </p>
       </div>
@@ -362,8 +369,11 @@ export function QrEquipmentPage() {
 
   if (error || !equipment) {
     return (
-      <div className="min-h-screen bg-[var(--color-canvas)] flex items-center justify-center p-4">
-        <div className="max-w-md w-full">
+      <div
+        className="lg-root flex min-h-dvh items-center justify-center bg-canvas-subtle p-4 text-ink"
+        data-density="product"
+      >
+        <UICard className="w-full max-w-md">
           <EmptyState
             icon="qr_code"
             tone="danger"
@@ -382,7 +392,7 @@ export function QrEquipmentPage() {
               </Button>
             }
           />
-        </div>
+        </UICard>
       </div>
     );
   }
@@ -400,276 +410,201 @@ export function QrEquipmentPage() {
       equipment.borrowed_quantity >= equipment.quantity);
 
   return (
-    <div className="min-h-screen bg-[var(--color-canvas)] py-8 px-4">
-      <div className="mx-auto max-w-3xl space-y-5">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <Button
-            variant="outlined"
-            size="sm"
-            icon="arrow_back"
-            onClick={() =>
-              navigate(`/laboratories/${equipment.organization_id}/equipments`)
-            }
-          >
-            Mở danh sách thiết bị tổ chức
-          </Button>
-          <Button
-            variant="text"
-            size="sm"
-            icon="home"
-            onClick={() => navigate("/")}
-          >
-            Trang chủ
-          </Button>
+    <div
+      className="lg-root min-h-dvh bg-canvas-subtle text-ink"
+      data-density="product"
+    >
+      {/* Operational Top Header */}
+      <header className="sticky top-0 z-sticky border-b border-hairline bg-surface px-app">
+        <div className="mx-auto flex h-toolbar max-w-content items-center justify-between gap-3">
+          <div className="flex min-w-0 items-center gap-2">
+            <Button
+              variant="outlined"
+              size="sm"
+              icon="arrow_back"
+              onClick={() =>
+                navigate(`/laboratories/${equipment.organization_id}/equipments`)
+              }
+            >
+              <span className="hidden sm:inline">Kho thiết bị</span>
+              <span className="sm:hidden">Quay lại</span>
+            </Button>
+            <Icon name="chevron_right" size={14} className="shrink-0 text-ink-3" />
+            <span className="truncate text-ui-headline text-ink">
+              {equipment.name}
+            </span>
+          </div>
+          <div className="flex shrink-0 items-center gap-1.5">
+            <Button
+              variant="text"
+              size="sm"
+              icon="home"
+              onClick={() => navigate("/")}
+            >
+              <span className="hidden sm:inline">Trang chủ</span>
+            </Button>
+            <IconButton
+              icon={isDark ? "sun" : "moon"}
+              size="sm"
+              variant="outlined"
+              onClick={toggleTheme}
+              ariaLabel={
+                isDark
+                  ? "Chuyển sang giao diện sáng"
+                  : "Chuyển sang giao diện tối"
+              }
+            />
+          </div>
         </div>
+      </header>
 
-        <div className="rounded-2xl border border-[var(--color-border)] bg-[var(--color-surface)] p-6 shadow-xs space-y-5">
-          <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-4">
-            <div className="space-y-2">
-              <div className="flex flex-wrap items-center gap-2">
-                <Badge tone={statusMeta.tone} icon={statusMeta.icon}>
-                  {statusMeta.label}
-                </Badge>
-                <Badge tone="neutral">
-                  {equipment.tracking_type === "INDIVIDUAL"
-                    ? "Cá thể"
-                    : "Theo số lượng"}
-                </Badge>
-                {equipment.category_name && (
-                  <Badge tone="info">{equipment.category_name}</Badge>
-                )}
+      <main className="mx-auto max-w-content px-app py-6">
+        <div className="grid grid-cols-1 items-start gap-5 lg:grid-cols-[minmax(0,1fr)_360px]">
+          {/* Left Main Column */}
+          <div className="min-w-0 space-y-5">
+            <UICard className="space-y-5">
+              <div className="space-y-2">
+                <div className="flex flex-wrap items-center gap-2">
+                  <Badge tone={statusMeta.tone} icon={statusMeta.icon}>
+                    {statusMeta.label}
+                  </Badge>
+                  <Badge tone="neutral">
+                    {equipment.tracking_type === "INDIVIDUAL"
+                      ? "Cá thể"
+                      : "Theo số lượng"}
+                  </Badge>
+                  {equipment.category_name && (
+                    <Badge tone="info">{equipment.category_name}</Badge>
+                  )}
+                  {equipment.laboratory_status === "INACTIVE" && (
+                    <Badge tone="neutral">Phòng tạm ngưng</Badge>
+                  )}
+                </div>
+                <h1 className="text-ui-large-title text-ink">
+                  {equipment.name}
+                </h1>
+                <div className="flex items-center gap-1.5 text-ui-subhead text-ink-2">
+                  <Icon
+                    name="science"
+                    size={15}
+                    className="text-accent-strong"
+                  />
+                  <span>{equipment.laboratory_name}</span>
+                </div>
               </div>
-              <h1 className="text-xl font-bold text-[var(--color-ink)]">
-                {equipment.name}
-              </h1>
-              <div className="flex items-center gap-1.5 text-xs text-[var(--color-ink-muted)]">
-                <Icon
-                  name="science"
-                  size={14}
-                  className="text-[var(--color-brand)]"
-                />
-                <span>{equipment.laboratory_name}</span>
-                {equipment.laboratory_status === "INACTIVE" && (
-                  <Badge tone="neutral">Phòng tạm ngưng</Badge>
-                )}
-              </div>
-            </div>
 
-            <div className="flex flex-col items-center rounded-xl border border-[var(--color-border)] bg-white p-2.5 shrink-0">
-              {qrDataUrl ? (
-                <img
-                  src={qrDataUrl}
-                  alt={`QR ${equipment.qr_code}`}
-                  className="h-24 w-24 object-contain"
-                />
-              ) : (
-                <Icon name="qr_code" size={40} />
-              )}
-              <Button
-                variant="text"
-                size="sm"
-                onClick={() => setIsQrModalOpen(true)}
+              <div
+                className={`grid gap-3 border-y border-hairline py-4 ${
+                  equipment.tracking_type === "QUANTITY"
+                    ? "grid-cols-2 sm:grid-cols-5"
+                    : "grid-cols-3"
+                }`}
               >
-                Tem QR / In
-              </Button>
-            </div>
-          </div>
-
-          <p className="text-sm text-[var(--color-ink-secondary)] leading-relaxed whitespace-pre-wrap">
-            {equipment.description || "Chưa có mô tả chi tiết cho thiết bị này."}
-          </p>
-
-          <div
-            className={`grid gap-3 ${
-              equipment.tracking_type === "QUANTITY"
-                ? "grid-cols-2 sm:grid-cols-5"
-                : "grid-cols-3"
-            }`}
-          >
-            <div className="rounded-xl border border-[var(--color-border)] bg-[var(--color-canvas)] p-3 text-center">
-              <div className="text-xs text-[var(--color-ink-muted)]">
-                Tổng số
-              </div>
-              <div className="mt-1 text-xl font-bold tabular-nums text-[var(--color-ink)]">
-                {equipment.quantity}
-              </div>
-            </div>
-            <div className="rounded-xl border border-[var(--color-border)] bg-[var(--color-canvas)] p-3 text-center">
-              <div className="text-xs text-[var(--color-ink-muted)]">
-                Sẵn sàng
-              </div>
-              <div className="mt-1 text-xl font-bold tabular-nums text-[var(--color-brand)]">
-                {equipment.available_quantity}
-              </div>
-            </div>
-            <div className="rounded-xl border border-[var(--color-border)] bg-[var(--color-canvas)] p-3 text-center">
-              <div className="text-xs text-[var(--color-ink-muted)]">
-                Đang mượn
-              </div>
-              <div className="mt-1 text-xl font-bold tabular-nums text-[var(--color-warning-ink)]">
-                {equipment.borrowed_quantity}
-              </div>
-            </div>
-            {equipment.tracking_type === "QUANTITY" && (
-              <>
-                <div className="rounded-xl border border-[var(--color-border)] bg-[var(--color-canvas)] p-3 text-center">
-                  <div className="text-xs text-[var(--color-ink-muted)]">
-                    Bảo trì
-                  </div>
-                  <div className="mt-1 text-xl font-bold tabular-nums text-[var(--color-info-ink)]">
-                    {equipment.maintenance_quantity ?? 0}
+                <div>
+                  <div className="text-ui-caption text-ink-2">Tổng số</div>
+                  <div className="mt-0.5 text-ui-metric tabular-nums text-ink">
+                    {equipment.quantity}
                   </div>
                 </div>
-                <div className="rounded-xl border border-[var(--color-border)] bg-[var(--color-canvas)] p-3 text-center">
-                  <div className="text-xs text-[var(--color-ink-muted)]">
-                    Hư hỏng
-                  </div>
-                  <div className="mt-1 text-xl font-bold tabular-nums text-[var(--color-danger-ink)]">
-                    {equipment.broken_quantity ?? 0}
+                <div>
+                  <div className="text-ui-caption text-ink-2">Sẵn sàng</div>
+                  <div className="mt-0.5 text-ui-metric tabular-nums text-success-text">
+                    {equipment.available_quantity}
                   </div>
                 </div>
-              </>
-            )}
-          </div>
+                <div>
+                  <div className="text-ui-caption text-ink-2">Đang mượn</div>
+                  <div className="mt-0.5 text-ui-metric tabular-nums text-warning-text">
+                    {equipment.borrowed_quantity}
+                  </div>
+                </div>
+                {equipment.tracking_type === "QUANTITY" && (
+                  <>
+                    <div>
+                      <div className="text-ui-caption text-ink-2">Bảo trì</div>
+                      <div className="mt-0.5 text-ui-metric tabular-nums text-accent-strong">
+                        {equipment.maintenance_quantity ?? 0}
+                      </div>
+                    </div>
+                    <div>
+                      <div className="text-ui-caption text-ink-2">Hư hỏng</div>
+                      <div className="mt-0.5 text-ui-metric tabular-nums text-danger-text">
+                        {equipment.broken_quantity ?? 0}
+                      </div>
+                    </div>
+                  </>
+                )}
+              </div>
 
-          <div className="flex flex-wrap items-center justify-between gap-3 pt-2 border-t border-[var(--color-border)]">
-            <div className="flex flex-wrap items-center gap-2">
-              <Button
-                variant="filled"
-                icon="swap_horiz"
-                disabled={!canBorrow}
-                onClick={() => setIsBorrowOpen(true)}
-              >
-                Đăng ký mượn thiết bị
-              </Button>
-              <Button
-                variant="outlined"
-                icon="qr_code"
-                onClick={() => setIsQrModalOpen(true)}
-              >
-                Xem & In tem QR
-              </Button>
-            </div>
+              <div className="space-y-1">
+                <div className="text-ui-subhead text-ink">Mô tả thiết bị</div>
+                <p className="whitespace-pre-wrap text-ui-body leading-relaxed text-ink-2">
+                  {equipment.description ||
+                    "Chưa có mô tả chi tiết cho thiết bị này."}
+                </p>
+              </div>
 
+              <div className="flex flex-wrap items-center justify-between gap-3 border-t border-hairline pt-4">
+                <div className="flex flex-wrap items-center gap-2">
+                  {equipment.can_manage && (
+                    <>
+                      <Button
+                        variant="outlined"
+                        size="sm"
+                        icon="history"
+                        onClick={() => setIsHistoryOpen(true)}
+                      >
+                        Lịch sử
+                      </Button>
+                      <Button
+                        variant="outlined"
+                        size="sm"
+                        icon="edit"
+                        onClick={() => setIsEditOpen(true)}
+                      >
+                        Chỉnh sửa
+                      </Button>
+                    </>
+                  )}
+                </div>
+
+                <Button
+                  variant="filled"
+                  icon="swap_horiz"
+                  disabled={!canBorrow}
+                  onClick={() => setIsBorrowOpen(true)}
+                >
+                  Đăng ký mượn thiết bị
+                </Button>
+              </div>
+            </UICard>
+
+            {/* Manager Active Borrows Queue */}
             {equipment.can_manage && (
-              <div className="flex flex-wrap items-center gap-2">
-                <Button
-                  variant="outlined"
-                  size="sm"
-                  icon="history"
-                  onClick={() => setIsHistoryOpen(true)}
-                >
-                  Lịch sử
-                </Button>
-                <Button
-                  variant="outlined"
-                  size="sm"
-                  icon="edit"
-                  onClick={() => setIsEditOpen(true)}
-                >
-                  Chỉnh sửa
-                </Button>
-              </div>
-            )}
-          </div>
-
-          {equipment.can_manage && (
-            <div className="rounded-xl border border-[var(--color-border)] bg-[var(--color-surface-subtle)] p-4 space-y-3">
-              {equipment.tracking_type === "QUANTITY" ? (
-                <div className="space-y-2.5">
-                  <div className="text-xs font-semibold text-[var(--color-ink)]">
-                    Cập nhật nhanh trạng thái theo số lượng (Quản lý)
-                  </div>
-                  <div className="flex flex-wrap items-end gap-2.5">
-                    <div className="w-32">
-                      <TextField
-                        label="SL bảo trì"
-                        type="number"
-                        min={0}
-                        max={Math.max(
-                          0,
-                          equipment.quantity - equipment.borrowed_quantity
-                        )}
-                        disabled={statusBusy}
-                        value={quickMaintQty}
-                        onChange={(e) => setQuickMaintQty(e.target.value)}
-                      />
-                    </div>
-                    <div className="w-32">
-                      <TextField
-                        label="SL hư hỏng"
-                        type="number"
-                        min={0}
-                        max={Math.max(
-                          0,
-                          equipment.quantity - equipment.borrowed_quantity
-                        )}
-                        disabled={statusBusy}
-                        value={quickBrokenQty}
-                        onChange={(e) => setQuickBrokenQty(e.target.value)}
-                      />
-                    </div>
-                    <Button
-                      variant="filled"
-                      size="sm"
-                      icon="check"
-                      loading={statusBusy}
-                      onClick={() => void handleQuickStatusBreakdownSave()}
-                    >
-                      Lưu phân bổ
-                    </Button>
-                  </div>
-                </div>
-              ) : (
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <span className="text-xs font-semibold text-[var(--color-ink)]">
-                    Cập nhật nhanh trạng thái (Quản lý)
-                  </span>
-                  <div className="w-56">
-                    <Select
-                      size="sm"
-                      disabled={statusBusy || individualHeld}
-                      value={equipment.status}
-                      onChange={(e) =>
-                        void handleQuickStatusChange(
-                          e.target.value as EquipmentStatus
-                        )
-                      }
-                      options={[
-                        ...(!allUnitsHeld
-                          ? [{ value: "AVAILABLE", label: "Sẵn sàng" }]
-                          : []),
-                        ...(equipment.status === "BORROWED"
-                          ? [{ value: "BORROWED", label: "Đang được mượn" }]
-                          : []),
-                        { value: "MAINTENANCE", label: "Đang bảo trì" },
-                        { value: "BROKEN", label: "Hư hỏng" },
-                      ]}
-                    />
-                  </div>
-                </div>
-              )}
-
-              <div className="space-y-2 pt-2 border-t border-[var(--color-border)]">
-                <div className="text-xs font-semibold text-[var(--color-ink)]">
-                  Phiếu mượn đang chờ bàn giao / hoàn trả ({borrows.length})
+              <UICard padded={false}>
+                <div className="border-b border-hairline px-card-ui py-3.5">
+                  <UICardHeader
+                    title={`Phiếu mượn chờ bàn giao / hoàn trả (${borrows.length})`}
+                    caption="Xử lý nhanh bàn giao và hoàn trả tại thiết bị"
+                    className="mb-0"
+                  />
                 </div>
                 {borrows.length === 0 ? (
-                  <p className="text-xs text-[var(--color-ink-muted)]">
+                  <p className="px-card-ui py-6 text-ui-callout text-ink-2">
                     Không có phiếu mượn nào cần bàn giao hoặc hoàn trả.
                   </p>
                 ) : (
-                  <div className="space-y-2">
+                  <div className="divide-y divide-hairline">
                     {borrows.map((borrow) => {
                       const meta = getBorrowStatusMeta(borrow.status);
                       const busy = actionBusyId === borrow.id;
                       return (
                         <div
                           key={borrow.id}
-                          className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 rounded-xl border border-[var(--color-border)] bg-[var(--color-surface)] p-3 text-xs"
+                          className="flex flex-col justify-between gap-3 p-card-ui text-ui-callout sm:flex-row sm:items-center"
                         >
                           <div className="space-y-0.5">
-                            <div className="font-semibold text-[var(--color-ink)] flex items-center gap-2">
+                            <div className="flex items-center gap-2 text-ui-headline text-ink">
                               <span>
                                 {borrow.creator_display_name ||
                                   borrow.creator_username}
@@ -678,7 +613,7 @@ export function QrEquipmentPage() {
                                 {meta.label}
                               </Badge>
                             </div>
-                            <div className="text-[11px] text-[var(--color-ink-muted)]">
+                            <div className="text-ui-caption tabular-nums text-ink-2">
                               Số lượng: {borrow.quantity} · Hạn trả:{" "}
                               {new Date(borrow.end_at).toLocaleString("vi-VN")}
                             </div>
@@ -759,7 +694,10 @@ export function QrEquipmentPage() {
                                       }))
                                     }
                                     options={[
-                                      { value: "AVAILABLE", label: "Sẵn sàng" },
+                                      {
+                                        value: "AVAILABLE",
+                                        label: "Sẵn sàng",
+                                      },
                                       {
                                         value: "MAINTENANCE",
                                         label: "Bảo trì",
@@ -785,11 +723,117 @@ export function QrEquipmentPage() {
                     })}
                   </div>
                 )}
+              </UICard>
+            )}
+          </div>
+
+          {/* Right Rail: QR Card & Manager Quick Status */}
+          <aside className="space-y-5">
+            <UICard className="flex flex-col items-center gap-3 text-center">
+              <div className="flex size-36 items-center justify-center rounded-ui-card border border-hairline bg-canvas p-2">
+                {qrDataUrl ? (
+                  <img
+                    src={qrDataUrl}
+                    alt={`QR ${equipment.qr_code}`}
+                    className="size-full object-contain"
+                  />
+                ) : (
+                  <Icon name="qr_code" size={48} className="text-ink-3" />
+                )}
               </div>
-            </div>
-          )}
+              <div className="space-y-1">
+                <div className="text-ui-subhead text-ink">Mã QR định danh</div>
+                <div className="break-all font-mono text-ui-caption text-ink-2">
+                  {equipment.qr_code}
+                </div>
+              </div>
+              <Button
+                variant="outlined"
+                size="sm"
+                icon="qr_code"
+                onClick={() => setIsQrModalOpen(true)}
+                className="w-full"
+              >
+                Xem & In tem QR
+              </Button>
+            </UICard>
+
+            {equipment.can_manage && (
+              <UICard className="space-y-4">
+                <UICardHeader
+                  title="Cập nhật trạng thái"
+                  caption="Điều chỉnh nhanh tình trạng thiết bị"
+                  className="mb-0"
+                />
+                {equipment.tracking_type === "QUANTITY" ? (
+                  <div className="space-y-3">
+                    <div className="grid grid-cols-2 gap-2.5">
+                      <TextField
+                        label="SL bảo trì"
+                        type="number"
+                        min={0}
+                        max={Math.max(
+                          0,
+                          equipment.quantity - equipment.borrowed_quantity
+                        )}
+                        disabled={statusBusy}
+                        value={quickMaintQty}
+                        onChange={(e) => setQuickMaintQty(e.target.value)}
+                      />
+                      <TextField
+                        label="SL hư hỏng"
+                        type="number"
+                        min={0}
+                        max={Math.max(
+                          0,
+                          equipment.quantity - equipment.borrowed_quantity
+                        )}
+                        disabled={statusBusy}
+                        value={quickBrokenQty}
+                        onChange={(e) => setQuickBrokenQty(e.target.value)}
+                      />
+                    </div>
+                    <Button
+                      variant="primary"
+                      size="sm"
+                      icon="check"
+                      loading={statusBusy}
+                      onClick={() => void handleQuickStatusBreakdownSave()}
+                      className="w-full"
+                    >
+                      Lưu phân bổ
+                    </Button>
+                  </div>
+                ) : (
+                  <div className="space-y-2">
+                    <Select
+                      label="Trạng thái hiện tại"
+                      size="sm"
+                      disabled={statusBusy || individualHeld}
+                      value={equipment.status}
+                      onChange={(e) =>
+                        void handleQuickStatusChange(
+                          e.target.value as EquipmentStatus
+                        )
+                      }
+                      options={[
+                        ...(!allUnitsHeld
+                          ? [{ value: "AVAILABLE", label: "Sẵn sàng" }]
+                          : []),
+                        ...(equipment.status === "BORROWED"
+                          ? [{ value: "BORROWED", label: "Đang được mượn" }]
+                          : []),
+                        { value: "MAINTENANCE", label: "Đang bảo trì" },
+                        { value: "BROKEN", label: "Hư hỏng" },
+                      ]}
+                    />
+                  </div>
+                )}
+              </UICard>
+            )}
+          </aside>
         </div>
-      </div>
+      </main>
 
       {isBorrowOpen && (
         <BorrowEquipmentModal

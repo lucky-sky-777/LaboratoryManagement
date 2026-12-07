@@ -1,4 +1,5 @@
 import type React from "react";
+import { cn } from "@/lib/cn";
 import { Icon } from "./Icon";
 
 export type IconButtonVariant = "standard" | "tonal" | "filled" | "outlined";
@@ -26,39 +27,25 @@ export function IconButton({
   style,
   ...props
 }: IconButtonProps) {
-  const baseClasses =
-    "inline-flex items-center justify-center rounded-lg transition-[transform,background-color,border-color,color] duration-150 ease-[var(--ease-out)] select-none cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-brand)]/40 focus-visible:ring-offset-1 disabled:opacity-45 disabled:cursor-not-allowed disabled:pointer-events-none active:scale-[0.95] shrink-0";
-
-  let variantClasses = "";
-  switch (variant) {
-    case "standard":
-      variantClasses =
-        "text-[var(--color-ink-secondary)] hover:text-[var(--color-ink)] hover:bg-[var(--color-surface-subtle)] active:bg-[var(--color-surface-hover)]";
-      break;
-    case "tonal":
-      variantClasses =
-        "bg-[var(--color-brand-soft)] text-[var(--color-brand-ink)] hover:bg-[var(--color-brand-soft-hover)]";
-      break;
-    case "filled":
-      variantClasses =
-        "bg-[var(--color-brand)] text-white hover:bg-[var(--color-brand-hover)] shadow-2xs";
-      break;
-    case "outlined":
-      variantClasses =
-        "border border-[var(--color-border-strong)] bg-[var(--color-surface)] text-[var(--color-ink-secondary)] hover:bg-[var(--color-surface-subtle)] hover:text-[var(--color-ink)]";
-      break;
-  }
+  const variantClasses: Record<IconButtonVariant, string> = {
+    standard:
+      "text-ink-2 hover:text-ink hover:bg-ink/[0.06] active:bg-ink/[0.1]",
+    tonal: "bg-ink/[0.06] text-ink hover:bg-ink/[0.1]",
+    filled: "bg-accent-fill text-accent-ink hover:bg-accent-fill/90",
+    outlined:
+      "bg-surface text-ink-2 shadow-[inset_0_0_0_1px_var(--lg-hairline-strong)] hover:bg-ink/[0.04] hover:text-ink",
+  };
 
   let resolvedSizePx: string;
   let resolvedIconSize = iconSize ?? 18;
   if (typeof size === "number") {
     resolvedSizePx = `${size}px`;
   } else if (size === "sm") {
-    resolvedSizePx = "32px";
+    resolvedSizePx = "28px";
     resolvedIconSize = iconSize ?? 16;
   } else if (size === "md") {
-    resolvedSizePx = "38px";
-    resolvedIconSize = iconSize ?? 19;
+    resolvedSizePx = "32px";
+    resolvedIconSize = iconSize ?? 18;
   } else if (size === "lg") {
     resolvedSizePx = "44px";
     resolvedIconSize = iconSize ?? 20;
@@ -74,7 +61,11 @@ export function IconButton({
       disabled={disabled}
       title={title || resolvedLabel}
       aria-label={resolvedLabel}
-      className={`${baseClasses} ${variantClasses} ${className}`}
+      className={cn(
+        "lg-press lg-hit relative inline-flex shrink-0 cursor-pointer select-none items-center justify-center rounded-pill transition-[transform,background-color,color] duration-fast ease-lg-out focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-strong focus-visible:ring-offset-2 focus-visible:ring-offset-canvas disabled:pointer-events-none disabled:opacity-40",
+        variantClasses[variant],
+        className
+      )}
       style={{ width: resolvedSizePx, height: resolvedSizePx, ...style }}
       {...props}
     >

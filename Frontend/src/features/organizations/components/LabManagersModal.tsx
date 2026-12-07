@@ -158,7 +158,7 @@ export function LabManagersModal({
             </Button>
           </div>
           {eligibleLabManagers.length === 0 && (
-            <p className="text-[11px] text-[var(--color-ink-muted)] flex items-center gap-1.5">
+            <p className="flex items-center gap-1.5 text-ui-caption text-ink-2">
               <Icon name="info" size={13} className="shrink-0" />
               <span>
                 Chỉ những thành viên được cấp vai trò &ldquo;Quản lý phòng lab&rdquo; trong tab Thành viên mới có thể phân công vào phòng.
@@ -167,8 +167,8 @@ export function LabManagersModal({
           )}
         </form>
 
-        <div className="space-y-2 pt-2 border-t border-[var(--color-border)]">
-          <div className="text-xs font-semibold text-[var(--color-ink-secondary)]">
+        <div className="space-y-2 border-t border-hairline pt-3">
+          <div className="text-ui-subhead text-ink-2">
             Danh sách đang phụ trách ({assignedManagers.length})
           </div>
           {assignedManagers.length > 0 ? (
@@ -178,23 +178,22 @@ export function LabManagersModal({
                 return (
                   <div
                     key={m.id}
-                    className="flex items-center justify-between gap-3 rounded-xl border border-[var(--color-border)] bg-[var(--color-canvas)] p-3"
+                    className="flex items-center justify-between gap-3 rounded-ui-control bg-canvas-subtle p-3"
                   >
-                    <div className="flex items-center gap-2.5 min-w-0">
+                    <div className="flex min-w-0 items-center gap-2.5">
                       <Avatar
                         src={m.avatar_url}
                         name={displayName}
                         size="sm"
-                        bgClassName="bg-[#18211C] text-white"
                       />
                       <div className="min-w-0">
                         <div className="flex items-center gap-1.5">
-                          <span className="text-xs font-semibold text-[var(--color-ink)] truncate">
+                          <span className="truncate text-ui-headline text-ink">
                             {displayName}
                           </span>
                           <Badge tone="info">Lab Manager</Badge>
                         </div>
-                        <div className="text-[11px] text-[var(--color-ink-muted)] truncate">
+                        <div className="truncate text-ui-caption tabular-nums text-ink-2">
                           @{m.username}
                           {m.assigned_at
                             ? ` · Phân công ${new Date(
@@ -212,7 +211,7 @@ export function LabManagersModal({
                       onClick={() => handleRemove(m)}
                       ariaLabel="Gỡ phân công"
                       title="Gỡ phân công"
-                      className="text-[var(--color-danger-ink)] hover:bg-[var(--color-danger-bg)] shrink-0"
+                      className="shrink-0 text-danger-text hover:bg-danger/[0.12]"
                     />
                   </div>
                 );
@@ -223,7 +222,7 @@ export function LabManagersModal({
               icon="group_off"
               title="Chưa phân công người phụ trách riêng"
               description="Chủ sở hữu và Quản lý tổ chức vẫn có toàn quyền quản lý phòng này."
-              className="border-0 py-6"
+              className="py-6"
             />
           )}
         </div>

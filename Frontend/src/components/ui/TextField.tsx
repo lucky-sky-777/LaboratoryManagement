@@ -1,4 +1,5 @@
 import React, { useId } from "react";
+import { cn } from "@/lib/cn";
 import { Icon } from "./Icon";
 
 export interface TextFieldProps {
@@ -68,15 +69,15 @@ export function TextField({
   const hasError = Boolean(error);
 
   return (
-    <div className={`w-full ${className}`}>
+    <div className={cn("w-full", className)}>
       {label && (
         <label
           htmlFor={inputId}
-          className="block text-xs font-semibold text-[var(--color-ink)] mb-1.5"
+          className="mb-1.5 block text-ui-subhead text-ink"
         >
           {label}{" "}
           {required && !label.includes("*") && (
-            <span className="text-[var(--color-danger-ink)]" aria-hidden="true">
+            <span className="text-danger-text" aria-hidden="true">
               *
             </span>
           )}
@@ -84,21 +85,23 @@ export function TextField({
       )}
 
       <div
-        className={`relative flex items-center rounded-lg border transition-[border-color,box-shadow,background-color] duration-150 ease-[var(--ease-out)] ${
+        className={cn(
+          "relative flex items-center rounded-ui-control transition-[background-color,box-shadow] duration-fast ease-lg-out",
           disabled
-            ? "border-[var(--color-border)] bg-[var(--color-surface-subtle)] text-[var(--color-ink-muted)] cursor-not-allowed"
+            ? "cursor-not-allowed bg-canvas-subtle text-ink-3 shadow-[inset_0_0_0_1px_var(--lg-hairline)] opacity-60"
             : hasError
-            ? "border-[var(--color-danger)] bg-[var(--color-surface)] ring-2 ring-[var(--color-danger)]/15"
-            : "border-[var(--color-border-strong)] bg-[var(--color-surface)] hover:border-[var(--color-ink-muted)] focus-within:border-[var(--color-brand)] focus-within:ring-2 focus-within:ring-[var(--color-brand)]/20"
-        }`}
+            ? "bg-surface shadow-[inset_0_0_0_1px_rgb(var(--lg-danger-text))] ring-3 ring-danger/15"
+            : "bg-surface shadow-[inset_0_0_0_1px_var(--lg-hairline-strong)] hover:shadow-[inset_0_0_0_1px_rgb(var(--lg-ink)/0.25)] focus-within:bg-surface focus-within:shadow-[inset_0_0_0_1.5px_rgb(var(--lg-accent-strong)),0_0_0_3px_rgb(var(--lg-accent)/0.16)]"
+        )}
       >
         {effectiveLeadingIcon && (
           <div
-            className={`flex items-center pl-3 text-[var(--color-ink-muted)] pointer-events-none shrink-0 ${
-              multiline ? "self-start pt-2.5" : ""
-            }`}
+            className={cn(
+              "pointer-events-none flex shrink-0 items-center pl-3 text-ink-2",
+              multiline && "self-start pt-2.5"
+            )}
           >
-            <Icon name={effectiveLeadingIcon} size={17} />
+            <Icon name={effectiveLeadingIcon} size={16} />
           </div>
         )}
 
@@ -119,9 +122,10 @@ export function TextField({
             aria-describedby={
               hasError ? errorId : supportingText ? supportId : undefined
             }
-            className={`w-full bg-transparent ${
-              effectiveLeadingIcon ? "pl-2.5" : "pl-3"
-            } pr-3 py-2 text-sm text-[var(--color-ink)] placeholder:text-[var(--color-ink-muted)] focus:outline-none resize-y min-h-[76px] disabled:cursor-not-allowed`}
+            className={cn(
+              "min-h-[84px] w-full resize-y bg-transparent py-2 pr-3 text-ui-body text-ink placeholder:text-ink-3 focus:outline-none disabled:cursor-not-allowed",
+              effectiveLeadingIcon ? "pl-2" : "pl-3"
+            )}
           />
         ) : (
           <input
@@ -145,16 +149,16 @@ export function TextField({
             aria-describedby={
               hasError ? errorId : supportingText ? supportId : undefined
             }
-            className={`w-full h-10 bg-transparent ${
-              effectiveLeadingIcon ? "pl-2.5" : "pl-3"
-            } ${
+            className={cn(
+              "h-9 w-full bg-transparent text-ui-body text-ink placeholder:text-ink-3 focus:outline-none disabled:cursor-not-allowed pointer-coarse:h-11 pointer-coarse:text-[1rem]",
+              effectiveLeadingIcon ? "pl-2" : "pl-3",
               trailingElement ? "pr-1" : "pr-3"
-            } text-sm text-[var(--color-ink)] placeholder:text-[var(--color-ink-muted)] focus:outline-none disabled:cursor-not-allowed`}
+            )}
           />
         )}
 
         {trailingElement && (
-          <div className="pr-1.5 flex items-center shrink-0">
+          <div className="flex shrink-0 items-center pr-1.5">
             {trailingElement}
           </div>
         )}
@@ -164,20 +168,13 @@ export function TextField({
         <p
           id={errorId}
           role="alert"
-          className="mt-1.5 text-xs text-[var(--color-danger-ink)] flex items-center gap-1.5 font-medium"
+          className="mt-1.5 flex items-center gap-1.5 text-ui-caption text-danger-text"
         >
-          <Icon
-            name="error"
-            size={14}
-            className="text-[var(--color-danger-ink)] shrink-0"
-          />
+          <Icon name="error" size={14} className="shrink-0 text-danger-text" />
           <span>{error}</span>
         </p>
       ) : supportingText ? (
-        <p
-          id={supportId}
-          className="mt-1.5 text-[11px] text-[var(--color-ink-muted)]"
-        >
+        <p id={supportId} className="mt-1.5 text-ui-caption text-ink-2">
           {supportingText}
         </p>
       ) : null}

@@ -1,5 +1,6 @@
 import { useEffect, useState, useRef } from "react";
 import { useSearchParams, useNavigate } from "react-router";
+import { UICard } from "@/components/lg";
 import { useAuth } from "../context/AuthContext";
 import { AuthApi } from "../api/AuthApi";
 import { HttpError } from "../../../services/http/HttpError";
@@ -63,33 +64,33 @@ function OAuth2RedirectPage() {
   }, [authCode, initialError, loginWithTokens, navigate, provider]);
 
   return (
-    <main className="min-h-screen bg-[var(--color-canvas)] flex flex-col justify-center items-center py-12 px-4 sm:px-6">
-      <div className="w-full max-w-md rounded-2xl border border-[var(--color-border)] bg-[var(--color-surface)] p-7 sm:p-8 text-center shadow-xs">
+    <main
+      className="lg-root flex min-h-dvh flex-col items-center justify-center bg-canvas-subtle px-4 py-12 text-ink sm:px-6"
+      data-density="product"
+    >
+      <UICard className="w-full max-w-md rounded-ui-window p-7 text-center shadow-elev-2 sm:p-8">
+        <h1 className="text-ui-title-2 text-ink">
+          {isProcessing
+            ? "Đang xử lý đăng nhập Google…"
+            : "Đăng nhập Google không thành công"}
+        </h1>
         {isProcessing ? (
-          <div className="py-6 space-y-4">
-            <div className="inline-flex items-center justify-center w-14 h-14 rounded-xl bg-[var(--color-brand-soft)] text-[var(--color-brand)]">
+          <div className="space-y-4 py-4">
+            <div className="inline-flex size-12 items-center justify-center rounded-pill bg-ink/[0.05] text-accent-strong">
               <Spinner size="lg" />
             </div>
-            <h1 className="text-lg font-bold text-[var(--color-ink)]">
-              Đang xử lý đăng nhập Google…
-            </h1>
-            <p className="text-sm text-[var(--color-ink-muted)] leading-relaxed">
+            <p className="text-ui-callout leading-relaxed text-ink-2">
               Vui lòng đợi trong giây lát, hệ thống đang đồng bộ và xác thực thông tin tài khoản của bạn.
             </p>
           </div>
         ) : (
-          <div className="py-2 space-y-5">
-            <div className="inline-flex items-center justify-center w-14 h-14 rounded-xl bg-[var(--color-danger-bg)] text-[var(--color-danger-ink)]">
-              <Icon name="error" size={28} />
+          <div className="space-y-5 py-2">
+            <div className="inline-flex size-12 items-center justify-center rounded-pill bg-danger/[0.12] text-danger-text">
+              <Icon name="error" size={24} />
             </div>
-            <div>
-              <h1 className="text-lg font-bold text-[var(--color-ink)]">
-                Đăng nhập Google không thành công
-              </h1>
-              <p className="mt-2.5 rounded-xl border border-[var(--color-danger-border)] bg-[var(--color-danger-bg)] p-3.5 text-sm text-[var(--color-danger-ink)]">
-                {errorMessage}
-              </p>
-            </div>
+            <p className="rounded-ui-control bg-danger/[0.12] p-3 text-ui-callout text-danger-text">
+              {errorMessage}
+            </p>
 
             <div className="flex flex-col gap-2.5 pt-1">
               <Button
@@ -113,9 +114,9 @@ function OAuth2RedirectPage() {
             </div>
           </div>
         )}
-      </div>
+      </UICard>
 
-      <footer className="mt-6 text-center text-xs text-[var(--color-ink-muted)]">
+      <footer className="mt-6 text-center text-ui-subhead text-ink-3">
         Hệ thống Quản lý Phòng thí nghiệm HikariLab
       </footer>
     </main>

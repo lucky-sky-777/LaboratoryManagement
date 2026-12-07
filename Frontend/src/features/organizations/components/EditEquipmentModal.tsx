@@ -174,20 +174,18 @@ export function EditEquipmentModal({
         className="space-y-4"
       >
         {/* Read-only context summary */}
-        <div className="rounded-xl border border-[var(--color-border)] bg-[var(--color-canvas)] p-3 space-y-2 text-xs">
+        <div className="space-y-2 rounded-ui-control bg-canvas-subtle p-3 text-ui-callout">
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <span className="text-[var(--color-ink-muted)]">
+            <span className="text-ink-2">
               Phòng thí nghiệm:{" "}
-              <strong className="text-[var(--color-ink)]">
-                {equipment.laboratory_name}
-              </strong>
+              <strong className="text-ink">{equipment.laboratory_name}</strong>
             </span>
             <Badge tone="neutral">
               {isIndividual ? "Theo dõi: Cá thể" : "Theo dõi: Theo số lượng"}
             </Badge>
           </div>
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <span className="text-[var(--color-ink-muted)]">Mã QR:</span>
+            <span className="text-ink-2">Mã QR:</span>
             <Badge tone="neutral" mono>
               {equipment.qr_code}
             </Badge>
@@ -266,7 +264,7 @@ export function EditEquipmentModal({
                 ]}
               />
               {individualHeld && (
-                <p className="text-[11px] text-[var(--color-ink-muted)]">
+                <p className="text-ui-caption text-ink-2">
                   Thiết bị đang được mượn; trạng thái sẽ được cập nhật khi xác
                   nhận hoàn trả.
                 </p>
@@ -274,7 +272,7 @@ export function EditEquipmentModal({
             </div>
           </div>
         ) : (
-          <div className="space-y-3 rounded-xl border border-[var(--color-border)] bg-[var(--color-surface-subtle)] p-3.5">
+          <div className="space-y-3 rounded-ui-control bg-canvas-subtle p-3.5">
             <TextField
               label="Tổng số lượng"
               type="number"
@@ -292,16 +290,16 @@ export function EditEquipmentModal({
               }
             />
 
-            <div className="space-y-2 pt-1 border-t border-[var(--color-border)]">
-              <div className="text-xs font-semibold text-[var(--color-ink)]">
+            <div className="space-y-2 border-t border-hairline pt-2">
+              <div className="text-ui-subhead text-ink">
                 Phân bổ trạng thái theo số lượng
               </div>
-              <p className="text-[11px] text-[var(--color-ink-muted)]">
+              <p className="text-ui-caption text-ink-2">
                 Chỉ khóa số lượng đang bảo trì/hư hỏng; các đơn vị còn lại vẫn ở
                 trạng thái Sẵn sàng cho mượn.
               </p>
 
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                 <TextField
                   label="Số lượng đang bảo trì"
                   type="number"
@@ -355,7 +353,7 @@ export function EditEquipmentModal({
         {error && (
           <div
             role="alert"
-            className="flex items-center gap-2 rounded-xl border border-[var(--color-danger-border)] bg-[var(--color-danger-bg)] px-3.5 py-2.5 text-xs font-medium text-[var(--color-danger-ink)]"
+            className="flex items-center gap-2 rounded-ui-control bg-danger/[0.12] px-3.5 py-2.5 text-ui-callout font-medium text-danger-text"
           >
             <Icon name="error" size={16} className="shrink-0" />
             <span>{error}</span>

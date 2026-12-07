@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import { SegmentedControl } from "@/components/lg";
 import jsQR from "jsqr";
 import { EquipmentApi } from "../api/EquipmentApi";
 import { EquipmentBorrowApi } from "../api/EquipmentBorrowApi";
@@ -437,73 +438,62 @@ export function EquipmentQrScannerModal({
     >
       <div className="space-y-4">
         {/* Mode Switcher */}
-        <div className="grid grid-cols-3 rounded-xl border border-[var(--color-border)] bg-[var(--color-surface-subtle)] p-1 gap-1">
-          {(
-            [
-              { id: "camera", label: "Camera", icon: "camera" },
-              { id: "image", label: "Ảnh QR", icon: "upload" },
-              { id: "manual", label: "Nhập mã", icon: "qr_code" },
-            ] as Array<{ id: ScanMode; label: string; icon: string }>
-          ).map((tab) => (
-            <button
-              key={tab.id}
-              type="button"
-              onClick={() => {
-                setMode(tab.id);
-                setError(null);
-                if (tab.id !== "camera") {
-                  stopCamera();
-                } else {
-                  setCameraError(null);
-                  setCameraReady(false);
-                }
-              }}
-              className={`inline-flex items-center justify-center gap-1.5 rounded-lg px-2.5 py-2 text-xs font-medium transition-colors cursor-pointer ${
-                mode === tab.id
-                  ? "bg-[var(--color-surface)] text-[var(--color-brand-ink)] font-semibold shadow-2xs"
-                  : "text-[var(--color-ink-muted)] hover:text-[var(--color-ink)]"
-              }`}
-            >
-              <Icon name={tab.icon} size={14} />
-              <span>{tab.label}</span>
-            </button>
-          ))}
-        </div>
+        <SegmentedControl<ScanMode>
+          aria-label="Chế độ quét mã QR"
+          size="sm"
+          block
+          value={mode}
+          onChange={(nextMode) => {
+            setMode(nextMode);
+            setError(null);
+            if (nextMode !== "camera") {
+              stopCamera();
+            } else {
+              setCameraError(null);
+              setCameraReady(false);
+            }
+          }}
+          options={[
+            { value: "camera", label: "Camera" },
+            { value: "image", label: "Ảnh QR" },
+            { value: "manual", label: "Nhập mã" },
+          ]}
+        />
 
         {/* Camera Mode */}
         {mode === "camera" && !result && (
           <div className="space-y-2.5">
             {cameraError ? (
-              <div className="rounded-xl border border-[var(--color-warning-border)] bg-[var(--color-warning-bg)] p-4 text-xs text-[var(--color-warning-ink)] space-y-2">
-                <div className="font-semibold flex items-center gap-1.5">
+              <div className="space-y-2 rounded-ui-control bg-warning/[0.14] p-4 text-ui-callout text-warning-text">
+                <div className="flex items-center gap-1.5 font-medium">
                   <Icon name="warning" size={15} />
                   <span>Không thể bật camera</span>
                 </div>
                 <p>{cameraError}</p>
               </div>
             ) : (
-              <div className="relative overflow-hidden rounded-xl border border-[var(--color-border)] bg-black aspect-video flex items-center justify-center">
+              <div className="relative flex aspect-video items-center justify-center overflow-hidden rounded-ui-card border border-hairline bg-ink">
                 <video
                   ref={videoRef}
                   muted
                   playsInline
-                  className="h-full w-full object-cover"
+                  className="size-full object-cover"
                 />
                 <canvas ref={canvasRef} className="hidden" />
                 {!cameraReady && (
-                  <div className="absolute inset-0 flex flex-col items-center justify-center gap-2 bg-black/60 text-white text-xs">
-                    <Spinner size="md" className="text-white" />
+                  <div className="absolute inset-0 flex flex-col items-center justify-center gap-2 bg-scrim text-ui-callout text-canvas">
+                    <Spinner size="md" />
                     <span>Đang khởi động camera…</span>
                   </div>
                 )}
                 {cameraReady && (
                   <div className="pointer-events-none absolute inset-0 flex items-center justify-center">
-                    <div className="h-44 w-44 rounded-2xl border-2 border-white/80 shadow-[0_0_0_9999px_rgba(0,0,0,0.35)]" />
+                    <div className="size-44 rounded-ui-card border-2 border-canvas/85 ring-4 ring-scrim" />
                   </div>
                 )}
               </div>
             )}
-            <p className="text-[11px] text-[var(--color-ink-muted)] text-center">
+            <p className="text-center text-ui-caption text-ink-2">
               Đưa tem mã QR thiết bị vào khung ngắm để tự động nhận diện.
             </p>
           </div>
@@ -523,15 +513,15 @@ export function EquipmentQrScannerModal({
               type="button"
               disabled={loading}
               onClick={() => fileInputRef.current?.click()}
-              className="w-full flex flex-col items-center justify-center gap-2 rounded-xl border-2 border-dashed border-[var(--color-border-strong)] bg-[var(--color-canvas)] px-4 py-8 text-center hover:border-[var(--color-brand)] hover:bg-[var(--color-brand-soft)]/25 transition-colors cursor-pointer"
+              className="flex w-full cursor-pointer flex-col items-center justify-center gap-2 rounded-ui-card border border-dashed border-hairline-strong bg-canvas-subtle px-4 py-8 text-center transition-colors hover:bg-ink/[0.04]"
             >
-              <div className="flex h-10 w-10 items-center justify-center rounded-full bg-[var(--color-brand-soft)] text-[var(--color-brand)]">
+              <div className="flex size-10 items-center justify-center rounded-pill bg-ink/[0.06] text-ink-2">
                 <Icon name="upload" size={20} />
               </div>
-              <div className="text-xs font-semibold text-[var(--color-ink)]">
+              <div className="text-ui-headline text-ink">
                 Chọn ảnh chứa mã QR thiết bị
               </div>
-              <div className="text-[11px] text-[var(--color-ink-muted)]">
+              <div className="text-ui-caption text-ink-2">
                 Hỗ trợ ảnh PNG, JPG, WebP chụp từ tem QR hoặc tải về từ hệ
                 thống
               </div>
@@ -546,7 +536,7 @@ export function EquipmentQrScannerModal({
               e.preventDefault();
               void lookupByPayload(manualInput);
             }}
-            className="flex gap-2 items-end"
+            className="flex items-end gap-2"
           >
             <div className="flex-1">
               <TextField
@@ -572,8 +562,8 @@ export function EquipmentQrScannerModal({
         )}
 
         {loading && (
-          <div className="flex items-center justify-center gap-2 py-4 text-xs text-[var(--color-ink-muted)]">
-            <Spinner size="sm" className="text-[var(--color-brand)]" />
+          <div className="flex items-center justify-center gap-2 py-4 text-ui-callout text-ink-2">
+            <Spinner size="sm" className="text-accent-strong" />
             <span>Đang tra cứu thông tin thiết bị…</span>
           </div>
         )}
@@ -581,7 +571,7 @@ export function EquipmentQrScannerModal({
         {error && (
           <div
             role="alert"
-            className="flex items-center gap-2 rounded-xl border border-[var(--color-danger-border)] bg-[var(--color-danger-bg)] p-3 text-xs text-[var(--color-danger-ink)]"
+            className="flex items-center gap-2 rounded-ui-control bg-danger/[0.12] p-3 text-ui-callout text-danger-text"
           >
             <Icon name="error" size={16} className="shrink-0" />
             <span>{error}</span>
@@ -590,13 +580,11 @@ export function EquipmentQrScannerModal({
 
         {/* Result Card */}
         {result && (
-          <div className="rounded-xl border border-[var(--color-success-border)] bg-[var(--color-brand-soft)]/25 p-4 space-y-3">
+          <div className="space-y-3 rounded-ui-card border border-hairline bg-canvas-subtle p-4">
             <div className="flex items-start justify-between gap-2">
               <div className="min-w-0">
-                <div className="text-sm font-bold text-[var(--color-ink)]">
-                  {result.name}
-                </div>
-                <div className="text-xs text-[var(--color-ink-muted)]">
+                <div className="text-ui-headline text-ink">{result.name}</div>
+                <div className="text-ui-subhead text-ink-2">
                   {result.laboratory_name}
                   {result.category_name ? ` · ${result.category_name}` : ""}
                 </div>
@@ -606,11 +594,11 @@ export function EquipmentQrScannerModal({
               </Badge>
             </div>
 
-            <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-[var(--color-ink-secondary)]">
+            <div className="flex flex-wrap items-center justify-between gap-2 text-ui-callout text-ink-2">
               <div className="flex flex-wrap items-center gap-1.5">
-                <span>
+                <span className="tabular-nums">
                   Khả dụng:{" "}
-                  <strong className="text-[var(--color-ink)]">
+                  <strong className="text-ink">
                     {result.available_quantity} / {result.quantity}
                   </strong>
                 </span>
@@ -677,38 +665,38 @@ export function EquipmentQrScannerModal({
 
             {/* Quick Manager Handover / Return from QR scan */}
             {result.can_manage && (
-              <div className="pt-2 border-t border-[var(--color-border)] space-y-2">
-                <div className="text-xs font-semibold text-[var(--color-ink)]">
+              <div className="space-y-2 border-t border-hairline pt-2.5">
+                <div className="text-ui-subhead text-ink">
                   Xử lý nhanh phiếu mượn liên quan
                 </div>
                 {loadingBorrows ? (
-                  <div className="flex items-center gap-2 text-xs text-[var(--color-ink-muted)]">
+                  <div className="flex items-center gap-2 text-ui-callout text-ink-2">
                     <Spinner size="sm" />
                     <span>Đang tải phiếu mượn…</span>
                   </div>
                 ) : activeBorrows.length === 0 ? (
-                  <p className="text-[11px] text-[var(--color-ink-muted)]">
+                  <p className="text-ui-caption text-ink-2">
                     Không có phiếu mượn nào đang chờ bàn giao hoặc chờ hoàn trả
                     cho thiết bị này.
                   </p>
                 ) : (
-                  <div className="space-y-2 max-h-52 overflow-y-auto pr-1">
+                  <div className="max-h-52 space-y-2 overflow-y-auto pr-1">
                     {activeBorrows.map((borrow) => {
                       const meta = getBorrowStatusMeta(borrow.status);
                       const busy = actioningBorrowId === borrow.id;
                       return (
                         <div
                           key={borrow.id}
-                          className="rounded-lg border border-[var(--color-border)] bg-[var(--color-surface)] p-2.5 space-y-2 text-xs"
+                          className="space-y-2 rounded-ui-control border border-hairline bg-surface p-2.5 text-ui-callout"
                         >
                           <div className="flex items-center justify-between gap-2">
                             <div className="min-w-0">
-                              <div className="font-semibold text-[var(--color-ink)] truncate">
+                              <div className="truncate font-medium text-ink">
                                 {borrow.creator_display_name ||
                                   borrow.creator_username}{" "}
                                 · SL: {borrow.quantity}
                               </div>
-                              <div className="text-[11px] text-[var(--color-ink-muted)]">
+                              <div className="text-ui-caption tabular-nums text-ink-2">
                                 Hạn trả:{" "}
                                 {new Date(borrow.end_at).toLocaleString(
                                   "vi-VN"

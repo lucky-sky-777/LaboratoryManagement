@@ -1,19 +1,26 @@
-import { useState, useRef, useEffect, useCallback } from "react";
+import { useState, useRef, useEffect, useCallback, Fragment } from "react";
+import { useTheme } from "../../../hooks/useTheme";
 import type { UserProfile } from "../../auth/types/AuthType";
 import type { NotificationResponse } from "../../organizations/types/OrganizationType";
 import { NotificationApi } from "../../organizations/api/NotificationApi";
-import { Avatar, Badge, IconButton, Icon } from "../../../components/ui";
+import { Avatar, Badge, Icon } from "../../../components/ui";
+import { ToolbarButton as LGToolbarButton } from "@/components/lg";
+
+export interface BreadcrumbSegment {
+  label: string;
+  onClick?: () => void;
+}
 
 interface HeaderProps {
   user: UserProfile | null;
   onLogout: () => void;
   onToggleSidebar: () => void;
   isSidebarOpen: boolean;
-  searchQuery: string;
-  onSearchChange: (query: string) => void;
+  breadcrumbs: BreadcrumbSegment[];
+  onOpenCommandPalette: () => void;
+  onOpenQrScanner: () => void;
   onOpenCreateModal: () => void;
   onOpenJoinModal: () => void;
-  onNavigateHome?: () => void;
   onNavigateSettings?: () => void;
   onNavigateProfile?: () => void;
 }
@@ -23,18 +30,19 @@ export function Header({
   onLogout,
   onToggleSidebar,
   isSidebarOpen,
-  searchQuery,
-  onSearchChange,
+  breadcrumbs,
+  onOpenCommandPalette,
+  onOpenQrScanner,
   onOpenCreateModal,
   onOpenJoinModal,
-  onNavigateHome,
   onNavigateSettings,
   onNavigateProfile,
 }: HeaderProps) {
+  const { isDark, toggleTheme } = useTheme();
+  const [scrolled, setScrolled] = useState(false);
   const [showAddMenu, setShowAddMenu] = useState(false);
   const [showUserMenu, setShowUserMenu] = useState(false);
   const [showNotifications, setShowNotifications] = useState(false);
-  const [showMobileSearch, setShowMobileSearch] = useState(false);
 
   const [notifications, setNotifications] = useState<NotificationResponse[]>(
     []
@@ -44,6 +52,13 @@ export function Header({
   const addMenuRef = useRef<HTMLDivElement>(null);
   const userMenuRef = useRef<HTMLDivElement>(null);
   const notifRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    const onScroll = () => setScrolled(window.scrollY > 4);
+    onScroll();
+    window.addEventListener("scroll", onScroll, { passive: true });
+    return () => window.removeEventListener("scroll", onScroll);
+  }, []);
 
   const fetchNotifications = useCallback(async () => {
     try {
@@ -109,115 +124,195 @@ export function Header({
     };
   }, []);
 
-  const displayName = user?.display_name || user?.username || "Nghiên cứu viên";
+  const displayName =
+    user?.display_name || user?.username || "Nghiên cứu viên";
 
   return (
-    <header className="sticky top-0 z-30 w-full border-b border-[var(--color-border)] bg-[var(--color-surface)]/95 backdrop-blur-md">
-      <div className="flex h-15 items-center justify-between gap-3 px-3 sm:px-5">
-        {/* Left: Sidebar Toggle + Brand Identity */}
-        <div className="flex items-center gap-2 sm:gap-2.5 min-w-0">
-          <IconButton
-            icon="menu"
-            size="md"
-            onClick={onToggleSidebar}
-            aria-expanded={isSidebarOpen}
-            ariaLabel={
-              isSidebarOpen ? "Thu gọn thanh điều hướng" : "Mở thanh điều hướng"
-            }
-          />
+    <header
+      className="lg-toolbar justify-between gap-3"
+      data-scrolled={scrolled ? "" : undefined}
+    >
+      {/* Leading: Sidebar Toggle + Contextual Breadcrumbs */}
+      <div className="flex min-w-0 flex-1 items-center gap-2">
+        <LGToolbarButton
+          onClick={onToggleSidebar}
+          aria-expanded={isSidebarOpen}
+          aria-label={
+            isSidebarOpen ? "Thu gọn thanh điều hướng" : "Mở thanh điều hướng"
+          }
+          className="lg-hit cursor-pointer"
+        >
+          <Icon name="menu" size={18} />
+        </LGToolbarButton>
 
-          <button
-            type="button"
-            onClick={onNavigateHome}
-            className="flex items-center gap-2.5 rounded-lg px-1.5 py-1 text-left cursor-pointer transition-colors duration-150 hover:bg-[var(--color-surface-subtle)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-brand)]/40"
-            title="Trang chủ HikariLab"
+        <nav
+          aria-label="Vị trí hiện tại"
+          className="flex min-w-0 items-center gap-1 text-ui-callout"
+        >
+          {breadcrumbs.map((seg, idx) => {
+            const isLast = idx === breadcrumbs.length - 1;
+            return (
+              <Fragment key={`${seg.label}-${idx}`}>
+                {idx > 0 && (
+                  <Icon
+                    name="chevron_right"
+                    size={13}
+                    className="shrink-0 text-ink-3"
+                  />
+                )}
+                {seg.onClick && !isLast ? (
+                  <button
+                    type="button"
+                    onClick={seg.onClick}
+                    className="max-w-[140px] cursor-pointer truncate rounded px-1.5 py-0.5 font-medium text-ink-2 transition-colors hover:bg-ink/[0.05] hover:text-ink sm:max-w-[200px]"
+                  >
+                    {seg.label}
+                  </button>
+                ) : (
+                  <span
+                    className={
+                      isLast
+                        ? "max-w-[180px] truncate px-1 font-semibold text-ink sm:max-w-xs"
+                        : "max-w-[140px] truncate px-1 text-ink-2"
+                    }
+                  >
+                    {seg.label}
+                  </span>
+                )}
+              </Fragment>
+            );
+          })}
+        </nav>
+      </div>
+
+      {/* Trailing: Command Palette + QR Scan + Quick Add + Notifications + Theme + Account */}
+      <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
+        {/* Command Palette Trigger */}
+        <button
+          type="button"
+          onClick={onOpenCommandPalette}
+          aria-label="Mở bảng tìm kiếm nhanh"
+          className="hidden h-8 w-52 cursor-pointer items-center justify-between gap-2 rounded-ui-control border border-hairline-strong bg-canvas-subtle px-2.5 text-ui-callout text-ink-2 transition-colors hover:bg-ink/[0.05] hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-strong md:flex lg:w-64"
+        >
+          <span className="flex items-center gap-2 truncate">
+            <Icon name="search" size={15} className="shrink-0 text-ink-3" />
+            <span className="truncate">Tìm nhanh…</span>
+          </span>
+          <kbd className="rounded border border-hairline bg-surface px-1.5 py-0.5 font-mono text-[10px] text-ink-3">
+            Ctrl K
+          </kbd>
+        </button>
+
+        <div className="md:hidden">
+          <LGToolbarButton
+            onClick={onOpenCommandPalette}
+            aria-label="Tìm nhanh"
+            className="lg-hit cursor-pointer"
           >
-            <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-[var(--color-brand)] text-white shadow-2xs">
-              <Icon name="science" size={18} />
-            </div>
-            <div className="flex flex-col min-w-0">
-              <span
-                className="text-sm sm:text-base font-bold tracking-tight text-[var(--color-ink)] leading-none"
-                translate="no"
-              >
-                Hikari<span className="text-[var(--color-brand)]">Lab</span>
-              </span>
-              <span className="mt-0.5 text-[10px] font-medium uppercase tracking-wider text-[var(--color-ink-muted)] hidden sm:block leading-none">
-                Quản lý Phòng Thí Nghiệm
-              </span>
-            </div>
-          </button>
+            <Icon name="search" size={18} />
+          </LGToolbarButton>
         </div>
 
-        {/* Middle: Desktop Search Bar */}
-        <div className="hidden md:block flex-1 max-w-md mx-3">
-          <div className="relative flex items-center">
-            <Icon
-              name="search"
-              size={17}
-              className="pointer-events-none absolute left-3 text-[var(--color-ink-muted)]"
-            />
-            <input
-              type="search"
-              value={searchQuery}
-              onChange={(e) => onSearchChange(e.target.value)}
-              placeholder="Tìm tổ chức, phòng lab, mã phòng…"
-              aria-label="Tìm kiếm tổ chức hoặc phòng thí nghiệm"
-              className="w-full h-9.5 rounded-lg border border-[var(--color-border)] bg-[var(--color-surface-subtle)] pl-9.5 pr-9 text-sm text-[var(--color-ink)] placeholder:text-[var(--color-ink-muted)] transition-[border-color,background-color,box-shadow] duration-150 ease-[var(--ease-out)] hover:border-[var(--color-border-strong)] focus:border-[var(--color-brand)] focus:bg-[var(--color-surface)] focus:outline-none focus:ring-2 focus:ring-[var(--color-brand)]/20"
-            />
-            {searchQuery && (
-              <div className="absolute right-1">
-                <IconButton
-                  icon="close"
-                  size="sm"
-                  onClick={() => onSearchChange("")}
-                  ariaLabel="Xóa từ khóa tìm kiếm"
-                />
+        {/* Global QR Scanner Trigger */}
+        <button
+          type="button"
+          onClick={onOpenQrScanner}
+          aria-label="Quét mã QR thiết bị"
+          title="Quét mã QR thiết bị"
+          className="lg-hit inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-ui-control border border-hairline-strong bg-surface px-2.5 text-ui-callout font-medium text-ink transition-colors hover:bg-ink/[0.04] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-strong"
+        >
+          <Icon name="qr_code" size={16} className="text-ink-2" />
+          <span className="hidden sm:inline">Quét QR</span>
+        </button>
+
+        {/* Utility Toolbar Group */}
+        <div className="flex items-center gap-0.5">
+          {/* Quick Add / Join */}
+          <div className="relative" ref={addMenuRef}>
+            <LGToolbarButton
+              onClick={() => {
+                setShowUserMenu(false);
+                setShowNotifications(false);
+                setShowAddMenu((prev) => !prev);
+              }}
+              aria-haspopup="menu"
+              aria-expanded={showAddMenu}
+              aria-label="Tạo hoặc tham gia tổ chức"
+              pressed={showAddMenu}
+              className="lg-hit cursor-pointer"
+            >
+              <Icon name="add" size={18} />
+            </LGToolbarButton>
+
+            {showAddMenu && (
+              <div
+                role="menu"
+                aria-label="Thao tác tổ chức"
+                className="lg-menu absolute right-0 top-full z-popover mt-2 w-56 rounded-ui-card border border-hairline-strong bg-surface shadow-elev-2"
+              >
+                <button
+                  type="button"
+                  role="menuitem"
+                  onClick={() => {
+                    setShowAddMenu(false);
+                    onOpenJoinModal();
+                  }}
+                  className="lg-menu__item cursor-pointer"
+                >
+                  <Icon name="group_add" size={17} />
+                  <span>Tham gia bằng mã</span>
+                </button>
+                <button
+                  type="button"
+                  role="menuitem"
+                  onClick={() => {
+                    setShowAddMenu(false);
+                    onOpenCreateModal();
+                  }}
+                  className="lg-menu__item cursor-pointer"
+                >
+                  <Icon name="add_business" size={17} />
+                  <span>Tạo tổ chức mới</span>
+                </button>
               </div>
             )}
-          </div>
-        </div>
-
-        {/* Right: Mobile Search Toggle + Quick Actions + Profile */}
-        <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
-          <div className="md:hidden">
-            <IconButton
-              icon={showMobileSearch ? "close" : "search"}
-              size="md"
-              onClick={() => setShowMobileSearch((prev) => !prev)}
-              ariaLabel={showMobileSearch ? "Đóng tìm kiếm" : "Tìm kiếm"}
-            />
           </div>
 
           {/* Notifications Bell */}
           <div className="relative" ref={notifRef}>
-            <div className="relative">
-              <IconButton
-                icon="notifications"
-                size="md"
-                onClick={() => {
-                  setShowAddMenu(false);
-                  setShowUserMenu(false);
-                  setShowNotifications((prev) => {
-                    const next = !prev;
-                    if (next) void fetchNotifications();
-                    return next;
-                  });
-                }}
-                ariaLabel="Thông báo"
-              />
+            <LGToolbarButton
+              onClick={() => {
+                setShowAddMenu(false);
+                setShowUserMenu(false);
+                setShowNotifications((prev) => {
+                  const next = !prev;
+                  if (next) void fetchNotifications();
+                  return next;
+                });
+              }}
+              aria-label="Thông báo"
+              pressed={showNotifications}
+              className="lg-hit relative cursor-pointer"
+            >
+              <Icon name="notifications" size={18} />
               {unreadCount > 0 && (
-                <span className="pointer-events-none absolute -top-0.5 -right-0.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-[var(--color-danger)] px-1 text-[10px] font-bold tabular-nums text-white ring-2 ring-[var(--color-surface)]">
-                  {unreadCount > 99 ? "99+" : unreadCount}
-                </span>
+                <span
+                  aria-hidden="true"
+                  className="pointer-events-none absolute top-1.5 right-1.5 size-2 rounded-pill bg-accent-fill"
+                />
               )}
-            </div>
+            </LGToolbarButton>
 
             {showNotifications && (
-              <div className="popover-panel origin-top-right absolute right-0 mt-2 w-80 sm:w-96 rounded-xl border border-[var(--color-border)] bg-[var(--color-surface)] p-2 shadow-lg z-40">
-                <div className="flex items-center justify-between px-2 py-2 border-b border-[var(--color-border)]">
-                  <span className="text-xs font-bold text-[var(--color-ink)]">
-                    Thông báo ({unreadCount} chưa đọc)
+              <div className="absolute right-0 top-full z-popover mt-2 w-80 rounded-ui-card border border-hairline-strong bg-surface p-2 shadow-elev-2 sm:w-96">
+                <div className="flex items-center justify-between border-b border-hairline px-2.5 py-2">
+                  <span className="text-ui-headline text-ink">
+                    Thông báo
+                    {unreadCount > 0 && (
+                      <span className="ml-1.5 text-ui-subhead tabular-nums text-ink-2">
+                        ({unreadCount} chưa đọc)
+                      </span>
+                    )}
                   </span>
                   {unreadCount > 0 && (
                     <button
@@ -226,14 +321,14 @@ export function Header({
                         await NotificationApi.markAllAsRead();
                         await fetchNotifications();
                       }}
-                      className="text-[11px] font-semibold text-[var(--color-brand)] hover:underline cursor-pointer"
+                      className="cursor-pointer text-ui-subhead font-medium text-accent-strong hover:underline"
                     >
                       Đọc tất cả
                     </button>
                   )}
                 </div>
 
-                <div className="max-h-80 overflow-y-auto divide-y divide-[var(--color-border)]">
+                <div className="max-h-80 divide-y divide-hairline overflow-y-auto">
                   {notifications.length > 0 ? (
                     notifications.slice(0, 20).map((n) => (
                       <button
@@ -245,21 +340,19 @@ export function Header({
                             await fetchNotifications();
                           }
                         }}
-                        className={`w-full text-left px-2.5 py-2.5 transition-colors hover:bg-[var(--color-surface-subtle)] cursor-pointer ${
-                          n.is_read
-                            ? "opacity-75"
-                            : "bg-[var(--color-brand-soft)]/30"
+                        className={`w-full cursor-pointer rounded-ui-control px-2.5 py-2.5 text-left transition-colors hover:bg-ink/[0.04] ${
+                          n.is_read ? "opacity-70" : "bg-accent/[0.05]"
                         }`}
                       >
                         <div className="flex items-start gap-2">
                           {!n.is_read && (
-                            <span className="mt-1.5 h-2 w-2 shrink-0 rounded-full bg-[var(--color-brand)]" />
+                            <span className="mt-1.5 size-1.5 shrink-0 rounded-pill bg-accent-strong" />
                           )}
                           <div className="min-w-0 flex-1">
-                            <p className="text-xs text-[var(--color-ink)] leading-snug">
+                            <p className="text-ui-callout leading-snug text-ink">
                               {n.content}
                             </p>
-                            <p className="mt-1 text-[10px] text-[var(--color-ink-muted)] tabular-nums">
+                            <p className="mt-1 text-ui-caption tabular-nums text-ink-3">
                               {new Date(n.created_at).toLocaleString("vi-VN", {
                                 dateStyle: "short",
                                 timeStyle: "short",
@@ -270,7 +363,7 @@ export function Header({
                       </button>
                     ))
                   ) : (
-                    <div className="py-8 text-center text-xs text-[var(--color-ink-muted)]">
+                    <div className="py-8 text-center text-ui-callout text-ink-2">
                       Chưa có thông báo nào.
                     </div>
                   )}
@@ -279,202 +372,110 @@ export function Header({
             )}
           </div>
 
-          {/* Add / Join Dropdown */}
-          <div className="relative" ref={addMenuRef}>
-            <IconButton
-              variant="tonal"
-              icon="add"
-              size="md"
-              onClick={() => {
-                setShowUserMenu(false);
-                setShowAddMenu((prev) => !prev);
-              }}
-              aria-haspopup="menu"
-              aria-expanded={showAddMenu}
-              ariaLabel="Tạo hoặc tham gia tổ chức"
+          <LGToolbarButton
+            onClick={toggleTheme}
+            aria-label={
+              isDark ? "Chuyển sang giao diện sáng" : "Chuyển sang giao diện tối"
+            }
+            title={isDark ? "Giao diện sáng" : "Giao diện tối"}
+            className="lg-hit cursor-pointer"
+          >
+            <Icon name={isDark ? "sun" : "moon"} size={18} />
+          </LGToolbarButton>
+        </div>
+
+        {/* User Profile Menu */}
+        <div className="relative" ref={userMenuRef}>
+          <button
+            type="button"
+            onClick={() => {
+              setShowAddMenu(false);
+              setShowNotifications(false);
+              setShowUserMenu((prev) => !prev);
+            }}
+            aria-haspopup="menu"
+            aria-expanded={showUserMenu}
+            aria-label="Mở menu tài khoản người dùng"
+            className="lg-hit flex cursor-pointer items-center gap-2 rounded-ui-control p-1 pr-2 transition-colors duration-fast hover:bg-ink/[0.05] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-strong"
+          >
+            <Avatar src={user?.avatar_url} name={displayName} size="sm" />
+            <span className="hidden max-w-[130px] truncate text-ui-subhead font-medium text-ink lg:block">
+              {displayName}
+            </span>
+            <Icon
+              name="expand_more"
+              size={14}
+              className="hidden text-ink-3 lg:block"
             />
+          </button>
 
-            {showAddMenu && (
-              <div
-                role="menu"
-                className="popover-panel origin-top-right absolute right-0 mt-2 w-64 rounded-xl border border-[var(--color-border)] bg-[var(--color-surface)] p-1.5 shadow-lg z-40"
-              >
-                <button
-                  type="button"
-                  role="menuitem"
-                  onClick={() => {
-                    setShowAddMenu(false);
-                    onOpenJoinModal();
-                  }}
-                  className="flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-left text-sm text-[var(--color-ink)] hover:bg-[var(--color-surface-subtle)] transition-colors duration-150 cursor-pointer"
-                >
-                  <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-[var(--color-info-bg)] text-[var(--color-info-ink)]">
-                    <Icon name="group_add" size={17} />
-                  </div>
-                  <div className="min-w-0">
-                    <div className="font-medium text-sm leading-snug">
-                      Tham gia tổ chức
-                    </div>
-                    <div className="text-xs text-[var(--color-ink-muted)] truncate">
-                      Nhập mã mời phòng thí nghiệm
-                    </div>
-                  </div>
-                </button>
-
-                <button
-                  type="button"
-                  role="menuitem"
-                  onClick={() => {
-                    setShowAddMenu(false);
-                    onOpenCreateModal();
-                  }}
-                  className="flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-left text-sm text-[var(--color-ink)] hover:bg-[var(--color-surface-subtle)] transition-colors duration-150 cursor-pointer"
-                >
-                  <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-[var(--color-brand-soft)] text-[var(--color-brand)]">
-                    <Icon name="add_business" size={17} />
-                  </div>
-                  <div className="min-w-0">
-                    <div className="font-medium text-sm leading-snug">
-                      Tạo tổ chức mới
-                    </div>
-                    <div className="text-xs text-[var(--color-ink-muted)] truncate">
-                      Thiết lập không gian làm việc mới
-                    </div>
-                  </div>
-                </button>
-              </div>
-            )}
-          </div>
-
-          {/* User Profile Menu */}
-          <div className="relative" ref={userMenuRef}>
-            <button
-              type="button"
-              onClick={() => {
-                setShowAddMenu(false);
-                setShowUserMenu((prev) => !prev);
-              }}
-              aria-haspopup="menu"
-              aria-expanded={showUserMenu}
-              aria-label="Mở menu tài khoản người dùng"
-              className="flex items-center gap-2 rounded-lg p-1 cursor-pointer transition-colors duration-150 hover:bg-[var(--color-surface-subtle)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-brand)]/40"
+          {showUserMenu && (
+            <div
+              role="menu"
+              aria-label="Tài khoản người dùng"
+              className="lg-menu absolute right-0 top-full z-popover mt-2 w-68 rounded-ui-card border border-hairline-strong bg-surface p-1.5 shadow-elev-2"
             >
-              <Avatar src={user?.avatar_url} name={displayName} size="sm" />
-              <span className="hidden lg:block max-w-[140px] truncate text-xs font-semibold text-[var(--color-ink)]">
-                {displayName}
-              </span>
-              <Icon
-                name="expand_more"
-                size={15}
-                className="hidden lg:block text-[var(--color-ink-muted)]"
-              />
-            </button>
-
-            {showUserMenu && (
-              <div
-                role="menu"
-                className="popover-panel origin-top-right absolute right-0 mt-2 w-72 rounded-xl border border-[var(--color-border)] bg-[var(--color-surface)] p-2 shadow-lg z-40"
-              >
-                <div className="flex items-center gap-3 border-b border-[var(--color-border)] pb-3 px-2 pt-1">
-                  <Avatar src={user?.avatar_url} name={displayName} size="lg" />
-                  <div className="min-w-0 flex-1">
-                    <p className="truncate text-sm font-semibold text-[var(--color-ink)]">
-                      {displayName}
-                    </p>
-                    <p className="truncate text-xs text-[var(--color-ink-muted)]">
-                      {user?.email || `@${user?.username || "user"}`}
-                    </p>
-                    <div className="mt-1.5">
-                      <Badge tone="brand">Nghiên cứu viên</Badge>
-                    </div>
+              <div className="flex items-center gap-3 border-b border-hairline px-2 py-2.5">
+                <Avatar src={user?.avatar_url} name={displayName} size="lg" />
+                <div className="min-w-0 flex-1">
+                  <p className="truncate text-ui-headline text-ink">
+                    {displayName}
+                  </p>
+                  <p className="truncate text-ui-caption text-ink-2">
+                    {user?.email || `@${user?.username || "user"}`}
+                  </p>
+                  <div className="mt-1">
+                    <Badge tone="neutral">Nghiên cứu viên</Badge>
                   </div>
                 </div>
-
-                <div className="py-1.5 space-y-0.5">
-                  <button
-                    type="button"
-                    role="menuitem"
-                    onClick={() => {
-                      setShowUserMenu(false);
-                      onNavigateProfile?.();
-                    }}
-                    className="flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-sm font-medium text-[var(--color-ink)] hover:bg-[var(--color-surface-subtle)] transition-colors duration-150 cursor-pointer"
-                  >
-                    <Icon
-                      name="person"
-                      size={17}
-                      className="text-[var(--color-ink-muted)]"
-                    />
-                    <span>Hồ sơ cá nhân</span>
-                  </button>
-                  <button
-                    type="button"
-                    role="menuitem"
-                    onClick={() => {
-                      setShowUserMenu(false);
-                      onNavigateSettings?.();
-                    }}
-                    className="flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-sm font-medium text-[var(--color-ink)] hover:bg-[var(--color-surface-subtle)] transition-colors duration-150 cursor-pointer"
-                  >
-                    <Icon
-                      name="settings"
-                      size={17}
-                      className="text-[var(--color-ink-muted)]"
-                    />
-                    <span>Cài đặt hệ thống</span>
-                  </button>
-                </div>
-
-                <div className="border-t border-[var(--color-border)] pt-1.5">
-                  <button
-                    type="button"
-                    role="menuitem"
-                    onClick={() => {
-                      setShowUserMenu(false);
-                      onLogout();
-                    }}
-                    className="flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-sm font-medium text-[var(--color-danger-ink)] hover:bg-[var(--color-danger-bg)] transition-colors duration-150 cursor-pointer"
-                  >
-                    <Icon name="logout" size={17} />
-                    <span>Đăng xuất</span>
-                  </button>
-                </div>
               </div>
-            )}
-          </div>
+
+              <div className="pt-1.5">
+                <button
+                  type="button"
+                  role="menuitem"
+                  onClick={() => {
+                    setShowUserMenu(false);
+                    onNavigateProfile?.();
+                  }}
+                  className="lg-menu__item cursor-pointer"
+                >
+                  <Icon name="person" size={17} />
+                  <span>Hồ sơ cá nhân</span>
+                </button>
+                <button
+                  type="button"
+                  role="menuitem"
+                  onClick={() => {
+                    setShowUserMenu(false);
+                    onNavigateSettings?.();
+                  }}
+                  className="lg-menu__item cursor-pointer"
+                >
+                  <Icon name="settings" size={17} />
+                  <span>Cài đặt hệ thống</span>
+                </button>
+              </div>
+
+              <div className="lg-menu__sep" role="separator" />
+
+              <button
+                type="button"
+                role="menuitem"
+                data-destructive=""
+                onClick={() => {
+                  setShowUserMenu(false);
+                  onLogout();
+                }}
+                className="lg-menu__item cursor-pointer"
+              >
+                <Icon name="logout" size={17} />
+                <span>Đăng xuất</span>
+              </button>
+            </div>
+          )}
         </div>
       </div>
-
-      {/* Expandable Mobile Search Row */}
-      {showMobileSearch && (
-        <div className="border-t border-[var(--color-border)] bg-[var(--color-surface)] px-3 py-2.5 md:hidden">
-          <div className="relative flex items-center">
-            <Icon
-              name="search"
-              size={17}
-              className="pointer-events-none absolute left-3 text-[var(--color-ink-muted)]"
-            />
-            <input
-              type="search"
-              value={searchQuery}
-              onChange={(e) => onSearchChange(e.target.value)}
-              placeholder="Tìm tổ chức, phòng lab, mã phòng…"
-              aria-label="Tìm kiếm tổ chức hoặc phòng thí nghiệm"
-              className="w-full h-9.5 rounded-lg border border-[var(--color-border)] bg-[var(--color-surface-subtle)] pl-9.5 pr-9 text-sm text-[var(--color-ink)] placeholder:text-[var(--color-ink-muted)] focus:border-[var(--color-brand)] focus:bg-[var(--color-surface)] focus:outline-none focus:ring-2 focus:ring-[var(--color-brand)]/20"
-            />
-            {searchQuery && (
-              <div className="absolute right-1">
-                <IconButton
-                  icon="close"
-                  size="sm"
-                  onClick={() => onSearchChange("")}
-                  ariaLabel="Xóa từ khóa tìm kiếm"
-                />
-              </div>
-            )}
-          </div>
-        </div>
-      )}
     </header>
   );
 }

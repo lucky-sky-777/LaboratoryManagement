@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { cn } from "@/lib/cn";
 import { OrganizationUserApi } from "../api/OrganizationUserApi";
 import type {
   OrganizationItemDTO,
@@ -153,30 +154,25 @@ export function MemberRoleDialog({
     >
       <div className="space-y-4">
         {/* Member Summary */}
-        <div className="flex items-center gap-3 rounded-xl border border-[var(--color-border)] bg-[var(--color-canvas)] p-3.5">
-          <Avatar
-            src={member.avatar_url}
-            name={displayName}
-            size="md"
-            bgClassName="bg-[#18211C] text-white"
-          />
+        <div className="flex items-center gap-3 rounded-ui-control bg-canvas-subtle p-3.5">
+          <Avatar src={member.avatar_url} name={displayName} size="md" />
           <div className="min-w-0 flex-1">
             <div className="flex flex-wrap items-center gap-1.5">
-              <span className="truncate text-sm font-semibold text-[var(--color-ink)]">
+              <span className="truncate text-ui-headline text-ink">
                 {displayName}
               </span>
-              <span className="text-xs text-[var(--color-ink-muted)]">
+              <span className="text-ui-subhead text-ink-2">
                 @{member.username}
               </span>
             </div>
-            <div className="mt-0.5 flex flex-wrap items-center gap-2 text-xs text-[var(--color-ink-muted)]">
+            <div className="mt-0.5 flex flex-wrap items-center gap-2 text-ui-subhead text-ink-2">
               <span className="truncate overflow-wrap-anywhere">
                 {member.email || "Không có email"}
               </span>
               <span aria-hidden="true">·</span>
               <span>
                 Hiện tại:{" "}
-                <strong className="text-[var(--color-ink-secondary)]">
+                <strong className="text-ink">
                   {getRoleLabel(currentRole)}
                 </strong>
               </span>
@@ -186,7 +182,7 @@ export function MemberRoleDialog({
 
         {/* Role Selector */}
         <div className="space-y-2.5">
-          <span className="block text-[11px] font-semibold uppercase tracking-wider text-[var(--color-ink-muted)]">
+          <span className="block text-ui-subhead text-ink-2">
             Chọn vai trò phân quyền
           </span>
 
@@ -195,11 +191,12 @@ export function MemberRoleDialog({
             return (
               <label
                 key={opt.role}
-                className={`block cursor-pointer rounded-xl border p-3.5 transition-colors duration-150 select-none ${
+                className={cn(
+                  "block cursor-pointer select-none rounded-ui-control p-3.5 transition-colors duration-fast",
                   isSelected
-                    ? "border-[var(--color-brand)] bg-[var(--color-brand-soft)]/50"
-                    : "border-[var(--color-border)] bg-[var(--color-surface)] hover:bg-[var(--color-surface-subtle)]"
-                }`}
+                    ? "bg-accent/[0.08] ring-1 ring-inset ring-accent-strong"
+                    : "bg-canvas-subtle hover:bg-ink/[0.05]"
+                )}
               >
                 <div className="flex items-start gap-3">
                   <input
@@ -207,32 +204,31 @@ export function MemberRoleDialog({
                     name="memberRole"
                     checked={isSelected}
                     onChange={() => setSelectedRole(opt.role)}
-                    className="mt-0.5 h-4 w-4 accent-[var(--color-brand)] cursor-pointer"
+                    className="mt-0.5 size-4 cursor-pointer accent-accent-fill"
                   />
-                  <div className="flex-1 min-w-0">
+                  <div className="min-w-0 flex-1">
                     <div className="flex flex-wrap items-center gap-2">
-                      <span className="text-xs font-bold text-[var(--color-ink)]">
+                      <span className="text-ui-headline text-ink">
                         {opt.title}
                       </span>
                       <Badge tone={opt.tone}>{getRoleLabel(opt.role)}</Badge>
                     </div>
-                    <p className="mt-1 text-xs text-[var(--color-ink-secondary)]">
+                    <p className="mt-1 text-ui-callout text-ink-2">
                       {opt.description}
                     </p>
                     <ul className="mt-2 space-y-1">
                       {opt.permissions.map((p, idx) => (
                         <li
                           key={idx}
-                          className="flex items-start gap-1.5 text-[11px] text-[var(--color-ink-secondary)]"
+                          className="flex items-start gap-1.5 text-ui-caption text-ink-2"
                         >
                           <Icon
                             name="check"
                             size={13}
-                            className={`mt-0.5 shrink-0 ${
-                              isSelected
-                                ? "text-[var(--color-brand)]"
-                                : "text-[var(--color-ink-muted)]"
-                            }`}
+                            className={cn(
+                              "mt-0.5 shrink-0",
+                              isSelected ? "text-accent-strong" : "text-ink-3"
+                            )}
                           />
                           <span>{p}</span>
                         </li>
@@ -246,8 +242,8 @@ export function MemberRoleDialog({
         </div>
 
         {/* System Note */}
-        <div className="flex items-start gap-2.5 rounded-xl border border-[var(--color-warning-border)] bg-[var(--color-warning-bg)] p-3 text-xs text-[var(--color-warning-ink)]">
-          <Icon name="info" size={16} className="shrink-0 mt-0.5" />
+        <div className="flex items-start gap-2.5 rounded-ui-control bg-warning/[0.12] p-3 text-ui-callout text-warning-text">
+          <Icon name="info" size={16} className="mt-0.5 shrink-0" />
           <div>
             <strong>Lưu ý:</strong> Chỉ Chủ sở hữu mới có quyền bổ nhiệm hoặc miễn nhiệm Quản lý tổ chức.
             Mọi thay đổi vai trò sẽ có hiệu lực ngay sau khi lưu.

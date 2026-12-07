@@ -208,16 +208,16 @@ export function CategoryManagerModal({
               </Button>
             </form>
 
-            <div className="space-y-2 pt-2 border-t border-[var(--color-border)]">
-              <div className="text-xs font-semibold text-[var(--color-ink-secondary)]">
+            <div className="space-y-2 border-t border-hairline pt-3">
+              <div className="text-ui-subhead text-ink-2">
                 Danh mục hiện có ({labCategories.length})
               </div>
               {labCategories.length > 0 ? (
-                <div className="space-y-2 max-h-64 overflow-y-auto pr-1">
+                <div className="max-h-64 space-y-2 overflow-y-auto pr-1">
                   {labCategories.map((cat) => (
                     <div
                       key={cat.id}
-                      className="flex items-center justify-between gap-2 rounded-xl border border-[var(--color-border)] bg-[var(--color-canvas)] px-3 py-2.5"
+                      className="flex items-center justify-between gap-2 rounded-ui-control bg-canvas-subtle px-3 py-2.5"
                     >
                       {editingId === cat.id ? (
                         <div className="flex flex-1 items-center gap-2">
@@ -225,7 +225,7 @@ export function CategoryManagerModal({
                             type="text"
                             value={editingName}
                             onChange={(e) => setEditingName(e.target.value)}
-                            className="flex-1 h-8 rounded-lg border border-[var(--color-brand)] bg-[var(--color-surface)] px-2.5 text-xs text-[var(--color-ink)] focus:outline-none"
+                            className="lg-ui-input flex-1 bg-surface"
                           />
                           <Button
                             variant="filled"
@@ -245,17 +245,17 @@ export function CategoryManagerModal({
                         </div>
                       ) : (
                         <>
-                          <div className="flex items-center gap-2 min-w-0">
+                          <div className="flex min-w-0 items-center gap-2">
                             <Icon
                               name="category"
                               size={15}
-                              className="text-[var(--color-brand)] shrink-0"
+                              className="shrink-0 text-ink-2"
                             />
-                            <span className="text-xs font-semibold text-[var(--color-ink)] truncate">
+                            <span className="truncate text-ui-headline text-ink">
                               {cat.name}
                             </span>
                           </div>
-                          <div className="flex items-center gap-1 shrink-0">
+                          <div className="flex shrink-0 items-center gap-1">
                             <IconButton
                               icon="edit"
                               size="sm"
@@ -274,7 +274,7 @@ export function CategoryManagerModal({
                               onClick={() => setCategoryToDelete(cat)}
                               ariaLabel="Xóa danh mục"
                               title="Xóa danh mục"
-                              className="text-[var(--color-danger-ink)] hover:bg-[var(--color-danger-bg)]"
+                              className="text-danger-text hover:bg-danger/[0.12]"
                             />
                           </div>
                         </>
@@ -283,7 +283,7 @@ export function CategoryManagerModal({
                   ))}
                 </div>
               ) : (
-                <p className="text-xs text-[var(--color-ink-muted)] py-3 text-center">
+                <p className="py-3 text-center text-ui-callout text-ink-2">
                   Phòng này chưa có danh mục thiết bị nào.
                 </p>
               )}

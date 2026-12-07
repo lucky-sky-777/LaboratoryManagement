@@ -1,5 +1,7 @@
 import { useState, type SyntheticEvent } from "react";
 import { useNavigate, Navigate, Link } from "react-router";
+import { UICard } from "@/components/lg";
+import { useTheme } from "../../../hooks/useTheme";
 import { tokenStorage } from "../../../utils/TokenStorage";
 import { HttpError } from "../../../services/http/HttpError";
 import { AuthApi } from "../api/AuthApi";
@@ -14,6 +16,7 @@ interface FieldErrors {
 }
 
 function SignUpPage() {
+  const { isDark, toggleTheme } = useTheme();
   const [displayName, setDisplayName] = useState("");
   const [username, setUsername] = useState("");
   const [email, setEmail] = useState("");
@@ -140,227 +143,229 @@ function SignUpPage() {
   };
 
   return (
-    <div className="min-h-screen bg-[var(--color-canvas)] flex flex-col lg:grid lg:grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)]">
+    <div
+      className="lg-root min-h-dvh bg-canvas-subtle text-ink flex flex-col lg:grid lg:grid-cols-[minmax(0,1fr)_minmax(0,1.15fr)]"
+      data-density="product"
+    >
       {/* Left Brand Panel (Desktop) */}
-      <aside className="hidden lg:flex flex-col justify-between bg-[#0B4A2A] text-white p-10 xl:p-14 relative overflow-hidden">
-        <div
-          aria-hidden="true"
-          className="pointer-events-none absolute inset-0 opacity-[0.07]"
-          style={{
-            backgroundImage:
-              "linear-gradient(to right, #ffffff 1px, transparent 1px), linear-gradient(to bottom, #ffffff 1px, transparent 1px)",
-            backgroundSize: "32px 32px",
-          }}
-        />
-
-        <div className="relative z-10 flex items-center gap-3">
-          <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-white/15 border border-white/20">
-            <Icon name="science" size={20} className="text-white" />
-          </div>
-          <div>
-            <span className="text-lg font-bold tracking-tight" translate="no">
-              HikariLab
-            </span>
-            <span className="block text-[11px] uppercase tracking-wider text-white/70">
-              Laboratory Management
-            </span>
-          </div>
+      <aside className="hidden lg:flex flex-col justify-between border-r border-hairline bg-canvas p-10 xl:p-14">
+        <div className="flex items-center gap-2.5">
+          <Icon name="science" size={22} className="text-accent-strong" />
+          <span className="text-ui-title-2 text-ink" translate="no">
+            HikariLab
+          </span>
         </div>
 
-        <div className="relative z-10 max-w-md space-y-6 my-auto py-12">
-          <p className="text-xs font-semibold uppercase tracking-widest text-[#86EFAC]">
-            Khởi tạo tài khoản nghiên cứu
-          </p>
-          <h2 className="text-3xl font-bold leading-tight tracking-tight text-white">
-            Tham gia tổ chức nghiên cứu và quản lý phòng thí nghiệm chỉ trong vài bước.
+        <div className="my-auto max-w-md space-y-4 py-12">
+          <h2 className="text-ui-large-title leading-tight text-ink">
+            Khởi tạo tài khoản nghiên cứu.{" "}
+            <span className="text-ink-2">
+              Tham gia tổ chức và quản lý phòng thí nghiệm chỉ trong vài bước.
+            </span>
           </h2>
-          <p className="text-sm text-white/75 leading-relaxed">
+          <p className="text-ui-body leading-relaxed text-ink-2">
             Sau khi đăng ký, bạn có thể tạo tổ chức mới, nhập mã tham gia phòng lab hoặc phản hồi lời mời từ quản lý.
           </p>
         </div>
 
-        <div className="relative z-10 text-xs text-white/60">
+        <div className="text-ui-subhead text-ink-3">
           Hệ thống Quản lý Phòng thí nghiệm HikariLab
         </div>
       </aside>
 
       {/* Right SignUp Column */}
-      <main className="flex flex-1 flex-col justify-center items-center py-10 px-4 sm:px-8">
+      <main className="relative flex flex-1 flex-col items-center justify-center px-4 py-10 sm:px-8">
+        <div className="absolute top-4 right-4">
+          <IconButton
+            icon={isDark ? "sun" : "moon"}
+            size="md"
+            onClick={toggleTheme}
+            ariaLabel={
+              isDark ? "Chuyển sang giao diện sáng" : "Chuyển sang giao diện tối"
+            }
+          />
+        </div>
+
         <div className="w-full max-w-[440px]">
-          <header className="mb-6 text-center lg:text-left">
-            <div className="inline-flex lg:hidden items-center justify-center w-11 h-11 rounded-xl bg-[var(--color-brand)] text-white mb-4 shadow-2xs">
-              <Icon name="science" size={22} />
-            </div>
-            <h1 className="text-2xl font-bold tracking-tight text-[var(--color-ink)]">
-              Tạo tài khoản mới
-            </h1>
-            <p className="mt-1.5 text-sm text-[var(--color-ink-muted)]">
-              Tham gia hệ thống Quản lý Phòng thí nghiệm{" "}
-              <span className="font-semibold text-[var(--color-ink-secondary)]" translate="no">
-                HikariLab
-              </span>
-            </p>
-          </header>
-
-          <div className="rounded-2xl border border-[var(--color-border)] bg-[var(--color-surface)] p-6 sm:p-7 shadow-xs">
-            {generalError && (
-              <div
-                role="alert"
-                aria-live="polite"
-                className="mb-5 flex items-start gap-2.5 rounded-xl border border-[var(--color-danger-border)] bg-[var(--color-danger-bg)] p-3.5 text-sm text-[var(--color-danger-ink)]"
-              >
-                <Icon name="error" size={17} className="mt-0.5 shrink-0" />
-                <div className="flex-1 min-w-0 leading-snug">
-                  <span className="font-semibold block">
-                    Đăng ký không thành công
-                  </span>
-                  <span className="text-xs mt-0.5 block">{generalError}</span>
-                </div>
-              </div>
-            )}
-
-            {isSuccess && (
-              <div
-                role="status"
-                aria-live="polite"
-                className="mb-5 flex items-center gap-2.5 rounded-xl border border-[var(--color-success-border)] bg-[var(--color-success-bg)] p-3.5 text-xs sm:text-sm text-[var(--color-success-ink)]"
-              >
-                <Icon
-                  name="check_circle"
-                  size={17}
-                  className="shrink-0 text-[var(--color-brand)]"
-                />
-                <span className="font-medium">
-                  Đăng ký tài khoản thành công! Đang chuyển đến trang đăng nhập…
+          <UICard className="rounded-ui-window p-6 sm:p-8">
+            <header className="mb-6 text-center lg:text-left">
+              <div className="mb-3 inline-flex items-center gap-2 lg:hidden">
+                <Icon name="science" size={22} className="text-accent-strong" />
+                <span className="text-ui-title-2 text-ink" translate="no">
+                  HikariLab
                 </span>
               </div>
-            )}
+              <h1 className="text-ui-title-1 text-ink">Tạo tài khoản mới</h1>
+              <p className="mt-1 text-ui-callout text-ink-2">
+                Tham gia hệ thống Quản lý Phòng thí nghiệm{" "}
+                <span className="font-medium text-ink" translate="no">
+                  HikariLab
+                </span>
+              </p>
+            </header>
 
-            <form onSubmit={handleSubmit} className="space-y-4" noValidate>
-              <TextField
-                label="Họ và tên"
-                name="displayName"
-                type="text"
-                autoComplete="name"
-                value={displayName}
-                onChange={(e) =>
-                  handleFieldChange("displayName", e.target.value)
-                }
-                error={fieldErrors.displayName}
-                placeholder="Nguyễn Văn A"
-                disabled={loading || isSuccess}
-                icon="badge"
-              />
-
-              <TextField
-                label="Tên đăng nhập"
-                name="username"
-                type="text"
-                required
-                autoComplete="username"
-                spellCheck={false}
-                value={username}
-                onChange={(e) => handleFieldChange("username", e.target.value)}
-                error={fieldErrors.username}
-                placeholder="Tối thiểu 3 ký tự…"
-                disabled={loading || isSuccess}
-                icon="person"
-              />
-
-              <TextField
-                label="Email"
-                name="email"
-                type="email"
-                required
-                autoComplete="email"
-                spellCheck={false}
-                inputMode="email"
-                value={email}
-                onChange={(e) => handleFieldChange("email", e.target.value)}
-                error={fieldErrors.email}
-                placeholder="name@example.com"
-                disabled={loading || isSuccess}
-                icon="email"
-              />
-
-              <TextField
-                label="Mật khẩu"
-                name="password"
-                type={showPassword ? "text" : "password"}
-                required
-                autoComplete="new-password"
-                value={password}
-                onChange={(e) => handleFieldChange("password", e.target.value)}
-                error={fieldErrors.password}
-                placeholder="Tối thiểu 6 ký tự…"
-                disabled={loading || isSuccess}
-                icon="lock"
-                trailingElement={
-                  <IconButton
-                    type="button"
-                    size="sm"
-                    icon={showPassword ? "visibility_off" : "visibility"}
-                    onClick={() => setShowPassword((prev) => !prev)}
-                    disabled={loading || isSuccess}
-                    ariaLabel={showPassword ? "Ẩn mật khẩu" : "Hiển thị mật khẩu"}
-                  />
-                }
-              />
-
-              <TextField
-                label="Xác nhận mật khẩu"
-                name="confirmPassword"
-                type={showConfirmPassword ? "text" : "password"}
-                required
-                autoComplete="new-password"
-                value={confirmPassword}
-                onChange={(e) =>
-                  handleFieldChange("confirmPassword", e.target.value)
-                }
-                error={fieldErrors.confirmPassword}
-                placeholder="Nhập lại mật khẩu…"
-                disabled={loading || isSuccess}
-                icon="lock_reset"
-                trailingElement={
-                  <IconButton
-                    type="button"
-                    size="sm"
-                    icon={showConfirmPassword ? "visibility_off" : "visibility"}
-                    onClick={() => setShowConfirmPassword((prev) => !prev)}
-                    disabled={loading || isSuccess}
-                    ariaLabel={
-                      showConfirmPassword ? "Ẩn mật khẩu" : "Hiển thị mật khẩu"
-                    }
-                  />
-                }
-              />
-
-              <div className="pt-1.5">
-                <Button
-                  type="submit"
-                  variant="filled"
-                  size="lg"
-                  loading={loading}
-                  disabled={loading || isSuccess}
-                  className="w-full"
+            <div className="space-y-4">
+              {generalError && (
+                <div
+                  role="alert"
+                  aria-live="polite"
+                  className="flex items-start gap-2.5 rounded-ui-control bg-danger/[0.12] p-3 text-ui-callout text-danger-text"
                 >
-                  {loading ? "Đang tạo tài khoản…" : "Đăng ký tài khoản"}
-                </Button>
+                  <Icon name="error" size={16} className="mt-0.5 shrink-0" />
+                  <div className="min-w-0 flex-1 leading-snug">
+                    <span className="block font-medium">
+                      Đăng ký không thành công
+                    </span>
+                    <span className="mt-0.5 block">{generalError}</span>
+                  </div>
+                </div>
+              )}
+
+              {isSuccess && (
+                <div
+                  role="status"
+                  aria-live="polite"
+                  className="flex items-center gap-2.5 rounded-ui-control bg-success/[0.12] p-3 text-ui-callout text-success-text"
+                >
+                  <Icon name="check_circle" size={16} className="shrink-0" />
+                  <span className="font-medium">
+                    Đăng ký tài khoản thành công! Đang chuyển đến trang đăng nhập…
+                  </span>
+                </div>
+              )}
+
+              <form onSubmit={handleSubmit} className="space-y-4" noValidate>
+                <TextField
+                  label="Họ và tên"
+                  name="displayName"
+                  type="text"
+                  autoComplete="name"
+                  value={displayName}
+                  onChange={(e) =>
+                    handleFieldChange("displayName", e.target.value)
+                  }
+                  error={fieldErrors.displayName}
+                  placeholder="Nguyễn Văn A"
+                  disabled={loading || isSuccess}
+                  icon="badge"
+                />
+
+                <TextField
+                  label="Tên đăng nhập"
+                  name="username"
+                  type="text"
+                  required
+                  autoComplete="username"
+                  spellCheck={false}
+                  value={username}
+                  onChange={(e) =>
+                    handleFieldChange("username", e.target.value)
+                  }
+                  error={fieldErrors.username}
+                  placeholder="Tối thiểu 3 ký tự…"
+                  disabled={loading || isSuccess}
+                  icon="person"
+                />
+
+                <TextField
+                  label="Email"
+                  name="email"
+                  type="email"
+                  required
+                  autoComplete="email"
+                  spellCheck={false}
+                  inputMode="email"
+                  value={email}
+                  onChange={(e) => handleFieldChange("email", e.target.value)}
+                  error={fieldErrors.email}
+                  placeholder="name@example.com"
+                  disabled={loading || isSuccess}
+                  icon="email"
+                />
+
+                <TextField
+                  label="Mật khẩu"
+                  name="password"
+                  type={showPassword ? "text" : "password"}
+                  required
+                  autoComplete="new-password"
+                  value={password}
+                  onChange={(e) =>
+                    handleFieldChange("password", e.target.value)
+                  }
+                  error={fieldErrors.password}
+                  placeholder="Tối thiểu 6 ký tự…"
+                  disabled={loading || isSuccess}
+                  icon="lock"
+                  trailingElement={
+                    <IconButton
+                      type="button"
+                      size="sm"
+                      icon={showPassword ? "visibility_off" : "visibility"}
+                      onClick={() => setShowPassword((prev) => !prev)}
+                      disabled={loading || isSuccess}
+                      ariaLabel={
+                        showPassword ? "Ẩn mật khẩu" : "Hiển thị mật khẩu"
+                      }
+                    />
+                  }
+                />
+
+                <TextField
+                  label="Xác nhận mật khẩu"
+                  name="confirmPassword"
+                  type={showConfirmPassword ? "text" : "password"}
+                  required
+                  autoComplete="new-password"
+                  value={confirmPassword}
+                  onChange={(e) =>
+                    handleFieldChange("confirmPassword", e.target.value)
+                  }
+                  error={fieldErrors.confirmPassword}
+                  placeholder="Nhập lại mật khẩu…"
+                  disabled={loading || isSuccess}
+                  icon="lock_reset"
+                  trailingElement={
+                    <IconButton
+                      type="button"
+                      size="sm"
+                      icon={showConfirmPassword ? "visibility_off" : "visibility"}
+                      onClick={() => setShowConfirmPassword((prev) => !prev)}
+                      disabled={loading || isSuccess}
+                      ariaLabel={
+                        showConfirmPassword ? "Ẩn mật khẩu" : "Hiển thị mật khẩu"
+                      }
+                    />
+                  }
+                />
+
+                <div className="pt-1">
+                  <Button
+                    type="submit"
+                    variant="filled"
+                    size="lg"
+                    loading={loading}
+                    disabled={loading || isSuccess}
+                    className="w-full"
+                  >
+                    {loading ? "Đang tạo tài khoản…" : "Đăng ký tài khoản"}
+                  </Button>
+                </div>
+              </form>
+
+              <div className="border-t border-hairline pt-4 text-center text-ui-callout text-ink-2">
+                Đã có tài khoản?{" "}
+                <Link
+                  to="/signin"
+                  className="font-medium text-accent-strong hover:underline"
+                >
+                  Đăng nhập ngay
+                </Link>
               </div>
-            </form>
-
-            <div className="mt-6 pt-5 border-t border-[var(--color-border)] text-center text-sm text-[var(--color-ink-muted)]">
-              Đã có tài khoản?{" "}
-              <Link
-                to="/signin"
-                className="font-semibold text-[var(--color-brand)] hover:text-[var(--color-brand-hover)] hover:underline transition-colors"
-              >
-                Đăng nhập ngay
-              </Link>
             </div>
-          </div>
+          </UICard>
 
-          <footer className="mt-6 text-center text-xs text-[var(--color-ink-muted)] lg:hidden">
+          <footer className="mt-6 text-center text-ui-subhead text-ink-3 lg:hidden">
             Hệ thống Quản lý Phòng thí nghiệm HikariLab
           </footer>
         </div>

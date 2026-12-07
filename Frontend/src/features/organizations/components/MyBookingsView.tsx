@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
+import { SearchField, SegmentedControl, UICard } from "@/components/lg";
 import { LaboratoryBookingApi } from "../api/LaboratoryBookingApi";
 import {
   getBookingStatusMeta,
@@ -10,6 +11,7 @@ import {
   Button,
   EmptyState,
   FilterChip,
+  PageHeader,
   Spinner,
 } from "../../../components/ui";
 
@@ -17,6 +19,7 @@ interface MyBookingsViewProps {
   bookings: LaboratoryBookingResponse[];
   isLoading: boolean;
   onBack: () => void;
+  onSwitchTab?: (tab: "borrows" | "bookings") => void;
   onRefresh: () => Promise<void> | void;
   onOpenOrgBookings: (orgId: number) => void;
   onShowToast: (message: string, type?: "success" | "error" | "info") => void;
@@ -40,6 +43,7 @@ export function MyBookingsView({
   bookings,
   isLoading,
   onBack,
+  onSwitchTab,
   onRefresh,
   onOpenOrgBookings,
   onShowToast,
@@ -47,6 +51,7 @@ export function MyBookingsView({
   const [statusFilter, setStatusFilter] = useState<
     LaboratoryBookingStatus | "ALL"
   >("ALL");
+  const [searchQuery, setSearchQuery] = useState("");
   const [cancellingId, setCancellingId] = useState<number | null>(null);
   const [nowMs, setNowMs] = useState(() => Date.now());
 
@@ -56,9 +61,17 @@ export function MyBookingsView({
   }, []);
 
   const filteredBookings = useMemo(() => {
-    if (statusFilter === "ALL") return bookings;
-    return bookings.filter((b) => b.status === statusFilter);
-  }, [bookings, statusFilter]);
+    const q = searchQuery.trim().toLowerCase();
+    return bookings.filter((b) => {
+      if (statusFilter !== "ALL" && b.status !== statusFilter) return false;
+      if (!q) return true;
+      return (
+        b.laboratory_name.toLowerCase().includes(q) ||
+        b.organization_name.toLowerCase().includes(q) ||
+        (b.laboratory_location || "").toLowerCase().includes(q)
+      );
+    });
+  }, [bookings, statusFilter, searchQuery]);
 
   const handleCancel = async (b: LaboratoryBookingResponse) => {
     setCancellingId(b.id);
@@ -85,131 +98,258 @@ export function MyBookingsView({
 
   return (
     <div className="space-y-5">
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-        <div>
-          <h1 className="text-xl sm:text-2xl font-bold tracking-tight text-[var(--color-ink)]">
-            Phiếu mượn phòng của tôi
-          </h1>
-          <p className="mt-1 text-sm text-[var(--color-ink-muted)]">
-            Theo dõi toàn bộ yêu cầu mượn, nhận phòng và trả phòng thí nghiệm tại các tổ chức
-          </p>
-        </div>
-        <Button variant="outlined" size="sm" icon="arrow_back" onClick={onBack}>
-          Về danh sách tổ chức
-        </Button>
-      </div>
-
-      <div className="rounded-xl border border-[var(--color-border)] bg-[var(--color-surface)] p-5 sm:p-6 shadow-2xs space-y-5">
-        <div className="flex flex-wrap items-center gap-2">
-          {STATUS_FILTERS.map((f) => {
-            const count =
-              f.value === "ALL"
-                ? bookings.length
-                : bookings.filter((b) => b.status === f.value).length;
-            return (
-              <FilterChip
-                key={f.value}
-                label={`${f.label} (${count})`}
-                selected={statusFilter === f.value}
-                onClick={() => setStatusFilter(f.value)}
+      <PageHeader
+        title="Hoạt động của tôi"
+        description="Theo dõi toàn bộ phiếu đặt phòng thí nghiệm và mượn thiết bị trên các tổ chức"
+        actions={
+          <div className="flex flex-wrap items-center gap-2">
+            {onSwitchTab && (
+              <SegmentedControl<"borrows" | "bookings">
+                aria-label="Chuyển loại phiếu hoạt động"
+                size="sm"
+                value="bookings"
+                onChange={(val) => onSwitchTab(val)}
+                options={[
+                  { value: "borrows", label: "Mượn thiết bị" },
+                  { value: "bookings", label: "Đặt phòng lab" },
+                ]}
               />
-            );
-          })}
-        </div>
-
-        {isLoading ? (
-          <div className="flex flex-col items-center justify-center py-12 text-[var(--color-ink-muted)] space-y-2">
-            <Spinner size="md" className="text-[var(--color-brand)]" />
-            <span className="text-xs">Đang tải phiếu mượn phòng…</span>
+            )}
+            <Button
+              variant="outlined"
+              size="sm"
+              icon="arrow_back"
+              onClick={onBack}
+            >
+              Tổng quan
+            </Button>
           </div>
-        ) : filteredBookings.length > 0 ? (
-          <div className="space-y-3">
-            {filteredBookings.map((b) => {
-              const badge = getBookingStatusMeta(b.status);
-              const canCancel =
-                b.status === "PENDING" ||
-                (b.status === "APPROVED" &&
-                  new Date(b.start_at).getTime() > nowMs);
+        }
+      />
 
+      <div className="space-y-3">
+        <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+          <div className="flex flex-wrap items-center gap-1.5">
+            {STATUS_FILTERS.map((f) => {
+              const count =
+                f.value === "ALL"
+                  ? bookings.length
+                  : bookings.filter((b) => b.status === f.value).length;
+              if (f.value !== "ALL" && count === 0) return null;
               return (
-                <div
-                  key={b.id}
-                  className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 rounded-xl border border-[var(--color-border)] bg-[var(--color-canvas)] p-4"
-                >
-                  <div className="space-y-1 min-w-0 flex-1">
-                    <div className="flex flex-wrap items-center gap-2">
-                      <span className="text-sm font-bold text-[var(--color-ink)]">
-                        {b.laboratory_name}
-                      </span>
-                      {b.laboratory_location && (
-                        <Badge tone="neutral">{b.laboratory_location}</Badge>
-                      )}
-                      <Badge tone={badge.tone} icon={badge.icon}>
-                        {badge.label}
-                      </Badge>
-                    </div>
-                    <div className="text-xs text-[var(--color-ink-secondary)]">
-                      Tổ chức:{" "}
-                      <button
-                        type="button"
-                        onClick={() => onOpenOrgBookings(b.organization_id)}
-                        className="font-semibold text-[var(--color-brand)] hover:underline cursor-pointer"
-                      >
-                        {b.organization_name}
-                      </button>
-                    </div>
-                    <div className="text-[11px] text-[var(--color-ink-muted)] tabular-nums">
-                      Từ:{" "}
-                      {new Date(b.start_at).toLocaleString("vi-VN", {
-                        dateStyle: "short",
-                        timeStyle: "short",
-                      })}{" "}
-                      · Đến:{" "}
-                      {new Date(b.end_at).toLocaleString("vi-VN", {
-                        dateStyle: "short",
-                        timeStyle: "short",
-                      })}
-                    </div>
-                    {b.status === "REJECTED" && b.reject_reason && (
-                      <p className="text-xs text-[var(--color-danger-ink)]">
-                        Lý do từ chối: {b.reject_reason}
-                      </p>
-                    )}
-                  </div>
-
-                  <div className="flex items-center gap-2 shrink-0 self-end sm:self-center">
-                    <Button
-                      variant="outlined"
-                      size="sm"
-                      onClick={() => onOpenOrgBookings(b.organization_id)}
-                    >
-                      Mở tổ chức
-                    </Button>
-                    {canCancel && (
-                      <Button
-                        variant="danger-text"
-                        size="sm"
-                        icon="close"
-                        loading={cancellingId === b.id}
-                        disabled={cancellingId === b.id}
-                        onClick={() => handleCancel(b)}
-                      >
-                        Hủy
-                      </Button>
-                    )}
-                  </div>
-                </div>
+                <FilterChip
+                  key={f.value}
+                  label={`${f.label} (${count})`}
+                  selected={statusFilter === f.value}
+                  onClick={() => setStatusFilter(f.value)}
+                />
               );
             })}
           </div>
-        ) : (
-          <EmptyState
-            icon="calendar_today"
-            title="Bạn chưa có phiếu mượn phòng nào"
-            description="Hãy chọn một tổ chức và đăng ký mượn phòng trong tab Phòng thí nghiệm."
-            className="border-0 py-10"
-          />
-        )}
+
+          <div className="w-full sm:w-64">
+            <SearchField
+              value={searchQuery}
+              onChange={setSearchQuery}
+              placeholder="Tìm phòng lab, vị trí, tổ chức…"
+            />
+          </div>
+        </div>
+
+        <UICard padded={false}>
+          {isLoading ? (
+            <div className="flex flex-col items-center justify-center space-y-2 py-12 text-ink-2">
+              <Spinner size="md" className="text-accent-strong" />
+              <span className="text-ui-callout">
+                Đang tải phiếu đặt phòng…
+              </span>
+            </div>
+          ) : filteredBookings.length > 0 ? (
+            <>
+              {/* Desktop Table */}
+              <div className="hidden md:block lg-table__scroll">
+                <table className="lg-table">
+                  <caption className="sr-only">
+                    Danh sách phiếu đặt phòng thí nghiệm của tôi
+                  </caption>
+                  <thead>
+                    <tr>
+                      <th scope="col">Phòng thí nghiệm</th>
+                      <th scope="col">Tổ chức</th>
+                      <th scope="col">Thời gian sử dụng</th>
+                      <th scope="col">Trạng thái</th>
+                      <th scope="col" data-align="end">
+                        Thao tác
+                      </th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {filteredBookings.map((b) => {
+                      const badge = getBookingStatusMeta(b.status);
+                      const canCancel =
+                        b.status === "PENDING" ||
+                        (b.status === "APPROVED" &&
+                          new Date(b.start_at).getTime() > nowMs);
+
+                      return (
+                        <tr key={b.id}>
+                          <td className="!whitespace-normal py-2.5">
+                            <div className="font-medium text-ink">
+                              {b.laboratory_name}
+                            </div>
+                            {b.laboratory_location && (
+                              <div className="text-ui-caption text-ink-2">
+                                {b.laboratory_location}
+                              </div>
+                            )}
+                            {b.status === "REJECTED" && b.reject_reason && (
+                              <div className="mt-0.5 text-ui-caption text-danger-text">
+                                Từ chối: {b.reject_reason}
+                              </div>
+                            )}
+                          </td>
+                          <td className="!whitespace-normal py-2.5">
+                            <button
+                              type="button"
+                              onClick={() => onOpenOrgBookings(b.organization_id)}
+                              className="cursor-pointer font-medium text-accent-strong hover:underline"
+                            >
+                              {b.organization_name}
+                            </button>
+                          </td>
+                          <td className="tabular-nums text-ui-callout text-ink-2">
+                            <div>
+                              {new Date(b.start_at).toLocaleString("vi-VN", {
+                                dateStyle: "short",
+                                timeStyle: "short",
+                              })}
+                            </div>
+                            <div className="text-ui-caption text-ink-3">
+                              Đến:{" "}
+                              {new Date(b.end_at).toLocaleString("vi-VN", {
+                                dateStyle: "short",
+                                timeStyle: "short",
+                              })}
+                            </div>
+                          </td>
+                          <td>
+                            <Badge tone={badge.tone} icon={badge.icon}>
+                              {badge.label}
+                            </Badge>
+                          </td>
+                          <td data-align="end">
+                            <div className="inline-flex items-center gap-1.5">
+                              <Button
+                                variant="outlined"
+                                size="sm"
+                                onClick={() => onOpenOrgBookings(b.organization_id)}
+                              >
+                                Mở tổ chức
+                              </Button>
+                              {canCancel && (
+                                <Button
+                                  variant="danger-text"
+                                  size="sm"
+                                  icon="close"
+                                  loading={cancellingId === b.id}
+                                  disabled={cancellingId === b.id}
+                                  onClick={() => handleCancel(b)}
+                                >
+                                  Hủy
+                                </Button>
+                              )}
+                            </div>
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+
+              {/* Mobile List */}
+              <div className="divide-y divide-hairline md:hidden">
+                {filteredBookings.map((b) => {
+                  const badge = getBookingStatusMeta(b.status);
+                  const canCancel =
+                    b.status === "PENDING" ||
+                    (b.status === "APPROVED" &&
+                      new Date(b.start_at).getTime() > nowMs);
+
+                  return (
+                    <div key={b.id} className="space-y-2.5 p-card-ui">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <span className="text-ui-headline text-ink">
+                          {b.laboratory_name}
+                        </span>
+                        <Badge tone={badge.tone} icon={badge.icon}>
+                          {badge.label}
+                        </Badge>
+                      </div>
+                      <div className="flex flex-wrap items-center gap-2 text-ui-callout text-ink-2">
+                        <span>{b.organization_name}</span>
+                        {b.laboratory_location && (
+                          <>
+                            <span>·</span>
+                            <span>{b.laboratory_location}</span>
+                          </>
+                        )}
+                      </div>
+                      <div className="text-ui-caption tabular-nums text-ink-2">
+                        Từ:{" "}
+                        {new Date(b.start_at).toLocaleString("vi-VN", {
+                          dateStyle: "short",
+                          timeStyle: "short",
+                        })}{" "}
+                        · Đến:{" "}
+                        {new Date(b.end_at).toLocaleString("vi-VN", {
+                          dateStyle: "short",
+                          timeStyle: "short",
+                        })}
+                      </div>
+                      {b.status === "REJECTED" && b.reject_reason && (
+                        <p className="text-ui-caption text-danger-text">
+                          Lý do từ chối: {b.reject_reason}
+                        </p>
+                      )}
+                      <div className="flex items-center justify-end gap-2 pt-1">
+                        <Button
+                          variant="outlined"
+                          size="sm"
+                          onClick={() => onOpenOrgBookings(b.organization_id)}
+                        >
+                          Mở tổ chức
+                        </Button>
+                        {canCancel && (
+                          <Button
+                            variant="danger-text"
+                            size="sm"
+                            icon="close"
+                            loading={cancellingId === b.id}
+                            disabled={cancellingId === b.id}
+                            onClick={() => handleCancel(b)}
+                          >
+                            Hủy
+                          </Button>
+                        )}
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            </>
+          ) : (
+            <EmptyState
+              icon="calendar_today"
+              title="Không có phiếu đặt phòng nào"
+              description={
+                searchQuery || statusFilter !== "ALL"
+                  ? "Không có phiếu đặt phòng nào khớp với bộ lọc hiện tại."
+                  : "Hãy chọn một tổ chức và đăng ký đặt phòng trong mục Phòng thí nghiệm."
+              }
+            />
+          )}
+        </UICard>
       </div>
     </div>
   );

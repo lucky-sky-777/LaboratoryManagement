@@ -1,11 +1,11 @@
 import type React from "react";
+import { UICard, UICardHeader } from "@/components/lg";
 import {
   Avatar,
   Badge,
   Button,
   EmptyState,
   FilterChip,
-  Icon,
   Spinner,
   TextField,
   type BadgeTone,
@@ -72,27 +72,18 @@ export function OrgInvitesTab({
   onBackToOverview,
 }: OrgInvitesTabProps) {
   return (
-    <div className="space-y-6">
-      {/* Send Invite Form Card */}
-      <form
-        onSubmit={onSendInvite}
-        className="rounded-xl border border-[var(--color-border)] bg-[var(--color-surface)] p-5 sm:p-6 shadow-2xs space-y-4"
-      >
-        <div className="flex items-center gap-3 pb-3 border-b border-[var(--color-border)]">
-          <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-[var(--color-brand-soft)] text-[var(--color-brand)]">
-            <Icon name="mail" size={18} />
-          </div>
-          <div>
-            <h2 className="text-sm font-bold text-[var(--color-ink)]">
-              Mời thành viên vào tổ chức
-            </h2>
-            <p className="text-xs text-[var(--color-ink-muted)]">
-              Nhập tên đăng nhập (username) hoặc địa chỉ email của người dùng trên hệ thống
-            </p>
-          </div>
-        </div>
+    <div className="space-y-app-gap">
+      {/* Send Invite Form */}
+      <UICard>
+        <UICardHeader
+          title="Mời thành viên vào tổ chức"
+          caption="Nhập tên đăng nhập (username) hoặc địa chỉ email của người dùng trên hệ thống"
+        />
 
-        <div className="grid grid-cols-1 sm:grid-cols-[1fr_auto] gap-3 items-start">
+        <form
+          onSubmit={onSendInvite}
+          className="grid grid-cols-1 items-start gap-3 sm:grid-cols-[1fr_auto]"
+        >
           <TextField
             id="org-invite-identifier"
             label="Tên đăng nhập hoặc Email"
@@ -104,7 +95,7 @@ export function OrgInvitesTab({
             placeholder="VD: nguyen_van_a hoặc email@example.com…"
             icon="mail"
           />
-          <div className="sm:pt-6 flex justify-end">
+          <div className="flex justify-end sm:pt-6">
             <Button
               type="submit"
               variant="filled"
@@ -115,17 +106,17 @@ export function OrgInvitesTab({
               {inviteLoading ? "Đang gửi…" : "Gửi lời mời"}
             </Button>
           </div>
-        </div>
-      </form>
+        </form>
+      </UICard>
 
-      {/* Sent Invites List Card */}
-      <div className="rounded-xl border border-[var(--color-border)] bg-[var(--color-surface)] p-5 sm:p-6 shadow-2xs space-y-5">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-4 border-b border-[var(--color-border)]">
+      {/* Sent Invites List */}
+      <div className="space-y-3">
+        <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
-            <h2 className="text-base font-bold text-[var(--color-ink)]">
+            <h2 className="text-ui-title-2 text-ink">
               Danh sách lời mời đã gửi
             </h2>
-            <p className="text-xs text-[var(--color-ink-muted)] mt-0.5">
+            <p className="mt-0.5 text-ui-callout text-ink-2">
               Theo dõi trạng thái phản hồi hoặc hủy các lời mời đang chờ
             </p>
           </div>
@@ -135,7 +126,7 @@ export function OrgInvitesTab({
             icon="arrow_back"
             onClick={onBackToOverview}
           >
-            Về tổng quan
+            Tổng quan
           </Button>
         </div>
 
@@ -165,113 +156,115 @@ export function OrgInvitesTab({
           })}
         </div>
 
-        {loadingInvites ? (
-          <div className="flex flex-col items-center justify-center py-12 text-[var(--color-ink-muted)] space-y-2">
-            <Spinner size="md" className="text-[var(--color-brand)]" />
-            <span className="text-xs">Đang tải danh sách lời mời…</span>
-          </div>
-        ) : invitesError ? (
-          <div className="p-6 text-center space-y-3">
-            <div className="rounded-xl border border-[var(--color-danger-border)] bg-[var(--color-danger-bg)] p-4 text-xs text-[var(--color-danger-ink)] max-w-md mx-auto">
-              {invitesError}
+        <UICard padded={false}>
+          {loadingInvites ? (
+            <div className="flex flex-col items-center justify-center space-y-2 py-12 text-ink-2">
+              <Spinner size="md" className="text-accent-strong" />
+              <span className="text-ui-callout">
+                Đang tải danh sách lời mời…
+              </span>
             </div>
-            <Button variant="outlined" size="sm" onClick={onRetry}>
-              Thử tải lại
-            </Button>
-          </div>
-        ) : filteredOrgInvites.length > 0 ? (
-          <div className="space-y-3">
-            {filteredOrgInvites.map((invite) => {
-              const badge = getInviteBadgeMeta(invite.status);
-              const receiverName =
-                invite.receiver_display_name ||
-                invite.receiver_username ||
-                `Người dùng #${invite.receiver_user_id}`;
-              const senderName =
-                invite.sender_display_name ||
-                invite.sender_username ||
-                `Người dùng #${invite.sender_user_id}`;
+          ) : invitesError ? (
+            <div className="space-y-3 p-6 text-center">
+              <div className="mx-auto max-w-md rounded-ui-control bg-danger/[0.12] p-4 text-ui-callout text-danger-text">
+                {invitesError}
+              </div>
+              <Button variant="outlined" size="sm" onClick={onRetry}>
+                Thử tải lại
+              </Button>
+            </div>
+          ) : filteredOrgInvites.length > 0 ? (
+            <div className="divide-y divide-hairline">
+              {filteredOrgInvites.map((invite) => {
+                const badge = getInviteBadgeMeta(invite.status);
+                const receiverName =
+                  invite.receiver_display_name ||
+                  invite.receiver_username ||
+                  `Người dùng #${invite.receiver_user_id}`;
+                const senderName =
+                  invite.sender_display_name ||
+                  invite.sender_username ||
+                  `Người dùng #${invite.sender_user_id}`;
 
-              return (
-                <div
-                  key={invite.id}
-                  className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 rounded-xl border border-[var(--color-border)] bg-[var(--color-canvas)] p-4"
-                >
-                  <div className="flex items-start gap-3 min-w-0 flex-1">
-                    <Avatar
-                      src={invite.receiver_avatar_url}
-                      name={receiverName}
-                      size="md"
-                      bgClassName="bg-[#18211C] text-white"
-                    />
-                    <div className="min-w-0 flex-1 space-y-1">
-                      <div className="flex flex-wrap items-center gap-2">
-                        <span className="text-sm font-semibold text-[var(--color-ink)] truncate">
-                          {receiverName}
-                        </span>
-                        <Badge tone={badge.tone} icon={badge.icon}>
-                          {badge.label}
-                        </Badge>
-                      </div>
-                      <div className="text-xs text-[var(--color-ink-muted)] truncate overflow-wrap-anywhere">
-                        @{invite.receiver_username}
-                        {invite.receiver_email
-                          ? ` · ${invite.receiver_email}`
-                          : ""}
-                      </div>
-                      <div className="text-[11px] text-[var(--color-ink-muted)] tabular-nums">
-                        Người gửi:{" "}
-                        <strong className="text-[var(--color-ink-secondary)]">
-                          {senderName}
-                        </strong>{" "}
-                        · Gửi lúc:{" "}
-                        {new Date(invite.sent_at).toLocaleString("vi-VN", {
-                          dateStyle: "short",
-                          timeStyle: "short",
-                        })}
-                        {invite.responded_at && (
-                          <span>
-                            {" "}
-                            · Cập nhật:{" "}
-                            {new Date(invite.responded_at).toLocaleString(
-                              "vi-VN",
-                              {
-                                dateStyle: "short",
-                                timeStyle: "short",
-                              }
-                            )}
+                return (
+                  <div
+                    key={invite.id}
+                    className="flex flex-col justify-between gap-4 p-card-ui sm:flex-row sm:items-center"
+                  >
+                    <div className="flex min-w-0 flex-1 items-start gap-3">
+                      <Avatar
+                        src={invite.receiver_avatar_url}
+                        name={receiverName}
+                        size="md"
+                      />
+                      <div className="min-w-0 flex-1 space-y-1">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <span className="truncate text-ui-headline text-ink">
+                            {receiverName}
                           </span>
-                        )}
+                          <Badge tone={badge.tone} icon={badge.icon}>
+                            {badge.label}
+                          </Badge>
+                        </div>
+                        <div className="truncate text-ui-subhead text-ink-2 overflow-wrap-anywhere">
+                          @{invite.receiver_username}
+                          {invite.receiver_email
+                            ? ` · ${invite.receiver_email}`
+                            : ""}
+                        </div>
+                        <div className="text-ui-subhead tabular-nums text-ink-2">
+                          Người gửi:{" "}
+                          <span className="font-medium text-ink">
+                            {senderName}
+                          </span>{" "}
+                          · Gửi lúc:{" "}
+                          {new Date(invite.sent_at).toLocaleString("vi-VN", {
+                            dateStyle: "short",
+                            timeStyle: "short",
+                          })}
+                          {invite.responded_at && (
+                            <span>
+                              {" "}
+                              · Cập nhật:{" "}
+                              {new Date(invite.responded_at).toLocaleString(
+                                "vi-VN",
+                                {
+                                  dateStyle: "short",
+                                  timeStyle: "short",
+                                }
+                              )}
+                            </span>
+                          )}
+                        </div>
                       </div>
                     </div>
-                  </div>
 
-                  {invite.status === "PENDING" && (
-                    <div className="flex items-center gap-2 shrink-0 self-end sm:self-center">
-                      <Button
-                        variant="danger-text"
-                        size="sm"
-                        icon="close"
-                        loading={cancellingInviteId === invite.id}
-                        disabled={cancellingInviteId === invite.id}
-                        onClick={() => onCancelInvite(invite.id, receiverName)}
-                      >
-                        Hủy lời mời
-                      </Button>
-                    </div>
-                  )}
-                </div>
-              );
-            })}
-          </div>
-        ) : (
-          <EmptyState
-            icon="inbox"
-            title="Chưa có lời mời nào trong trạng thái này"
-            description="Sử dụng biểu mẫu phía trên để gửi lời mời tham gia tổ chức tới thành viên mới."
-            className="border-0 py-10"
-          />
-        )}
+                    {invite.status === "PENDING" && (
+                      <div className="flex shrink-0 items-center gap-2 self-end sm:self-center">
+                        <Button
+                          variant="danger-text"
+                          size="sm"
+                          icon="close"
+                          loading={cancellingInviteId === invite.id}
+                          disabled={cancellingInviteId === invite.id}
+                          onClick={() => onCancelInvite(invite.id, receiverName)}
+                        >
+                          Hủy lời mời
+                        </Button>
+                      </div>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+          ) : (
+            <EmptyState
+              icon="inbox"
+              title="Chưa có lời mời nào trong trạng thái này"
+              description="Sử dụng biểu mẫu phía trên để gửi lời mời tham gia tổ chức tới thành viên mới."
+            />
+          )}
+        </UICard>
       </div>
     </div>
   );

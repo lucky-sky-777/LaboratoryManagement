@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { cn } from "@/lib/cn";
 
 export interface AvatarProps {
   src?: string | null;
@@ -10,11 +11,11 @@ export interface AvatarProps {
 }
 
 const SIZE_MAP = {
-  xs: { box: "h-7 w-7 text-[10px]", px: 28 },
-  sm: { box: "h-8 w-8 text-xs", px: 32 },
-  md: { box: "h-9 w-9 text-xs", px: 36 },
-  lg: { box: "h-11 w-11 text-sm", px: 44 },
-  xl: { box: "h-14 w-14 text-lg", px: 56 },
+  xs: { box: "size-6 text-[0.625rem]", px: 24 },
+  sm: { box: "size-8 text-ui-caption", px: 32 },
+  md: { box: "size-9 text-ui-subhead", px: 36 },
+  lg: { box: "size-10 text-ui-subhead", px: 40 },
+  xl: { box: "size-14 text-ui-title-2", px: 56 },
 };
 
 function extractInitials(name?: string | null): string {
@@ -35,12 +36,13 @@ export function Avatar({
   name,
   size = "md",
   rounded = "full",
-  bgClassName = "bg-[var(--color-brand)] text-white",
+  bgClassName = "bg-surface-3 text-ink-2",
   className = "",
 }: AvatarProps) {
   const [imgError, setImgError] = useState(false);
   const { box, px } = SIZE_MAP[size];
-  const radiusClass = rounded === "full" ? "rounded-full" : "rounded-xl";
+  const radiusClass =
+    rounded === "full" ? "rounded-pill" : "rounded-ui-control";
   const displayName = name || "Người dùng";
 
   if (src && !imgError) {
@@ -52,7 +54,12 @@ export function Avatar({
         height={px}
         loading="lazy"
         onError={() => setImgError(true)}
-        className={`${box} ${radiusClass} shrink-0 object-cover border border-[var(--color-border)] ${className}`}
+        className={cn(
+          "shrink-0 object-cover border border-hairline",
+          box,
+          radiusClass,
+          className
+        )}
       />
     );
   }
@@ -60,7 +67,13 @@ export function Avatar({
   return (
     <div
       aria-hidden="true"
-      className={`${box} ${radiusClass} ${bgClassName} flex shrink-0 items-center justify-center font-semibold select-none ${className}`}
+      className={cn(
+        "flex shrink-0 select-none items-center justify-center font-medium",
+        box,
+        radiusClass,
+        bgClassName,
+        className
+      )}
     >
       {extractInitials(name)}
     </div>

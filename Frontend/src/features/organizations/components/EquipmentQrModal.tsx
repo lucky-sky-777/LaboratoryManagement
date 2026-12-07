@@ -227,25 +227,23 @@ export function EquipmentQrModal({
           </div>
         }
       >
-        <div className="flex flex-col items-center text-center space-y-4">
-          <div className="rounded-2xl border border-[var(--color-border)] bg-white p-4 shadow-xs flex items-center justify-center min-h-[212px] min-w-[212px]">
+        <div className="flex flex-col items-center space-y-4 text-center">
+          <div className="flex min-h-[212px] min-w-[212px] items-center justify-center rounded-ui-card border border-hairline bg-surface p-4 shadow-elev-1">
             {generating || !qrDataUrl ? (
-              <Spinner size="md" className="text-[var(--color-brand)]" />
+              <Spinner size="md" className="text-accent-strong" />
             ) : (
               <img
                 src={qrDataUrl}
                 alt={`QR code ${equipment.qr_code}`}
-                className="h-44 w-44 object-contain"
+                className="size-44 object-contain"
               />
             )}
           </div>
 
-          <div className="space-y-2 w-full">
-            <div className="text-xs text-[var(--color-ink-muted)]">
+          <div className="w-full space-y-2">
+            <div className="text-ui-callout text-ink-2">
               Phòng:{" "}
-              <strong className="text-[var(--color-ink)]">
-                {equipment.laboratory_name}
-              </strong>
+              <strong className="text-ink">{equipment.laboratory_name}</strong>
             </div>
 
             <div className="flex flex-wrap items-center justify-center gap-1.5">
@@ -273,7 +271,7 @@ export function EquipmentQrModal({
               </Button>
             </div>
 
-            <p className="text-[11px] text-[var(--color-ink-muted)] leading-relaxed">
+            <p className="text-ui-caption leading-relaxed text-ink-2">
               Quét mã bằng camera điện thoại hoặc trình quét trong ứng dụng để
               mở trực tiếp trang thiết bị và thực hiện mượn/bàn giao/hoàn trả.
             </p>

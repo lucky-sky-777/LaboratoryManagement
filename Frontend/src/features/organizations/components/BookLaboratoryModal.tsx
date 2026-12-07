@@ -215,9 +215,9 @@ export function BookLaboratoryModal({
             }
           />
         ) : (
-          <div className="rounded-xl border border-[var(--color-border)] bg-[var(--color-canvas)] p-3.5 space-y-1">
+          <div className="space-y-1 rounded-ui-control bg-canvas-subtle p-3.5">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <span className="text-sm font-bold text-[var(--color-ink)]">
+              <span className="text-ui-headline text-ink">
                 {laboratory.name}
               </span>
               <Badge
@@ -227,19 +227,21 @@ export function BookLaboratoryModal({
               </Badge>
             </div>
             {laboratory.location && (
-              <div className="flex items-center gap-1 text-xs text-[var(--color-ink-muted)]">
-                <Icon name="pin" size={13} className="text-[var(--color-brand)]" />
+              <div className="flex items-center gap-1 text-ui-subhead text-ink-2">
+                <Icon name="pin" size={13} className="text-ink-3" />
                 <span>{laboratory.location}</span>
               </div>
             )}
           </div>
         )}
 
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
           <div>
-            <label className="block text-xs font-semibold text-[var(--color-ink)] mb-1.5">
+            <label className="mb-1.5 block text-ui-subhead text-ink">
               Bắt đầu sử dụng{" "}
-              <span className="text-[var(--color-danger-ink)]">*</span>
+              <span className="text-danger-text" aria-hidden="true">
+                *
+              </span>
             </label>
             <input
               type="datetime-local"
@@ -247,14 +249,16 @@ export function BookLaboratoryModal({
               disabled={loading || !isLabActive}
               value={startAt}
               onChange={(e) => setStartAt(e.target.value)}
-              className="w-full h-10 rounded-lg border border-[var(--color-border)] bg-[var(--color-surface)] px-3 text-xs sm:text-sm text-[var(--color-ink)] focus:border-[var(--color-brand)] focus:outline-none focus:ring-2 focus:ring-[var(--color-brand)]/20"
+              className="lg-ui-input w-full cursor-pointer tabular-nums"
             />
           </div>
 
           <div>
-            <label className="block text-xs font-semibold text-[var(--color-ink)] mb-1.5">
+            <label className="mb-1.5 block text-ui-subhead text-ink">
               Kết thúc / Trả phòng{" "}
-              <span className="text-[var(--color-danger-ink)]">*</span>
+              <span className="text-danger-text" aria-hidden="true">
+                *
+              </span>
             </label>
             <input
               type="datetime-local"
@@ -262,34 +266,34 @@ export function BookLaboratoryModal({
               disabled={loading || !isLabActive}
               value={endAt}
               onChange={(e) => setEndAt(e.target.value)}
-              className="w-full h-10 rounded-lg border border-[var(--color-border)] bg-[var(--color-surface)] px-3 text-xs sm:text-sm text-[var(--color-ink)] focus:border-[var(--color-brand)] focus:outline-none focus:ring-2 focus:ring-[var(--color-brand)]/20"
+              className="lg-ui-input w-full cursor-pointer tabular-nums"
             />
           </div>
         </div>
 
         {/* Upcoming schedule preview for selected lab */}
         {targetLab && (
-          <div className="rounded-xl border border-[var(--color-border)] bg-[var(--color-canvas)] p-3 space-y-2">
-            <div className="flex items-center justify-between text-xs font-semibold text-[var(--color-ink-secondary)]">
+          <div className="space-y-2 rounded-ui-control bg-canvas-subtle p-3">
+            <div className="flex items-center justify-between text-ui-subhead text-ink-2">
               <span>Lịch đã đăng ký / đang sử dụng</span>
               {loadingSchedule && (
-                <Spinner size="sm" className="text-[var(--color-brand)]" />
+                <Spinner size="sm" className="text-accent-strong" />
               )}
             </div>
             {!loadingSchedule && schedule.length === 0 ? (
-              <p className="text-[11px] text-[var(--color-ink-muted)]">
+              <p className="text-ui-caption text-ink-2">
                 Phòng hiện chưa có lịch giữ chỗ sắp tới.
               </p>
             ) : (
-              <div className="space-y-1.5 max-h-32 overflow-y-auto pr-1">
+              <div className="max-h-32 space-y-1.5 overflow-y-auto pr-1">
                 {schedule.map((slot) => {
                   const meta = getBookingStatusMeta(slot.status);
                   return (
                     <div
                       key={slot.id}
-                      className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-[var(--color-border)] bg-[var(--color-surface)] px-2.5 py-1.5 text-[11px]"
+                      className="flex flex-wrap items-center justify-between gap-2 rounded-ui-control bg-surface px-2.5 py-1.5 text-ui-caption border border-hairline"
                     >
-                      <span className="tabular-nums text-[var(--color-ink)] font-medium">
+                      <span className="font-medium tabular-nums text-ink">
                         {new Date(slot.start_at).toLocaleString("vi-VN", {
                           dateStyle: "short",
                           timeStyle: "short",
@@ -314,7 +318,7 @@ export function BookLaboratoryModal({
         {error && (
           <div
             role="alert"
-            className="flex items-center gap-2 rounded-xl border border-[var(--color-danger-border)] bg-[var(--color-danger-bg)] px-3.5 py-2.5 text-xs font-medium text-[var(--color-danger-ink)]"
+            className="flex items-center gap-2 rounded-ui-control bg-danger/[0.12] px-3.5 py-2.5 text-ui-callout font-medium text-danger-text"
           >
             <Icon name="error" size={16} className="shrink-0" />
             <span>{error}</span>

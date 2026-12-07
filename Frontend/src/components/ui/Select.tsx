@@ -1,4 +1,5 @@
 import React, { useId } from "react";
+import { cn } from "@/lib/cn";
 import { Icon } from "./Icon";
 
 export interface SelectOption {
@@ -31,40 +32,47 @@ export function Select({
 }: SelectProps) {
   const generatedId = useId();
   const selectId = id || generatedId;
-  const heightClass = size === "sm" ? "h-8 text-xs" : "h-9.5 text-sm";
+  const heightClass =
+    size === "sm"
+      ? "h-8 text-ui-callout"
+      : "h-9 text-ui-body pointer-coarse:h-11 pointer-coarse:text-[1rem]";
 
   return (
     <div className={wrapperClassName}>
       {label && (
         <label
           htmlFor={selectId}
-          className="block text-xs font-semibold text-[var(--color-ink)] mb-1.5"
+          className="mb-1.5 block text-ui-subhead text-ink"
         >
           {label}
         </label>
       )}
       <div
-        className={`relative inline-flex w-full items-center rounded-lg border border-[var(--color-border-strong)] bg-[var(--color-surface)] transition-[border-color,box-shadow] duration-150 ease-[var(--ease-out)] hover:border-[var(--color-ink-muted)] focus-within:border-[var(--color-brand)] focus-within:ring-2 focus-within:ring-[var(--color-brand)]/20 ${heightClass}`}
+        className={cn(
+          "relative inline-flex w-full items-center rounded-ui-control bg-surface shadow-[inset_0_0_0_1px_var(--lg-hairline-strong)] transition-[background-color,box-shadow] duration-fast ease-lg-out hover:shadow-[inset_0_0_0_1px_rgb(var(--lg-ink)/0.25)] focus-within:bg-surface focus-within:shadow-[inset_0_0_0_1.5px_rgb(var(--lg-accent-strong)),0_0_0_3px_rgb(var(--lg-accent)/0.16)]",
+          heightClass
+        )}
       >
         {leadingIcon && (
           <Icon
             name={leadingIcon}
             size={15}
-            className="ml-2.5 text-[var(--color-ink-muted)] pointer-events-none shrink-0"
+            className="pointer-events-none ml-2.5 shrink-0 text-ink-2"
           />
         )}
         {inlineLabel && (
-          <span className="pl-2.5 text-xs font-medium text-[var(--color-ink-muted)] whitespace-nowrap pointer-events-none select-none">
+          <span className="pointer-events-none select-none whitespace-nowrap pl-2.5 text-ui-subhead text-ink-2">
             {inlineLabel}
           </span>
         )}
         <select
           id={selectId}
-          className={`w-full h-full appearance-none bg-transparent ${
-            inlineLabel || leadingIcon ? "pl-2" : "pl-3"
-          } pr-8 font-medium text-[var(--color-ink)] focus:outline-none cursor-pointer disabled:cursor-not-allowed disabled:opacity-50 ${
-            size === "sm" ? "text-xs" : "text-sm"
-          } ${className}`}
+          className={cn(
+            "h-full w-full cursor-pointer appearance-none bg-transparent pr-8 font-medium text-ink focus:outline-none disabled:cursor-not-allowed disabled:opacity-40",
+            inlineLabel || leadingIcon ? "pl-2" : "pl-3",
+            size === "sm" ? "text-ui-callout" : "text-ui-body",
+            className
+          )}
           {...props}
         >
           {options
@@ -73,6 +81,7 @@ export function Select({
                   key={opt.value}
                   value={opt.value}
                   disabled={opt.disabled}
+                  className="bg-surface text-ink"
                 >
                   {opt.label}
                 </option>
@@ -81,8 +90,8 @@ export function Select({
         </select>
         <Icon
           name="expand_more"
-          size={15}
-          className="pointer-events-none absolute right-2.5 text-[var(--color-ink-muted)]"
+          size={14}
+          className="pointer-events-none absolute right-2.5 text-ink-2"
         />
       </div>
     </div>

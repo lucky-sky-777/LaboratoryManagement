@@ -1,4 +1,5 @@
 import React, { useEffect, useId } from "react";
+import { cn } from "@/lib/cn";
 import { Icon } from "./Icon";
 import { IconButton } from "./IconButton";
 
@@ -15,21 +16,13 @@ export interface ModalProps {
   titleId?: string;
 }
 
-const ICON_TONES: Record<NonNullable<ModalProps["iconTone"]>, string> = {
-  brand: "bg-[var(--color-brand-soft)] text-[var(--color-brand)]",
-  info: "bg-[var(--color-info-bg)] text-[var(--color-info-ink)]",
-  warning: "bg-[var(--color-warning-bg)] text-[var(--color-warning-ink)]",
-  danger: "bg-[var(--color-danger-bg)] text-[var(--color-danger-ink)]",
-  neutral: "bg-[var(--color-surface-subtle)] text-[var(--color-ink-secondary)]",
-};
-
 export function Modal({
   isOpen,
   onClose,
   title,
   subtitle,
   icon,
-  iconTone = "brand",
+  iconTone = "neutral",
   maxWidthClass = "max-w-lg",
   children,
   footer,
@@ -59,9 +52,17 @@ export function Modal({
 
   if (!isOpen) return null;
 
+  const iconColor =
+    iconTone === "danger"
+      ? "text-danger-text"
+      : iconTone === "warning"
+      ? "text-warning-text"
+      : "text-ink-2";
+
   return (
     <div
-      className="modal-backdrop fixed inset-0 z-50 flex items-center justify-center p-4 bg-[#111814]/45 backdrop-blur-[2px] overscroll-contain"
+      className="lg-root fixed inset-0 z-modal flex items-center justify-center bg-scrim p-4 overscroll-contain"
+      data-density="product"
       onMouseDown={(e) => {
         if (e.target === e.currentTarget) {
           onClose();
@@ -72,27 +73,30 @@ export function Modal({
       aria-labelledby={resolvedTitleId}
     >
       <div
-        className={`modal-panel w-full ${maxWidthClass} flex flex-col max-h-[90dvh] rounded-2xl border border-[var(--color-border)] bg-[var(--color-surface)] shadow-xl overflow-hidden`}
+        className={cn(
+          "flex max-h-[90dvh] w-full flex-col overflow-hidden rounded-ui-window border border-hairline bg-surface shadow-elev-3",
+          maxWidthClass
+        )}
       >
         {/* Header */}
-        <div className="flex items-start justify-between gap-3 border-b border-[var(--color-border)] px-5 py-4 sm:px-6">
-          <div className="flex items-center gap-3 min-w-0">
+        <div className="flex items-start justify-between gap-3 border-b border-hairline px-5 py-4 sm:px-6">
+          <div className="flex min-w-0 items-center gap-2.5">
             {icon && (
-              <div
-                className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-xl ${ICON_TONES[iconTone]}`}
-              >
-                <Icon name={icon} size={19} />
-              </div>
+              <Icon
+                name={icon}
+                size={20}
+                className={cn("shrink-0", iconColor)}
+              />
             )}
             <div className="min-w-0">
               <h2
                 id={resolvedTitleId}
-                className="text-base font-semibold text-[var(--color-ink)] leading-snug"
+                className="text-ui-title-2 leading-snug text-ink"
               >
                 {title}
               </h2>
               {subtitle && (
-                <div className="mt-0.5 text-xs text-[var(--color-ink-muted)] truncate">
+                <div className="mt-0.5 truncate text-ui-callout text-ink-2">
                   {subtitle}
                 </div>
               )}
@@ -114,7 +118,7 @@ export function Modal({
 
         {/* Optional Footer */}
         {footer && (
-          <div className="flex flex-wrap items-center justify-end gap-2.5 border-t border-[var(--color-border)] bg-[var(--color-canvas)] px-5 py-3.5 sm:px-6">
+          <div className="flex flex-wrap items-center justify-end gap-2.5 border-t border-hairline bg-canvas-subtle px-5 py-3.5 sm:px-6">
             {footer}
           </div>
         )}

@@ -1,4 +1,5 @@
 import { useState, useMemo } from "react";
+import { SegmentedControl, UICard } from "@/components/lg";
 import type {
   InviteStatus,
   OrganizationInviteResponse,
@@ -9,6 +10,7 @@ import {
   Button,
   EmptyState,
   FilterChip,
+  PageHeader,
   Spinner,
   type BadgeTone,
 } from "../../../components/ui";
@@ -17,6 +19,7 @@ interface MyInvitesViewProps {
   invites: OrganizationInviteResponse[];
   isLoading: boolean;
   onBack: () => void;
+  onSwitchTab?: (tab: "requests" | "invites") => void;
   onApprove: (inviteId: number) => Promise<void>;
   onReject: (inviteId: number) => Promise<void>;
 }
@@ -50,6 +53,7 @@ export function MyInvitesView({
   invites,
   isLoading,
   onBack,
+  onSwitchTab,
   onApprove,
   onReject,
 }: MyInvitesViewProps) {
@@ -82,23 +86,37 @@ export function MyInvitesView({
 
   return (
     <div className="space-y-5">
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-        <div>
-          <h1 className="text-xl sm:text-2xl font-bold tracking-tight text-[var(--color-ink)]">
-            Lời mời tham gia tổ chức
-          </h1>
-          <p className="mt-1 text-sm text-[var(--color-ink-muted)]">
-            Xem và phản hồi các lời mời tham gia phòng thí nghiệm được gửi tới bạn
-          </p>
-        </div>
-        <Button variant="outlined" size="sm" icon="arrow_back" onClick={onBack}>
-          Về danh sách tổ chức
-        </Button>
-      </div>
+      <PageHeader
+        title="Hộp thư tổ chức"
+        description="Xem và phản hồi các lời mời tham gia phòng thí nghiệm được gửi tới bạn"
+        actions={
+          <div className="flex flex-wrap items-center gap-2">
+            {onSwitchTab && (
+              <SegmentedControl<"requests" | "invites">
+                aria-label="Chuyển mục hộp thư"
+                size="sm"
+                value="invites"
+                onChange={(val) => onSwitchTab(val)}
+                options={[
+                  { value: "requests", label: "Yêu cầu gia nhập" },
+                  { value: "invites", label: "Lời mời tham gia" },
+                ]}
+              />
+            )}
+            <Button
+              variant="outlined"
+              size="sm"
+              icon="arrow_back"
+              onClick={onBack}
+            >
+              Tổng quan
+            </Button>
+          </div>
+        }
+      />
 
-      <div className="rounded-xl border border-[var(--color-border)] bg-[var(--color-surface)] p-5 sm:p-6 shadow-2xs space-y-5">
-        {/* Status Filter Chips */}
-        <div className="flex flex-wrap items-center gap-2">
+      <div className="space-y-3">
+        <div className="flex flex-wrap items-center gap-1.5">
           {STATUS_FILTERS.map((filter) => {
             const count =
               filter.value === "ALL"
@@ -115,130 +133,129 @@ export function MyInvitesView({
           })}
         </div>
 
-        {/* Invites List */}
-        {isLoading ? (
-          <div className="flex flex-col items-center justify-center py-12 text-[var(--color-ink-muted)] space-y-2">
-            <Spinner size="md" className="text-[var(--color-brand)]" />
-            <span className="text-xs font-medium">
-              Đang tải danh sách lời mời…
-            </span>
-          </div>
-        ) : filteredInvites.length > 0 ? (
-          <div className="space-y-3">
-            {filteredInvites.map((invite) => {
-              const badge = getStatusBadgeMeta(invite.status);
-              const isActing = actingInviteId === invite.id;
-              const senderName =
-                invite.sender_display_name ||
-                invite.sender_username ||
-                `Người dùng #${invite.sender_user_id}`;
-              const sentDate = new Date(invite.sent_at).toLocaleString(
-                "vi-VN",
-                {
-                  dateStyle: "short",
-                  timeStyle: "short",
-                }
-              );
+        <UICard padded={false}>
+          {isLoading ? (
+            <div className="flex flex-col items-center justify-center space-y-2 py-12 text-ink-2">
+              <Spinner size="md" className="text-accent-strong" />
+              <span className="text-ui-callout">
+                Đang tải danh sách lời mời…
+              </span>
+            </div>
+          ) : filteredInvites.length > 0 ? (
+            <div className="divide-y divide-hairline">
+              {filteredInvites.map((invite) => {
+                const badge = getStatusBadgeMeta(invite.status);
+                const isActing = actingInviteId === invite.id;
+                const senderName =
+                  invite.sender_display_name ||
+                  invite.sender_username ||
+                  `Người dùng #${invite.sender_user_id}`;
+                const sentDate = new Date(invite.sent_at).toLocaleString(
+                  "vi-VN",
+                  {
+                    dateStyle: "short",
+                    timeStyle: "short",
+                  }
+                );
 
-              return (
-                <div
-                  key={invite.id}
-                  className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 rounded-xl border border-[var(--color-border)] bg-[var(--color-canvas)] p-4"
-                >
-                  <div className="flex items-start gap-3.5 min-w-0 flex-1">
-                    <Avatar
-                      name={invite.organization_name || "LB"}
-                      size="lg"
-                      rounded="lg"
-                      bgClassName="bg-[var(--color-brand)] text-white"
-                    />
-                    <div className="min-w-0 flex-1 space-y-1">
-                      <div className="flex flex-wrap items-center gap-2">
-                        <span className="text-sm font-bold text-[var(--color-ink)] break-words">
-                          {invite.organization_name}
-                        </span>
-                        <Badge tone="neutral" mono>
-                          {invite.organization_code}
-                        </Badge>
-                        <Badge tone={badge.tone} icon={badge.icon}>
-                          {badge.label}
-                        </Badge>
-                      </div>
-
-                      <div className="text-xs text-[var(--color-ink-secondary)]">
-                        Người mời:{" "}
-                        <strong className="text-[var(--color-ink)]">
-                          {senderName}
-                        </strong>
-                        {invite.sender_email ? (
-                          <span className="text-[var(--color-ink-muted)] overflow-wrap-anywhere">
-                            {" "}
-                            ({invite.sender_email})
+                return (
+                  <div
+                    key={invite.id}
+                    className="flex flex-col justify-between gap-4 p-card-ui sm:flex-row sm:items-center"
+                  >
+                    <div className="flex min-w-0 flex-1 items-start gap-3.5">
+                      <Avatar
+                        name={invite.organization_name || "LB"}
+                        size="lg"
+                        rounded="lg"
+                      />
+                      <div className="min-w-0 flex-1 space-y-1">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <span className="text-ui-headline text-ink break-words">
+                            {invite.organization_name}
                           </span>
-                        ) : null}
-                      </div>
+                          <Badge tone="neutral" mono>
+                            {invite.organization_code}
+                          </Badge>
+                          <Badge tone={badge.tone} icon={badge.icon}>
+                            {badge.label}
+                          </Badge>
+                        </div>
 
-                      <div className="text-[11px] text-[var(--color-ink-muted)] tabular-nums">
-                        Gửi lúc: {sentDate}
-                        {invite.responded_at && (
-                          <span>
-                            {" "}
-                            · Phản hồi lúc:{" "}
-                            {new Date(invite.responded_at).toLocaleString(
-                              "vi-VN",
-                              {
-                                dateStyle: "short",
-                                timeStyle: "short",
-                              }
-                            )}
+                        <div className="text-ui-callout text-ink-2">
+                          Người mời:{" "}
+                          <span className="font-medium text-ink">
+                            {senderName}
                           </span>
-                        )}
+                          {invite.sender_email ? (
+                            <span className="text-ink-2 overflow-wrap-anywhere">
+                              {" "}
+                              ({invite.sender_email})
+                            </span>
+                          ) : null}
+                        </div>
+
+                        <div className="text-ui-caption tabular-nums text-ink-2">
+                          Gửi lúc: {sentDate}
+                          {invite.responded_at && (
+                            <span>
+                              {" "}
+                              · Phản hồi lúc:{" "}
+                              {new Date(invite.responded_at).toLocaleString(
+                                "vi-VN",
+                                {
+                                  dateStyle: "short",
+                                  timeStyle: "short",
+                                }
+                              )}
+                            </span>
+                          )}
+                        </div>
                       </div>
                     </div>
+
+                    {invite.status === "PENDING" && (
+                      <div className="flex shrink-0 items-center gap-2 self-end sm:self-center">
+                        <Button
+                          variant="outlined"
+                          size="sm"
+                          disabled={isActing}
+                          onClick={() => handleAction(invite.id, onReject)}
+                        >
+                          Từ chối
+                        </Button>
+                        <Button
+                          variant="filled"
+                          size="sm"
+                          icon="check"
+                          loading={isActing}
+                          disabled={isActing}
+                          onClick={() => handleAction(invite.id, onApprove)}
+                        >
+                          Chấp nhận
+                        </Button>
+                      </div>
+                    )}
                   </div>
-
-                  {invite.status === "PENDING" && (
-                    <div className="flex items-center gap-2 shrink-0 self-end sm:self-center">
-                      <Button
-                        variant="outlined"
-                        size="sm"
-                        disabled={isActing}
-                        onClick={() => handleAction(invite.id, onReject)}
-                      >
-                        Từ chối
-                      </Button>
-                      <Button
-                        variant="filled"
-                        size="sm"
-                        icon="check"
-                        loading={isActing}
-                        disabled={isActing}
-                        onClick={() => handleAction(invite.id, onApprove)}
-                      >
-                        Chấp nhận
-                      </Button>
-                    </div>
-                  )}
-                </div>
-              );
-            })}
-          </div>
-        ) : (
-          <EmptyState
-            icon="inbox"
-            title={
-              statusFilter === "PENDING"
-                ? "Không có lời mời nào đang chờ phản hồi"
-                : "Không có lời mời nào trong mục này"
-            }
-            description={
-              pendingCount > 0 && statusFilter !== "PENDING"
-                ? `Bạn đang có ${pendingCount} lời mời chờ phản hồi.`
-                : "Khi quản lý tổ chức gửi lời mời cho bạn, lời mời sẽ hiển thị tại đây."
-            }
-            className="border-0 py-10"
-          />
-        )}
+                );
+              })}
+            </div>
+          ) : (
+            <EmptyState
+              icon="inbox"
+              title={
+                statusFilter === "PENDING"
+                  ? "Không có lời mời nào đang chờ phản hồi"
+                  : "Không có lời mời nào trong mục này"
+              }
+              description={
+                pendingCount > 0 && statusFilter !== "PENDING"
+                  ? `Bạn đang có ${pendingCount} lời mời chờ phản hồi.`
+                  : "Khi quản lý tổ chức gửi lời mời cho bạn, lời mời sẽ hiển thị tại đây."
+              }
+            />
+          )}
+        </UICard>
       </div>
     </div>
   );

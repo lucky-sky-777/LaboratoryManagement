@@ -1,4 +1,5 @@
 import type React from "react";
+import { cn } from "@/lib/cn";
 
 interface SpinnerProps {
   size?: "sm" | "md" | "lg" | number;
@@ -7,7 +8,7 @@ interface SpinnerProps {
 }
 
 export function Spinner({ size = "md", className = "", style }: SpinnerProps) {
-  let sizeClass = "h-5 w-5";
+  let sizeClass = "size-5";
   let styleOverride: React.CSSProperties = { ...style };
 
   if (typeof size === "number") {
@@ -18,14 +19,18 @@ export function Spinner({ size = "md", className = "", style }: SpinnerProps) {
     };
     sizeClass = "";
   } else if (size === "sm") {
-    sizeClass = "h-4 w-4";
+    sizeClass = "size-4";
   } else if (size === "lg") {
-    sizeClass = "h-7 w-7";
+    sizeClass = "size-7";
   }
 
   return (
     <svg
-      className={`animate-spin [animation-duration:700ms] text-current shrink-0 ${sizeClass} ${className}`}
+      className={cn(
+        "shrink-0 animate-spin [animation-duration:700ms] text-current",
+        sizeClass,
+        className
+      )}
       style={styleOverride}
       xmlns="http://www.w3.org/2000/svg"
       fill="none"

@@ -1,10 +1,11 @@
 import React from "react";
 import { Navigate, Outlet, useLocation } from "react-router";
+import { UICard } from "@/components/lg";
 import { ACCESS_TOKEN, REFRESH_TOKEN } from "../constants/StorageKey";
 import { useAuth } from "../features/auth/context/AuthContext";
 import { Icon, Spinner } from "../components/ui";
 
-export const ProtectedRoute: React.FC = () => {
+export const ProtectedRoute: React.FC<{ children?: React.ReactNode }> = ({ children }) => {
   const { isInitializing } = useAuth();
   const location = useLocation();
 
@@ -19,17 +20,20 @@ export const ProtectedRoute: React.FC = () => {
 
   if (isInitializing) {
     return (
-      <div className="min-h-screen bg-[var(--color-canvas)] flex flex-col items-center justify-center gap-4 px-4">
-        <div className="flex h-12 w-12 items-center justify-center rounded-xl bg-[var(--color-brand)] text-white shadow-xs">
-          <Icon name="science" size={22} />
-        </div>
-        <div className="flex items-center gap-2.5 text-sm font-medium text-[var(--color-ink-secondary)]">
-          <Spinner size="sm" className="text-[var(--color-brand)]" />
-          <span>Đang tải thông tin người dùng…</span>
-        </div>
+      <div
+        className="lg-root flex min-h-dvh flex-col items-center justify-center bg-canvas-subtle px-4 text-ink"
+        data-density="product"
+      >
+        <UICard className="flex flex-col items-center gap-3 px-6 py-5 shadow-elev-1">
+          <Icon name="science" size={24} className="text-accent-strong" />
+          <div className="flex items-center gap-2 text-ui-body font-medium text-ink-2">
+            <Spinner size="sm" className="text-accent-strong" />
+            <span>Đang tải thông tin người dùng…</span>
+          </div>
+        </UICard>
       </div>
     );
   }
 
-  return <Outlet />;
+  return <>{children ?? <Outlet />}</>;
 };
