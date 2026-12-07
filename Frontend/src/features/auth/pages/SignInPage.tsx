@@ -195,8 +195,8 @@ function SignInPage() {
           />
         </div>
 
-        <div className="w-full max-w-[420px]">
-          <UICard className="rounded-ui-window p-6 shadow-elev-2 sm:p-8">
+        <div className="w-full max-w-[400px]">
+          <UICard className="rounded-ui-window p-6 sm:p-8">
             <header className="mb-6 text-center lg:text-left">
               <div className="mb-3 inline-flex items-center gap-2 lg:hidden">
                 <Icon name="science" size={22} className="text-accent-strong" />

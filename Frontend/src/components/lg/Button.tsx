@@ -13,7 +13,7 @@ import { cn } from "@/lib/cn";
  * primary/accent action sits on the trailing side.
  */
 const buttonVariants = cva(
-  "lg-press lg-hit relative inline-flex select-none items-center justify-center gap-2 whitespace-nowrap rounded-pill font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-strong focus-visible:ring-offset-2 focus-visible:ring-offset-canvas disabled:pointer-events-none disabled:opacity-40 [&_svg]:pointer-events-none [&_svg]:shrink-0",
+  "lg-press lg-hit relative inline-flex select-none items-center justify-center gap-2 whitespace-nowrap rounded-ui-control font-medium transition-colors duration-fast focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-strong focus-visible:ring-offset-2 focus-visible:ring-offset-canvas disabled:pointer-events-none disabled:opacity-40 [&_svg]:pointer-events-none [&_svg]:shrink-0",
   {
     variants: {
       variant: {

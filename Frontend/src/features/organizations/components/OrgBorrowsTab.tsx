@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { SearchField, UICard } from "@/components/lg";
+import { SearchField, SegmentedControl, UICard } from "@/components/lg";
 import { EquipmentBorrowApi } from "../api/EquipmentBorrowApi";
 import {
   getBorrowStatusMeta,
@@ -69,12 +69,10 @@ export function OrgBorrowsTab({
     return () => clearInterval(timer);
   }, []);
 
-  // Reject Modal
   const [rejectTarget, setRejectTarget] =
     useState<EquipmentBorrowResponse | null>(null);
   const [rejectReason, setRejectReason] = useState("");
 
-  // Return Modal
   const [returnTarget, setReturnTarget] =
     useState<EquipmentBorrowResponse | null>(null);
   const [returnedStatus, setReturnedStatus] =
@@ -82,22 +80,16 @@ export function OrgBorrowsTab({
   const [returnMaintQty, setReturnMaintQty] = useState<string>("0");
   const [returnBrokenQty, setReturnBrokenQty] = useState<string>("0");
 
-  const stats = useMemo(() => {
-    const pending = borrows.filter((b) => b.status === "PENDING").length;
-    const active = borrows.filter(
-      (b) => b.status === "HANDED_OVER" || b.status === "APPROVED"
-    ).length;
-    const overdue = borrows.filter((b) => b.status === "OVERDUE").length;
-    const returned = borrows.filter((b) => b.status === "RETURNED").length;
-    return { pending, active, overdue, returned };
-  }, [borrows]);
+  const scopedBorrows = useMemo(() => {
+    if (scopeFilter === "MINE" && currentUser) {
+      return borrows.filter((b) => b.creator_user_id === currentUser.id);
+    }
+    return borrows;
+  }, [borrows, scopeFilter, currentUser]);
 
   const filteredBorrows = useMemo(() => {
     const q = searchQuery.toLowerCase().trim();
-    return borrows.filter((b) => {
-      if (scopeFilter === "MINE" && b.creator_user_id !== currentUser?.id) {
-        return false;
-      }
+    return scopedBorrows.filter((b) => {
       if (statusFilter !== "ALL" && b.status !== statusFilter) {
         return false;
       }
@@ -110,7 +102,7 @@ export function OrgBorrowsTab({
           .includes(q)
       );
     });
-  }, [borrows, scopeFilter, statusFilter, searchQuery, currentUser?.id]);
+  }, [scopedBorrows, statusFilter, searchQuery]);
 
   const runAction = async (
     borrowId: number,
@@ -136,34 +128,119 @@ export function OrgBorrowsTab({
     }
   };
 
-  return (
-    <div className="space-y-app-gap">
-      {/* Stats Row */}
-      <div className="grid grid-cols-2 gap-app-gap xl:grid-cols-4">
-        <UICard className="flex flex-col gap-1">
-          <p className="text-ui-callout text-ink-2">Chờ xét duyệt</p>
-          <p className="text-ui-metric tabular-nums text-ink">{stats.pending}</p>
-        </UICard>
-        <UICard className="flex flex-col gap-1">
-          <p className="text-ui-callout text-ink-2">Đã duyệt / Đang mượn</p>
-          <p className="text-ui-metric tabular-nums text-ink">{stats.active}</p>
-        </UICard>
-        <UICard className="flex flex-col gap-1">
-          <p className="text-ui-callout text-ink-2">Quá hạn trả</p>
-          <p className="text-ui-metric tabular-nums text-ink">{stats.overdue}</p>
-        </UICard>
-        <UICard className="flex flex-col gap-1">
-          <p className="text-ui-callout text-ink-2">Đã hoàn trả</p>
-          <p className="text-ui-metric tabular-nums text-ink">
-            {stats.returned}
-          </p>
-        </UICard>
-      </div>
+  const renderBorrowActions = (
+    b: EquipmentBorrowResponse,
+    isActing: boolean,
+    canManage: boolean,
+    canCancel: boolean,
+    isWindowExpired: boolean
+  ) => (
+    <div className="inline-flex flex-wrap items-center justify-end gap-1.5">
+      {canManage && b.status === "PENDING" && (
+        <>
+          <Button
+            variant="outlined"
+            size="sm"
+            disabled={isActing}
+            onClick={() => {
+              setRejectTarget(b);
+              setRejectReason("");
+            }}
+          >
+            Từ chối
+          </Button>
+          <Button
+            variant="filled"
+            size="sm"
+            icon="check"
+            loading={isActing}
+            disabled={isActing || isWindowExpired}
+            title={
+              isWindowExpired ? "Yêu cầu đã qua hạn trả dự kiến" : undefined
+            }
+            onClick={() =>
+              runAction(
+                b.id,
+                () => EquipmentBorrowApi.approve(organizationId, b.id),
+                "Đã phê duyệt yêu cầu mượn thiết bị!"
+              )
+            }
+          >
+            Duyệt
+          </Button>
+        </>
+      )}
 
+      {canManage && b.status === "APPROVED" && (
+        <Button
+          variant="filled"
+          size="sm"
+          icon="hand_over"
+          loading={isActing}
+          disabled={isActing || isWindowExpired}
+          title={
+            isWindowExpired
+              ? "Yêu cầu đã qua hạn trả dự kiến, vui lòng hủy"
+              : undefined
+          }
+          onClick={() =>
+            runAction(
+              b.id,
+              () => EquipmentBorrowApi.handOver(organizationId, b.id),
+              "Đã xác nhận bàn giao thiết bị!"
+            )
+          }
+        >
+          Bàn giao
+        </Button>
+      )}
+
+      {canManage &&
+        (b.status === "HANDED_OVER" || b.status === "OVERDUE") && (
+          <Button
+            variant="filled"
+            size="sm"
+            icon="assignment_return"
+            loading={isActing}
+            disabled={isActing}
+            onClick={() => {
+              setReturnTarget(b);
+              setReturnedStatus("AVAILABLE");
+              setReturnMaintQty("0");
+              setReturnBrokenQty("0");
+            }}
+          >
+            Xác nhận trả
+          </Button>
+        )}
+
+      {canCancel && (
+        <Button
+          variant="danger-text"
+          size="sm"
+          icon="close"
+          loading={isActing}
+          disabled={isActing}
+          onClick={() =>
+            runAction(
+              b.id,
+              () => EquipmentBorrowApi.cancel(organizationId, b.id),
+              "Đã hủy yêu cầu mượn thiết bị."
+            )
+          }
+        >
+          Hủy
+        </Button>
+      )}
+    </div>
+  );
+
+  return (
+    <div className="space-y-4">
       {/* Toolbar */}
-      <div className="space-y-3">
-        <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
-          <div className="flex-1 max-w-md">
+      <div className="space-y-2.5">
+        <div className="flex flex-col justify-between gap-2.5 sm:flex-row sm:items-center">
+          <div className="max-w-md flex-1">
             <SearchField
               value={searchQuery}
               onChange={setSearchQuery}
@@ -172,27 +249,26 @@ export function OrgBorrowsTab({
           </div>
 
           {canManageAny && (
-            <div className="flex items-center gap-2">
-              <FilterChip
-                label="Tất cả quản lý"
-                selected={scopeFilter === "ALL"}
-                onClick={() => setScopeFilter("ALL")}
-              />
-              <FilterChip
-                label="Phiếu của tôi"
-                selected={scopeFilter === "MINE"}
-                onClick={() => setScopeFilter("MINE")}
-              />
-            </div>
+            <SegmentedControl<"ALL" | "MINE">
+              aria-label="Phạm vi phiếu mượn thiết bị"
+              size="sm"
+              value={scopeFilter}
+              onChange={setScopeFilter}
+              options={[
+                { value: "ALL", label: `Tất cả (${borrows.length})` },
+                { value: "MINE", label: "Phiếu của tôi" },
+              ]}
+            />
           )}
         </div>
 
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="flex flex-wrap items-center gap-1.5">
           {STATUS_FILTERS.map((f) => {
             const count =
               f.value === "ALL"
-                ? borrows.length
-                : borrows.filter((b) => b.status === f.value).length;
+                ? scopedBorrows.length
+                : scopedBorrows.filter((b) => b.status === f.value).length;
+            if (f.value !== "ALL" && count === 0) return null;
             return (
               <FilterChip
                 key={f.value}
@@ -205,7 +281,7 @@ export function OrgBorrowsTab({
         </div>
       </div>
 
-      {/* Borrow List */}
+      {/* Borrow Table / List */}
       <UICard padded={false}>
         {loading ? (
           <div className="flex flex-col items-center justify-center space-y-3 py-16 text-ink-2">
@@ -227,230 +303,195 @@ export function OrgBorrowsTab({
             }
           />
         ) : filteredBorrows.length > 0 ? (
-          <div className="divide-y divide-hairline">
-            {filteredBorrows.map((b) => {
-              const badge = getBorrowStatusMeta(b.status);
-              const isActing = actingId === b.id;
-              const isCreator = b.creator_user_id === currentUser?.id;
-              const canManage = Boolean(b.can_manage);
-              const creatorCanCancel =
-                isCreator &&
-                (b.status === "PENDING" ||
-                  (b.status === "APPROVED" &&
-                    new Date(b.start_at).getTime() > nowMs));
-              const canCancel =
-                creatorCanCancel ||
-                (canManage &&
-                  (b.status === "PENDING" || b.status === "APPROVED"));
-              const isWindowExpired = new Date(b.end_at).getTime() <= nowMs;
+          <>
+            {/* Desktop Table */}
+            <div className="hidden md:block lg-table__scroll">
+              <table className="lg-table">
+                <caption className="sr-only">
+                  Danh sách phiếu mượn thiết bị của tổ chức
+                </caption>
+                <thead>
+                  <tr>
+                    <th scope="col">Thiết bị / Phòng</th>
+                    <th scope="col">Người mượn</th>
+                    <th scope="col" data-align="end">
+                      SL
+                    </th>
+                    <th scope="col">Thời gian</th>
+                    <th scope="col">Trạng thái</th>
+                    <th scope="col" data-align="end">
+                      Thao tác
+                    </th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {filteredBorrows.map((b) => {
+                    const badge = getBorrowStatusMeta(b.status);
+                    const isActing = actingId === b.id;
+                    const isCreator = b.creator_user_id === currentUser?.id;
+                    const canManage = Boolean(b.can_manage);
+                    const creatorCanCancel =
+                      isCreator &&
+                      (b.status === "PENDING" ||
+                        (b.status === "APPROVED" &&
+                          new Date(b.start_at).getTime() > nowMs));
+                    const canCancel =
+                      creatorCanCancel ||
+                      (canManage &&
+                        (b.status === "PENDING" || b.status === "APPROVED"));
+                    const isWindowExpired =
+                      new Date(b.end_at).getTime() <= nowMs;
 
-              return (
-                <div key={b.id} className="space-y-3 p-card-ui">
-                  <div className="flex flex-col justify-between gap-3 lg:flex-row lg:items-center">
-                    <div className="min-w-0 flex-1 space-y-1.5">
-                      <div className="flex flex-wrap items-center gap-2">
-                        <span className="text-ui-headline text-ink">
-                          {b.equipment_name}
-                        </span>
-                        <Badge tone="neutral">SL: {b.quantity}</Badge>
-                        <Badge tone={badge.tone} icon={badge.icon}>
-                          {badge.label}
-                        </Badge>
-                      </div>
-
-                      <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-ui-subhead text-ink-2">
-                        <span>
-                          Phòng:{" "}
-                          <span className="font-medium text-ink">
+                    return (
+                      <tr key={b.id}>
+                        <td className="!whitespace-normal py-3 max-w-xs">
+                          <div className="font-medium text-ink">
+                            {b.equipment_name}
+                          </div>
+                          <div className="text-ui-caption text-ink-2">
                             {b.laboratory_name}
-                          </span>
-                        </span>
-                        <span aria-hidden="true">·</span>
-                        <span>
-                          Người mượn:{" "}
+                          </div>
+                          {b.status === "REJECTED" && b.reject_reason && (
+                            <div className="mt-1 text-ui-caption text-danger-text">
+                              Từ chối: {b.reject_reason}
+                            </div>
+                          )}
+                          {(b.status === "PENDING" || b.status === "APPROVED") &&
+                            isWindowExpired && (
+                              <div className="mt-1 text-ui-caption text-warning-text">
+                                Đã qua hạn trả dự kiến
+                              </div>
+                            )}
+                        </td>
+                        <td>
                           <span className="font-medium text-ink">
                             {b.creator_display_name || b.creator_username}
                           </span>
-                        </span>
-                      </div>
-
-                      <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-ui-subhead tabular-nums text-ink-2">
-                        <span>
-                          Từ:{" "}
-                          <span className="font-medium text-ink">
+                        </td>
+                        <td data-align="end" className="tabular-nums font-medium">
+                          {b.quantity}
+                        </td>
+                        <td className="tabular-nums text-ui-callout text-ink-2">
+                          <div>
                             {new Date(b.start_at).toLocaleString("vi-VN", {
                               dateStyle: "short",
                               timeStyle: "short",
-                            })}
-                          </span>
-                        </span>
-                        <span>
-                          Hạn trả:{" "}
-                          <span className="font-medium text-ink">
+                            })}{" "}
+                            →{" "}
                             {new Date(b.end_at).toLocaleString("vi-VN", {
                               dateStyle: "short",
                               timeStyle: "short",
                             })}
-                          </span>
-                        </span>
-                        {b.handed_over_at && (
-                          <span>
-                            Bàn giao:{" "}
-                            {new Date(b.handed_over_at).toLocaleString(
-                              "vi-VN",
-                              {
-                                dateStyle: "short",
-                                timeStyle: "short",
-                              }
-                            )}
-                          </span>
-                        )}
-                        {b.returned_at && (
-                          <span>
-                            Đã trả:{" "}
-                            {new Date(b.returned_at).toLocaleString("vi-VN", {
-                              dateStyle: "short",
-                              timeStyle: "short",
-                            })}
-                          </span>
-                        )}
-                      </div>
-
-                      {b.status === "REJECTED" && b.reject_reason && (
-                        <div className="rounded-ui-control bg-danger/[0.12] px-3 py-1.5 text-ui-callout text-danger-text">
-                          Lý do từ chối: {b.reject_reason}
-                        </div>
-                      )}
-
-                      {(b.status === "PENDING" || b.status === "APPROVED") &&
-                        isWindowExpired && (
-                          <div className="rounded-ui-control bg-warning/[0.14] px-3 py-1.5 text-ui-callout text-warning-text">
-                            Yêu cầu đã qua hạn trả dự kiến nên không thể phê duyệt hoặc bàn giao.
                           </div>
-                        )}
-                    </div>
-
-                    {/* Action Buttons */}
-                    <div className="flex shrink-0 flex-wrap items-center gap-2">
-                      {canManage && b.status === "PENDING" && (
-                        <>
-                          <Button
-                            variant="outlined"
-                            size="sm"
-                            disabled={isActing}
-                            onClick={() => {
-                              setRejectTarget(b);
-                              setRejectReason("");
-                            }}
-                          >
-                            Từ chối
-                          </Button>
-                          <Button
-                            variant="filled"
-                            size="sm"
-                            icon="check"
-                            loading={isActing}
-                            disabled={isActing || isWindowExpired}
-                            title={
-                              isWindowExpired
-                                ? "Yêu cầu đã qua hạn trả dự kiến"
-                                : undefined
-                            }
-                            onClick={() =>
-                              runAction(
-                                b.id,
-                                () =>
-                                  EquipmentBorrowApi.approve(
-                                    organizationId,
-                                    b.id
-                                  ),
-                                "Đã phê duyệt yêu cầu mượn thiết bị!"
-                              )
-                            }
-                          >
-                            Phê duyệt
-                          </Button>
-                        </>
-                      )}
-
-                      {canManage && b.status === "APPROVED" && (
-                        <Button
-                          variant="filled"
-                          size="sm"
-                          icon="hand_over"
-                          loading={isActing}
-                          disabled={isActing || isWindowExpired}
-                          title={
+                          {(b.handed_over_at || b.returned_at) && (
+                            <div className="mt-0.5 text-ui-caption text-ink-3">
+                              {b.handed_over_at &&
+                                `Giao: ${new Date(
+                                  b.handed_over_at
+                                ).toLocaleString("vi-VN", {
+                                  dateStyle: "short",
+                                  timeStyle: "short",
+                                })} `}
+                              {b.returned_at &&
+                                `· Trả: ${new Date(
+                                  b.returned_at
+                                ).toLocaleString("vi-VN", {
+                                  dateStyle: "short",
+                                  timeStyle: "short",
+                                })}`}
+                            </div>
+                          )}
+                        </td>
+                        <td>
+                          <Badge tone={badge.tone} icon={badge.icon}>
+                            {badge.label}
+                          </Badge>
+                        </td>
+                        <td data-align="end">
+                          {renderBorrowActions(
+                            b,
+                            isActing,
+                            canManage,
+                            canCancel,
                             isWindowExpired
-                              ? "Yêu cầu đã qua hạn trả dự kiến, vui lòng hủy"
-                              : undefined
-                          }
-                          onClick={() =>
-                            runAction(
-                              b.id,
-                              () =>
-                                EquipmentBorrowApi.handOver(
-                                  organizationId,
-                                  b.id
-                                ),
-                              "Đã xác nhận bàn giao thiết bị!"
-                            )
-                          }
-                        >
-                          Bàn giao
-                        </Button>
-                      )}
+                          )}
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
 
-                      {canManage &&
-                        (b.status === "HANDED_OVER" ||
-                          b.status === "OVERDUE") && (
-                          <Button
-                            variant="filled"
-                            size="sm"
-                            icon="assignment_return"
-                            loading={isActing}
-                            disabled={isActing}
-                            onClick={() => {
-                              setReturnTarget(b);
-                              setReturnedStatus("AVAILABLE");
-                              setReturnMaintQty("0");
-                              setReturnBrokenQty("0");
-                            }}
-                          >
-                            Xác nhận trả
-                          </Button>
-                        )}
+            {/* Mobile List */}
+            <div className="divide-y divide-hairline md:hidden">
+              {filteredBorrows.map((b) => {
+                const badge = getBorrowStatusMeta(b.status);
+                const isActing = actingId === b.id;
+                const isCreator = b.creator_user_id === currentUser?.id;
+                const canManage = Boolean(b.can_manage);
+                const creatorCanCancel =
+                  isCreator &&
+                  (b.status === "PENDING" ||
+                    (b.status === "APPROVED" &&
+                      new Date(b.start_at).getTime() > nowMs));
+                const canCancel =
+                  creatorCanCancel ||
+                  (canManage &&
+                    (b.status === "PENDING" || b.status === "APPROVED"));
+                const isWindowExpired = new Date(b.end_at).getTime() <= nowMs;
 
-                      {canCancel && (
-                        <Button
-                          variant="danger-text"
-                          size="sm"
-                          icon="close"
-                          loading={isActing}
-                          disabled={isActing}
-                          onClick={() =>
-                            runAction(
-                              b.id,
-                              () =>
-                                EquipmentBorrowApi.cancel(organizationId, b.id),
-                              "Đã hủy yêu cầu mượn thiết bị."
-                            )
-                          }
-                        >
-                          Hủy
-                        </Button>
+                return (
+                  <div key={b.id} className="space-y-2.5 p-card-ui">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <span className="text-ui-headline text-ink">
+                        {b.equipment_name}
+                      </span>
+                      <Badge tone={badge.tone} icon={badge.icon}>
+                        {badge.label}
+                      </Badge>
+                    </div>
+                    <div className="flex flex-wrap items-center gap-2 text-ui-caption text-ink-2">
+                      <Badge tone="neutral">SL: {b.quantity}</Badge>
+                      <span>{b.laboratory_name}</span>
+                      <span>·</span>
+                      <span>{b.creator_display_name || b.creator_username}</span>
+                    </div>
+                    <div className="text-ui-caption tabular-nums text-ink-2">
+                      {new Date(b.start_at).toLocaleString("vi-VN", {
+                        dateStyle: "short",
+                        timeStyle: "short",
+                      })}{" "}
+                      →{" "}
+                      {new Date(b.end_at).toLocaleString("vi-VN", {
+                        dateStyle: "short",
+                        timeStyle: "short",
+                      })}
+                    </div>
+                    {b.status === "REJECTED" && b.reject_reason && (
+                      <p className="text-ui-caption text-danger-text">
+                        Lý do từ chối: {b.reject_reason}
+                      </p>
+                    )}
+                    <div className="flex justify-end pt-1">
+                      {renderBorrowActions(
+                        b,
+                        isActing,
+                        canManage,
+                        canCancel,
+                        isWindowExpired
                       )}
                     </div>
                   </div>
-                </div>
-              );
-            })}
-          </div>
+                );
+              })}
+            </div>
+          </>
         ) : (
           <EmptyState
             icon="swap_horiz"
             title="Chưa có yêu cầu mượn thiết bị nào"
-            description="Thành viên có thể vào tab Thiết bị để đăng ký mượn thiết bị từ các phòng thí nghiệm."
+            description="Thành viên có thể vào mục Thiết bị để đăng ký mượn thiết bị từ các phòng thí nghiệm."
           />
         )}
       </UICard>
@@ -513,61 +554,61 @@ export function OrgBorrowsTab({
         icon="assignment_return"
         iconTone="brand"
         maxWidthClass="max-w-md"
-        footer={
-          (() => {
-            const isQuantityBorrow =
-              returnTarget?.equipment_tracking_type === "QUANTITY";
-            const mQty = Math.max(0, Math.floor(Number(returnMaintQty) || 0));
-            const bQty = Math.max(0, Math.floor(Number(returnBrokenQty) || 0));
-            const invalidBreakdown =
-              isQuantityBorrow &&
-              returnTarget !== null &&
-              mQty + bQty > returnTarget.quantity;
+        footer={(() => {
+          const isQuantityBorrow =
+            returnTarget?.equipment_tracking_type === "QUANTITY";
+          const mQty = Math.max(0, Math.floor(Number(returnMaintQty) || 0));
+          const bQty = Math.max(0, Math.floor(Number(returnBrokenQty) || 0));
+          const invalidBreakdown =
+            isQuantityBorrow &&
+            returnTarget !== null &&
+            mQty + bQty > returnTarget.quantity;
 
-            return (
-              <>
-                <Button variant="text" onClick={() => setReturnTarget(null)}>
-                  Hủy
-                </Button>
-                <Button
-                  variant="filled"
-                  icon="check"
-                  disabled={invalidBreakdown}
-                  loading={returnTarget !== null && actingId === returnTarget.id}
-                  onClick={async () => {
-                    if (!returnTarget) return;
-                    const id = returnTarget.id;
-                    const payload = isQuantityBorrow
-                      ? {
-                          maintenance_quantity: mQty,
-                          broken_quantity: bQty,
-                        }
-                      : returnedStatus;
-                    setReturnTarget(null);
-                    await runAction(
-                      id,
-                      () =>
-                        EquipmentBorrowApi.returnEquipment(
-                          organizationId,
-                          id,
-                          payload
-                        ),
-                      "Đã xác nhận hoàn trả thiết bị!"
-                    );
-                  }}
-                >
-                  Xác nhận hoàn trả
-                </Button>
-              </>
-            );
-          })()
-        }
+          return (
+            <>
+              <Button variant="text" onClick={() => setReturnTarget(null)}>
+                Hủy
+              </Button>
+              <Button
+                variant="filled"
+                icon="check"
+                disabled={invalidBreakdown}
+                loading={returnTarget !== null && actingId === returnTarget.id}
+                onClick={async () => {
+                  if (!returnTarget) return;
+                  const id = returnTarget.id;
+                  const payload = isQuantityBorrow
+                    ? {
+                        maintenance_quantity: mQty,
+                        broken_quantity: bQty,
+                      }
+                    : returnedStatus;
+                  setReturnTarget(null);
+                  await runAction(
+                    id,
+                    () =>
+                      EquipmentBorrowApi.returnEquipment(
+                        organizationId,
+                        id,
+                        payload
+                      ),
+                    "Đã xác nhận hoàn trả thiết bị!"
+                  );
+                }}
+              >
+                Xác nhận hoàn trả
+              </Button>
+            </>
+          );
+        })()}
       >
         <div className="space-y-3">
           <p className="text-ui-callout text-ink-2">
             Xác nhận đã nhận lại{" "}
-            <strong className="text-ink">{returnTarget?.quantity}</strong> thiết bị{" "}
-            <strong className="text-ink">{returnTarget?.equipment_name}</strong> từ{" "}
+            <strong className="text-ink">{returnTarget?.quantity}</strong> thiết
+            bị{" "}
+            <strong className="text-ink">{returnTarget?.equipment_name}</strong>{" "}
+            từ{" "}
             <strong className="text-ink">
               {returnTarget?.creator_display_name ||
                 returnTarget?.creator_username}
@@ -576,7 +617,10 @@ export function OrgBorrowsTab({
           </p>
           {returnTarget?.equipment_tracking_type === "QUANTITY" ? (
             (() => {
-              const mQty = Math.max(0, Math.floor(Number(returnMaintQty) || 0));
+              const mQty = Math.max(
+                0,
+                Math.floor(Number(returnMaintQty) || 0)
+              );
               const bQty = Math.max(
                 0,
                 Math.floor(Number(returnBrokenQty) || 0)

@@ -28,7 +28,7 @@ export function FilterChip({
       disabled={disabled}
       aria-pressed={selected}
       className={cn(
-        "lg-press lg-hit inline-flex h-8 cursor-pointer select-none items-center gap-1.5 rounded-pill px-3 text-ui-callout font-medium tabular-nums transition-[transform,background-color,color,box-shadow] duration-fast ease-lg-out focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-strong focus-visible:ring-offset-2 focus-visible:ring-offset-canvas disabled:pointer-events-none disabled:opacity-40",
+        "lg-press lg-hit inline-flex h-8 cursor-pointer select-none items-center gap-1.5 rounded-ui-control px-3 text-ui-callout font-medium tabular-nums transition-[transform,background-color,color,box-shadow] duration-fast ease-lg-out focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-strong focus-visible:ring-offset-2 focus-visible:ring-offset-canvas disabled:pointer-events-none disabled:opacity-40",
         selected
           ? "bg-ink text-canvas"
           : "bg-surface text-ink-2 shadow-[inset_0_0_0_1px_var(--lg-hairline-strong)] hover:bg-ink/[0.04] hover:text-ink",

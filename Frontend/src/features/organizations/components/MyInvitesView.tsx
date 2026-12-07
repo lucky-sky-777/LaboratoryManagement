@@ -1,5 +1,5 @@
 import { useState, useMemo } from "react";
-import { UICard } from "@/components/lg";
+import { SegmentedControl, UICard } from "@/components/lg";
 import type {
   InviteStatus,
   OrganizationInviteResponse,
@@ -10,6 +10,7 @@ import {
   Button,
   EmptyState,
   FilterChip,
+  PageHeader,
   Spinner,
   type BadgeTone,
 } from "../../../components/ui";
@@ -18,6 +19,7 @@ interface MyInvitesViewProps {
   invites: OrganizationInviteResponse[];
   isLoading: boolean;
   onBack: () => void;
+  onSwitchTab?: (tab: "requests" | "invites") => void;
   onApprove: (inviteId: number) => Promise<void>;
   onReject: (inviteId: number) => Promise<void>;
 }
@@ -51,6 +53,7 @@ export function MyInvitesView({
   invites,
   isLoading,
   onBack,
+  onSwitchTab,
   onApprove,
   onReject,
 }: MyInvitesViewProps) {
@@ -82,24 +85,38 @@ export function MyInvitesView({
   };
 
   return (
-    <div className="space-y-6">
-      <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
-        <div>
-          <h1 className="text-ui-large-title text-ink">
-            Lời mời tham gia tổ chức
-          </h1>
-          <p className="mt-1 text-ui-callout text-ink-2">
-            Xem và phản hồi các lời mời tham gia phòng thí nghiệm được gửi tới bạn
-          </p>
-        </div>
-        <Button variant="outlined" size="sm" icon="arrow_back" onClick={onBack}>
-          Về danh sách tổ chức
-        </Button>
-      </div>
+    <div className="space-y-5">
+      <PageHeader
+        title="Hộp thư tổ chức"
+        description="Xem và phản hồi các lời mời tham gia phòng thí nghiệm được gửi tới bạn"
+        actions={
+          <div className="flex flex-wrap items-center gap-2">
+            {onSwitchTab && (
+              <SegmentedControl<"requests" | "invites">
+                aria-label="Chuyển mục hộp thư"
+                size="sm"
+                value="invites"
+                onChange={(val) => onSwitchTab(val)}
+                options={[
+                  { value: "requests", label: "Yêu cầu gia nhập" },
+                  { value: "invites", label: "Lời mời tham gia" },
+                ]}
+              />
+            )}
+            <Button
+              variant="outlined"
+              size="sm"
+              icon="arrow_back"
+              onClick={onBack}
+            >
+              Tổng quan
+            </Button>
+          </div>
+        }
+      />
 
-      <div className="space-y-app-gap">
-        {/* Status Filter Chips */}
-        <div className="flex flex-wrap items-center gap-2">
+      <div className="space-y-3">
+        <div className="flex flex-wrap items-center gap-1.5">
           {STATUS_FILTERS.map((filter) => {
             const count =
               filter.value === "ALL"
@@ -116,7 +133,6 @@ export function MyInvitesView({
           })}
         </div>
 
-        {/* Invites List */}
         <UICard padded={false}>
           {isLoading ? (
             <div className="flex flex-col items-center justify-center space-y-2 py-12 text-ink-2">
@@ -179,7 +195,7 @@ export function MyInvitesView({
                           ) : null}
                         </div>
 
-                        <div className="text-ui-subhead tabular-nums text-ink-2">
+                        <div className="text-ui-caption tabular-nums text-ink-2">
                           Gửi lúc: {sentDate}
                           {invite.responded_at && (
                             <span>

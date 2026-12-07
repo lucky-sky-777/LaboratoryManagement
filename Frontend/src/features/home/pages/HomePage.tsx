@@ -1,16 +1,18 @@
 import { useState, useMemo, useEffect, useCallback } from "react";
 import { useNavigate, useParams, useLocation } from "react-router";
-import { SegmentedControl, Switch, UICard, UICardHeader } from "@/components/lg";
+import { SearchField, SegmentedControl, Switch, UICard, UICardHeader } from "@/components/lg";
 import { cn } from "@/lib/cn";
 import { useTheme } from "../../../hooks/useTheme";
 import { useAuth } from "../../auth/context/AuthContext";
-import { Header } from "../components/Header";
-import { Sidebar } from "../components/Sidebar";
+import { Header, type BreadcrumbSegment } from "../components/Header";
+import { Sidebar, type OrgNavCounts } from "../components/Sidebar";
+import { CommandPalette } from "../components/CommandPalette";
 import { OrganizationCard } from "../components/OrganizationCard";
 import { CreateOrgModal } from "../components/CreateOrgModal";
 import { JoinOrgModal } from "../components/JoinOrgModal";
 import { JoinRequestsModal } from "../components/JoinRequestsModal";
 import { EditOrgModal } from "../../organizations/components/EditOrgModal";
+import { EquipmentQrScannerModal } from "../../organizations/components/EquipmentQrScannerModal";
 import { ProfileView } from "../../auth/components/ProfileView";
 import {
   OrganizationDetailView,
@@ -26,10 +28,16 @@ import { MyInvitesView } from "../../organizations/components/MyInvitesView";
 import { MyBorrowsView } from "../../organizations/components/MyBorrowsView";
 import { MyBookingsView } from "../../organizations/components/MyBookingsView";
 import {
+  getBookingStatusMeta,
+  getBorrowStatusMeta,
+} from "../../organizations/types/OrganizationType";
+import {
   Avatar,
   Badge,
   Button,
   EmptyState,
+  Icon,
+  PageHeader,
   Select,
   Spinner,
   Toast,
@@ -92,9 +100,21 @@ function getThemeForOrg(
   return THEME_COLORS[Math.abs(orgId) % THEME_COLORS.length];
 }
 
+const ORG_TAB_LABELS: Record<OrganizationDetailTab, string> = {
+  overview: "Tổng quan",
+  labs: "Phòng thí nghiệm",
+  bookings: "Phiếu đặt phòng",
+  equipments: "Thiết bị",
+  borrows: "Phiếu mượn thiết bị",
+  members: "Thành viên",
+  requests: "Yêu cầu gia nhập",
+  invites: "Lời mời",
+  settings: "Cài đặt",
+};
+
 export function HomePage() {
   const { user, signout } = useAuth();
-  const { isDark, setTheme } = useTheme();
+  const { isDark, setTheme, toggleTheme } = useTheme();
   const navigate = useNavigate();
   const location = useLocation();
   const { id, tab } = useParams<{ id?: string; tab?: string }>();
@@ -133,6 +153,7 @@ export function HomePage() {
   // Core API State
   const [organizations, setOrganizations] = useState<OrganizationItemDTO[]>([]);
   const [directOrg, setDirectOrg] = useState<OrganizationItemDTO | null>(null);
+  const [orgCounts, setOrgCounts] = useState<OrgNavCounts>({});
   const [joinRequests, setJoinRequests] = useState<
     OrganizationJoinRequestEntity[]
   >([]);
@@ -148,16 +169,23 @@ export function HomePage() {
   const [uiSettings, setUiSettings] = useState<UiSettings>(loadUiSettings);
   const [isLoading, setIsLoading] = useState(true);
 
-  // Filters & Search
+  // Filters & Layout
   const [searchQuery, setSearchQuery] = useState("");
   const [filterTab, setFilterTab] = useState<FilterTab>("all");
   const [privacyFilter, setPrivacyFilter] = useState<
     OrganizationPrivacy | "ALL"
   >("ALL");
   const [sortBy, setSortBy] = useState<SortOption>("name");
+  const [orgLayout, setOrgLayout] = useState<"list" | "grid">(() =>
+    loadUiSettings().compactCards ? "grid" : "list"
+  );
   const [isSidebarOpen, setIsSidebarOpen] = useState(() =>
     typeof window !== "undefined" ? window.innerWidth >= 1024 : true
   );
+
+  // Global Command Palette & QR Scanner
+  const [isCommandOpen, setIsCommandOpen] = useState(false);
+  const [isQrScannerOpen, setIsQrScannerOpen] = useState(false);
 
   // Modals & Feedback
   const [isCreateModalOpen, setIsCreateModalOpen] = useState(false);
@@ -184,6 +212,18 @@ export function HomePage() {
     },
     []
   );
+
+  // Global Ctrl+K / Cmd+K shortcut for Command Palette
+  useEffect(() => {
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") {
+        e.preventDefault();
+        setIsCommandOpen((prev) => !prev);
+      }
+    };
+    window.addEventListener("keydown", handleKeyDown);
+    return () => window.removeEventListener("keydown", handleKeyDown);
+  }, []);
 
   const handleLogout = async () => {
     await signout();
@@ -674,29 +714,73 @@ export function HomePage() {
     return myInvites.filter((inv) => inv.status === "PENDING").length;
   }, [myInvites]);
 
-  const totalActiveBorrows = useMemo(() => {
+  const activeBorrowsList = useMemo(() => {
     return myBorrows.filter(
       (b) =>
         b.status === "PENDING" ||
         b.status === "APPROVED" ||
         b.status === "HANDED_OVER" ||
         b.status === "OVERDUE"
-    ).length;
+    );
   }, [myBorrows]);
 
-  const totalActiveBookings = useMemo(() => {
+  const overdueBorrowsCount = useMemo(
+    () => myBorrows.filter((b) => b.status === "OVERDUE").length,
+    [myBorrows]
+  );
+
+  const activeBookingsList = useMemo(() => {
     return myBookings.filter(
       (b) =>
         b.status === "PENDING" ||
         b.status === "APPROVED" ||
         b.status === "IN_USE"
-    ).length;
+    );
   }, [myBookings]);
 
   const pendingJoinRequests = useMemo(
     () => joinRequests.filter((r) => r.status === "PENDING"),
     [joinRequests]
   );
+
+  const breadcrumbs: BreadcrumbSegment[] = useMemo(() => {
+    const root: BreadcrumbSegment = {
+      label: "HikariLab",
+      onClick: () => navigate("/"),
+    };
+
+    if (activeView === "requests") {
+      return [root, { label: "Yêu cầu gia nhập" }];
+    }
+    if (activeView === "invites") {
+      return [root, { label: "Lời mời tham gia" }];
+    }
+    if (activeView === "borrows") {
+      return [root, { label: "Phiếu mượn thiết bị" }];
+    }
+    if (activeView === "bookings") {
+      return [root, { label: "Phiếu đặt phòng" }];
+    }
+    if (activeView === "settings") {
+      return [root, { label: "Cài đặt hệ thống" }];
+    }
+    if (activeView === "profile") {
+      return [root, { label: "Hồ sơ cá nhân" }];
+    }
+
+    if (selectedOrgId !== null && accessedOrg) {
+      const orgSeg: BreadcrumbSegment = {
+        label: accessedOrg.name,
+        onClick: () => navigate(`/laboratories/${accessedOrg.id}`),
+      };
+      if (activeTab === "overview") {
+        return [root, orgSeg];
+      }
+      return [root, orgSeg, { label: ORG_TAB_LABELS[activeTab] }];
+    }
+
+    return [root, { label: "Tổng quan" }];
+  }, [activeView, selectedOrgId, accessedOrg, activeTab, navigate]);
 
   const handleCancelMyJoinRequest = async (requestId: number) => {
     setCancellingJoinReqId(requestId);
@@ -728,6 +812,9 @@ export function HomePage() {
       }
       return next;
     });
+    if (patch.compactCards !== undefined) {
+      setOrgLayout(patch.compactCards ? "grid" : "list");
+    }
     showToast("Đã lưu cài đặt giao diện.", "info");
   };
 
@@ -741,6 +828,17 @@ export function HomePage() {
         isOpen={isSidebarOpen}
         onCloseMobile={() => setIsSidebarOpen(false)}
         selectedOrgId={selectedOrgId}
+        activeOrg={accessedOrg}
+        activeTab={activeTab}
+        onSelectOrgTab={(nextTab) => {
+          if (!accessedOrg) return;
+          if (nextTab === "overview") {
+            navigate(`/laboratories/${accessedOrg.id}`);
+          } else {
+            navigate(`/laboratories/${accessedOrg.id}/${nextTab}`);
+          }
+        }}
+        orgCounts={orgCounts}
         onSelectOrg={(orgId) => {
           if (orgId) {
             navigate(`/laboratories/${orgId}`);
@@ -766,10 +864,13 @@ export function HomePage() {
             navigate("/");
           }
         }}
+        onOpenMobileMenu={() => setIsSidebarOpen(true)}
+        onOpenCreateModal={() => setIsCreateModalOpen(true)}
+        onOpenJoinModal={() => setIsJoinModalOpen(true)}
         totalPendingRequests={totalPendingRequests}
         totalPendingInvites={totalPendingInvites}
-        totalActiveBorrows={totalActiveBorrows}
-        totalActiveBookings={totalActiveBookings}
+        totalActiveBorrows={activeBorrowsList.length}
+        totalActiveBookings={activeBookingsList.length}
       />
 
       {/* Main Content Column */}
@@ -779,16 +880,16 @@ export function HomePage() {
           onLogout={handleLogout}
           onToggleSidebar={() => setIsSidebarOpen((prev) => !prev)}
           isSidebarOpen={isSidebarOpen}
-          searchQuery={searchQuery}
-          onSearchChange={setSearchQuery}
+          breadcrumbs={breadcrumbs}
+          onOpenCommandPalette={() => setIsCommandOpen(true)}
+          onOpenQrScanner={() => setIsQrScannerOpen(true)}
           onOpenCreateModal={() => setIsCreateModalOpen(true)}
           onOpenJoinModal={() => setIsJoinModalOpen(true)}
-          onNavigateHome={() => navigate("/")}
           onNavigateSettings={() => navigate("/settings")}
           onNavigateProfile={() => navigate("/profile")}
         />
 
-        <main id="main" className="w-full flex-1 px-app pt-3 pb-24 md:pb-10">
+        <main id="main" className="w-full flex-1 px-app pt-5 pb-24 md:pb-10">
           <div className="mx-auto w-full max-w-wide">
             {toast && (
               <Toast
@@ -800,30 +901,40 @@ export function HomePage() {
 
             {/* View: Join Requests Management */}
             {activeView === "requests" && (
-              <div className="space-y-6">
-                <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
-                  <div>
-                    <h1 className="text-ui-large-title text-ink">
-                      Quản lý yêu cầu gia nhập
-                    </h1>
-                    <p className="mt-1 text-ui-callout text-ink-2">
-                      Phê duyệt hoặc từ chối người dùng xin tham gia các tổ chức mà bạn quản lý
-                    </p>
-                  </div>
-                  <Button
-                    variant="outlined"
-                    size="sm"
-                    icon="arrow_back"
-                    onClick={() => navigate("/")}
-                  >
-                    Về danh sách tổ chức
-                  </Button>
-                </div>
+              <div className="space-y-5">
+                <PageHeader
+                  title="Hộp thư tổ chức"
+                  description="Phê duyệt yêu cầu xin gia nhập các tổ chức bạn quản lý hoặc theo dõi yêu cầu đã gửi"
+                  actions={
+                    <div className="flex flex-wrap items-center gap-2">
+                      <SegmentedControl<"requests" | "invites">
+                        aria-label="Chuyển mục hộp thư"
+                        size="sm"
+                        value="requests"
+                        onChange={(val) =>
+                          navigate(val === "invites" ? "/invites" : "/requests")
+                        }
+                        options={[
+                          { value: "requests", label: "Yêu cầu gia nhập" },
+                          { value: "invites", label: "Lời mời tham gia" },
+                        ]}
+                      />
+                      <Button
+                        variant="outlined"
+                        size="sm"
+                        icon="arrow_back"
+                        onClick={() => navigate("/")}
+                      >
+                        Tổng quan
+                      </Button>
+                    </div>
+                  }
+                />
 
                 <UICard padded={false}>
-                  <div className="border-b border-hairline px-card-ui py-4">
+                  <div className="border-b border-hairline px-card-ui py-3.5">
                     <UICardHeader
-                      title={`Yêu cầu chờ duyệt (${pendingJoinRequests.length})`}
+                      title={`Yêu cầu chờ bạn duyệt (${pendingJoinRequests.length})`}
                       caption="Các yêu cầu gửi tới tổ chức bạn có quyền quản lý"
                       className="mb-0"
                     />
@@ -907,7 +1018,7 @@ export function HomePage() {
 
                 {/* My Sent Join Requests */}
                 <UICard padded={false}>
-                  <div className="border-b border-hairline px-card-ui py-4">
+                  <div className="border-b border-hairline px-card-ui py-3.5">
                     <UICardHeader
                       title={`Yêu cầu tham gia tôi đã gửi (${mySentJoinRequests.length})`}
                       caption="Theo dõi trạng thái hoặc hủy các yêu cầu đang chờ duyệt"
@@ -960,7 +1071,7 @@ export function HomePage() {
                                 Lý do từ chối: {req.reject_reason}
                               </p>
                             )}
-                            <div className="text-ui-subhead tabular-nums text-ink-2">
+                            <div className="text-ui-caption tabular-nums text-ink-2">
                               Gửi lúc:{" "}
                               {new Date(req.created_at).toLocaleString("vi-VN", {
                                 dateStyle: "short",
@@ -1001,6 +1112,9 @@ export function HomePage() {
                 invites={myInvites}
                 isLoading={isLoading}
                 onBack={() => navigate("/")}
+                onSwitchTab={(t) =>
+                  navigate(t === "requests" ? "/requests" : "/invites")
+                }
                 onApprove={handleApproveInvite}
                 onReject={handleRejectInvite}
               />
@@ -1012,6 +1126,9 @@ export function HomePage() {
                 borrows={myBorrows}
                 isLoading={isLoading}
                 onBack={() => navigate("/")}
+                onSwitchTab={(t) =>
+                  navigate(t === "bookings" ? "/bookings" : "/borrows")
+                }
                 onRefresh={loadData}
                 onOpenOrgBorrows={(orgId) =>
                   navigate(`/laboratories/${orgId}/borrows`)
@@ -1026,6 +1143,9 @@ export function HomePage() {
                 bookings={myBookings}
                 isLoading={isLoading}
                 onBack={() => navigate("/")}
+                onSwitchTab={(t) =>
+                  navigate(t === "borrows" ? "/borrows" : "/bookings")
+                }
                 onRefresh={loadData}
                 onOpenOrgBookings={(orgId) =>
                   navigate(`/laboratories/${orgId}/bookings`)
@@ -1036,25 +1156,21 @@ export function HomePage() {
 
             {/* View: Settings */}
             {activeView === "settings" && (
-              <div className="mx-auto max-w-text space-y-6">
-                <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
-                  <div>
-                    <h1 className="text-ui-large-title text-ink">
-                      Cài đặt hệ thống
-                    </h1>
-                    <p className="mt-1 text-ui-callout text-ink-2">
-                      Tùy chỉnh giao diện sáng/tối, huy hiệu và bố cục hiển thị trên trình duyệt
-                    </p>
-                  </div>
-                  <Button
-                    variant="outlined"
-                    size="sm"
-                    icon="arrow_back"
-                    onClick={() => navigate("/")}
-                  >
-                    Về danh sách tổ chức
-                  </Button>
-                </div>
+              <div className="mx-auto max-w-3xl space-y-6">
+                <PageHeader
+                  title="Cài đặt hệ thống"
+                  description="Tùy chỉnh giao diện sáng/tối, huy hiệu thông báo và bố cục danh sách tổ chức"
+                  actions={
+                    <Button
+                      variant="outlined"
+                      size="sm"
+                      icon="arrow_back"
+                      onClick={() => navigate("/")}
+                    >
+                      Tổng quan
+                    </Button>
+                  }
+                />
 
                 <UICard padded={false} className="divide-y divide-hairline">
                   <div className="p-card-ui">
@@ -1071,8 +1187,8 @@ export function HomePage() {
                       onChange={(checked) =>
                         updateUiSettings({ showPendingBadges: checked })
                       }
-                      label="Hiển thị số lượng yêu cầu chờ duyệt"
-                      description="Hiển thị bộ đếm yêu cầu gia nhập chờ duyệt trên thanh điều hướng bên trái."
+                      label="Hiển thị bộ đếm yêu cầu chờ duyệt"
+                      description="Hiển thị số lượng yêu cầu gia nhập chờ duyệt trên thanh điều hướng và thẻ tổ chức."
                     />
                   </div>
                   <div className="p-card-ui">
@@ -1081,8 +1197,8 @@ export function HomePage() {
                       onChange={(checked) =>
                         updateUiSettings({ compactCards: checked })
                       }
-                      label="Hiển thị lưới tổ chức thu gọn"
-                      description="Tăng số cột hiển thị danh sách tổ chức trên màn hình lớn."
+                      label="Mặc định hiển thị dạng lưới thẻ"
+                      description="Hiển thị danh sách tổ chức dạng lưới thẻ thay cho bảng danh sách chi tiết."
                     />
                   </div>
                 </UICard>
@@ -1119,6 +1235,7 @@ export function HomePage() {
                         navigate(`/laboratories/${accessedOrg.id}/${newTab}`);
                       }
                     }}
+                    onOrgCountsChange={setOrgCounts}
                     onBack={() => navigate("/")}
                     onShowToast={showToast}
                     onRefreshOrg={loadData}
@@ -1151,224 +1268,493 @@ export function HomePage() {
                   </UICard>
                 )
               ) : (
-                <div className="space-y-6">
-                  {/* Page Header & Primary Actions */}
-                  <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-                    <div>
-                      <h1 className="text-ui-large-title text-ink">
-                        Tổ chức & Phòng thí nghiệm
-                      </h1>
-                      <p className="mt-1 text-ui-callout text-ink-2">
-                        Truy cập các tổ chức nghiên cứu, theo dõi vai trò và yêu cầu chờ xử lý
-                      </p>
-                    </div>
+                <div className="space-y-5">
+                  <PageHeader
+                    title="Không gian làm việc"
+                    description="Quản lý tổ chức nghiên cứu, lịch đặt phòng thí nghiệm và thiết bị đang theo dõi"
+                    actions={
+                      <>
+                        <Button
+                          variant="outlined"
+                          size="sm"
+                          icon="qr_code"
+                          onClick={() => setIsQrScannerOpen(true)}
+                        >
+                          Quét QR
+                        </Button>
+                        <Button
+                          variant="outlined"
+                          size="sm"
+                          icon="group_add"
+                          onClick={() => setIsJoinModalOpen(true)}
+                        >
+                          Tham gia bằng mã
+                        </Button>
+                        <Button
+                          variant="filled"
+                          size="sm"
+                          icon="add"
+                          onClick={() => setIsCreateModalOpen(true)}
+                        >
+                          Tạo tổ chức
+                        </Button>
+                      </>
+                    }
+                  />
 
-                    <div className="flex shrink-0 flex-wrap items-center gap-2.5">
-                      <Button
-                        variant="outlined"
-                        icon="group_add"
-                        onClick={() => setIsJoinModalOpen(true)}
-                      >
-                        Tham gia bằng mã
-                      </Button>
-                      <Button
-                        variant="filled"
-                        icon="add"
-                        onClick={() => setIsCreateModalOpen(true)}
-                      >
-                        Tạo tổ chức
-                      </Button>
-                    </div>
-                  </div>
-
-                  {/* Summary Metrics Row */}
-                  <div className="grid grid-cols-2 gap-app-gap xl:grid-cols-4">
-                    <UICard className="flex flex-col gap-1">
-                      <p className="text-ui-callout text-ink-2">Tổng tổ chức</p>
-                      <p className="text-ui-metric tabular-nums text-ink">
-                        {organizations.length}
-                      </p>
-                    </UICard>
-                    <UICard className="flex flex-col gap-1">
-                      <p className="text-ui-callout text-ink-2">Đang quản lý</p>
-                      <p className="text-ui-metric tabular-nums text-ink">
-                        {managedCount}
-                      </p>
-                    </UICard>
-                    <UICard className="flex flex-col gap-1">
-                      <p className="text-ui-callout text-ink-2">Đã tham gia</p>
-                      <p className="text-ui-metric tabular-nums text-ink">
-                        {joinedCount}
-                      </p>
-                    </UICard>
-                    <UICard className="flex flex-col gap-1">
-                      <p className="text-ui-callout text-ink-2">
-                        Chờ duyệt & Lời mời
-                      </p>
-                      <div className="flex flex-wrap items-baseline gap-2">
-                        <span className="text-ui-metric tabular-nums text-ink">
-                          {totalPendingRequests + totalPendingInvites}
-                        </span>
-                        <span className="text-ui-subhead tabular-nums text-ink-2">
-                          {totalPendingRequests} yêu cầu · {totalPendingInvites}{" "}
-                          lời mời
-                        </span>
-                      </div>
-                    </UICard>
-                  </div>
-
-                  {/* Filter & Sort Toolbar */}
-                  <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-                    <SegmentedControl<FilterTab>
-                      aria-label="Lọc tổ chức theo vai trò"
-                      size="sm"
-                      value={filterTab}
-                      onChange={setFilterTab}
-                      options={[
-                        {
-                          value: "all",
-                          label: `Tất cả (${organizations.length})`,
-                        },
-                        {
-                          value: "managed",
-                          label: `Đang quản lý (${managedCount})`,
-                        },
-                        {
-                          value: "joined",
-                          label: `Đã tham gia (${joinedCount})`,
-                        },
-                      ]}
-                    />
-
-                    <div className="flex flex-wrap items-center gap-2">
-                      <Select
-                        size="sm"
-                        inlineLabel="Phạm vi:"
-                        aria-label="Lọc theo phạm vi truy cập"
-                        value={privacyFilter}
-                        onChange={(e) =>
-                          setPrivacyFilter(
-                            e.target.value as OrganizationPrivacy | "ALL"
-                          )
-                        }
-                        options={[
-                          { value: "ALL", label: "Tất cả" },
-                          { value: "PUBLIC", label: "Công khai" },
-                          { value: "PRIVATE", label: "Riêng tư" },
-                        ]}
-                      />
-
-                      <Select
-                        size="sm"
-                        leadingIcon="sort"
-                        aria-label="Sắp xếp danh sách tổ chức"
-                        value={sortBy}
-                        onChange={(e) =>
-                          setSortBy(e.target.value as SortOption)
-                        }
-                        options={[
-                          { value: "name", label: "Tên tổ chức A-Z" },
-                          { value: "members", label: "Nhiều thành viên nhất" },
-                          {
-                            value: "joined_at",
-                            label: "Mới tham gia gần đây",
-                          },
-                        ]}
-                      />
-                    </div>
-                  </div>
-
-                  {/* Directory Grid / States */}
-                  {isLoading ? (
-                    <div className="flex flex-col items-center justify-center space-y-3 py-16 text-ink-2">
-                      <Spinner size="lg" className="text-accent-strong" />
-                      <p className="text-ui-body font-medium">
-                        Đang tải danh sách tổ chức…
-                      </p>
-                    </div>
-                  ) : filteredOrganizations.length > 0 ? (
-                    <div
-                      className={cn(
-                        "grid grid-cols-1 gap-app-gap sm:grid-cols-2",
-                        uiSettings.compactCards
-                          ? "lg:grid-cols-3 xl:grid-cols-4"
-                          : "xl:grid-cols-3"
-                      )}
-                    >
-                      {filteredOrganizations.map((org) => (
-                        <OrganizationCard
-                          key={org.id}
-                          organization={org}
-                          onEnter={(o) => navigate(`/laboratories/${o.id}`)}
-                          onCopyCode={handleCopyCode}
-                          onViewRequests={handleOpenRequestsModal}
-                          onViewMembers={handleOpenMembersModal}
-                          onEditOrg={handleOpenEditModal}
-                          onTogglePin={handleTogglePin}
+                  {/* Action-Required Alert Strip */}
+                  {(totalPendingRequests > 0 ||
+                    totalPendingInvites > 0 ||
+                    overdueBorrowsCount > 0) && (
+                    <div className="flex flex-wrap items-center gap-2 rounded-ui-card border border-hairline bg-surface px-4 py-2.5">
+                      <span className="inline-flex items-center gap-1.5 text-ui-subhead font-semibold text-ink">
+                        <Icon
+                          name="bolt"
+                          size={15}
+                          className="text-warning-text"
                         />
-                      ))}
+                        Cần xử lý:
+                      </span>
+                      {overdueBorrowsCount > 0 && (
+                        <button
+                          type="button"
+                          onClick={() => navigate("/borrows")}
+                          className="inline-flex cursor-pointer items-center gap-1.5 rounded-ui-control bg-danger/[0.1] px-2.5 py-1 text-ui-caption font-medium text-danger-text hover:bg-danger/[0.16]"
+                        >
+                          <span>{overdueBorrowsCount} thiết bị quá hạn trả</span>
+                          <Icon name="chevron_right" size={13} />
+                        </button>
+                      )}
+                      {totalPendingRequests > 0 && (
+                        <button
+                          type="button"
+                          onClick={() => navigate("/requests")}
+                          className="inline-flex cursor-pointer items-center gap-1.5 rounded-ui-control bg-warning/[0.12] px-2.5 py-1 text-ui-caption font-medium text-warning-text hover:bg-warning/[0.18]"
+                        >
+                          <span>
+                            {totalPendingRequests} yêu cầu gia nhập chờ duyệt
+                          </span>
+                          <Icon name="chevron_right" size={13} />
+                        </button>
+                      )}
+                      {totalPendingInvites > 0 && (
+                        <button
+                          type="button"
+                          onClick={() => navigate("/invites")}
+                          className="inline-flex cursor-pointer items-center gap-1.5 rounded-ui-control bg-info/[0.12] px-2.5 py-1 text-ui-caption font-medium text-info-text hover:bg-info/[0.18]"
+                        >
+                          <span>{totalPendingInvites} lời mời tham gia mới</span>
+                          <Icon name="chevron_right" size={13} />
+                        </button>
+                      )}
                     </div>
-                  ) : organizations.length === 0 ? (
-                    <UICard>
-                      <EmptyState
-                        icon="domain"
-                        title="Bạn chưa tham gia tổ chức nào"
-                        description="Bắt đầu bằng cách tạo tổ chức phòng thí nghiệm mới hoặc nhập mã mời từ người quản lý."
-                        actions={
-                          <>
-                            <Button
-                              variant="outlined"
-                              icon="group_add"
-                              onClick={() => setIsJoinModalOpen(true)}
-                            >
-                              Tham gia bằng mã
-                            </Button>
-                            <Button
-                              variant="filled"
-                              icon="add"
-                              onClick={() => setIsCreateModalOpen(true)}
-                            >
-                              Tạo tổ chức mới
-                            </Button>
-                          </>
-                        }
-                      />
-                    </UICard>
-                  ) : (
-                    <UICard>
-                      <EmptyState
-                        icon="search_off"
-                        title="Không tìm thấy tổ chức phù hợp"
-                        description="Không có tổ chức nào khớp với bộ lọc vai trò, phạm vi truy cập hoặc từ khóa tìm kiếm."
-                        actions={
-                          <>
-                            <Button
-                              variant="outlined"
-                              onClick={() => {
-                                setSearchQuery("");
-                                setFilterTab("all");
-                                setPrivacyFilter("ALL");
-                              }}
-                            >
-                              Xóa bộ lọc
-                            </Button>
-                            <Button
-                              variant="filled"
-                              icon="add"
-                              onClick={() => setIsCreateModalOpen(true)}
-                            >
-                              Tạo tổ chức mới
-                            </Button>
-                          </>
-                        }
-                      />
-                    </UICard>
                   )}
+
+                  {/* Two-Column Workspace Layout */}
+                  <div className="grid grid-cols-1 gap-5 xl:grid-cols-[minmax(0,1fr)_340px]">
+                    {/* Main Column: Organizations Directory */}
+                    <div className="min-w-0 space-y-3">
+                      {/* Directory Toolbar */}
+                      <div className="flex flex-col gap-2.5 sm:flex-row sm:items-center sm:justify-between">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <SegmentedControl<FilterTab>
+                            aria-label="Lọc tổ chức theo vai trò"
+                            size="sm"
+                            value={filterTab}
+                            onChange={setFilterTab}
+                            options={[
+                              {
+                                value: "all",
+                                label: `Tất cả (${organizations.length})`,
+                              },
+                              {
+                                value: "managed",
+                                label: `Quản lý (${managedCount})`,
+                              },
+                              {
+                                value: "joined",
+                                label: `Thành viên (${joinedCount})`,
+                              },
+                            ]}
+                          />
+                        </div>
+
+                        <div className="flex flex-wrap items-center gap-2">
+                          <div className="w-full sm:w-48">
+                            <SearchField
+                              value={searchQuery}
+                              onChange={setSearchQuery}
+                              placeholder="Lọc tổ chức, mã…"
+                            />
+                          </div>
+
+                          <Select
+                            size="sm"
+                            aria-label="Lọc theo phạm vi truy cập"
+                            value={privacyFilter}
+                            onChange={(e) =>
+                              setPrivacyFilter(
+                                e.target.value as OrganizationPrivacy | "ALL"
+                              )
+                            }
+                            options={[
+                              { value: "ALL", label: "Mọi phạm vi" },
+                              { value: "PUBLIC", label: "Công khai" },
+                              { value: "PRIVATE", label: "Riêng tư" },
+                            ]}
+                          />
+
+                          <Select
+                            size="sm"
+                            leadingIcon="sort"
+                            aria-label="Sắp xếp danh sách tổ chức"
+                            value={sortBy}
+                            onChange={(e) =>
+                              setSortBy(e.target.value as SortOption)
+                            }
+                            options={[
+                              { value: "name", label: "Tên A-Z" },
+                              { value: "members", label: "Thành viên" },
+                              { value: "joined_at", label: "Mới tham gia" },
+                            ]}
+                          />
+
+                          {/* View Layout Toggle */}
+                          <div
+                            role="group"
+                            aria-label="Kiểu hiển thị tổ chức"
+                            className="inline-flex h-8 items-center rounded-ui-control border border-hairline-strong bg-surface p-0.5"
+                          >
+                            <button
+                              type="button"
+                              onClick={() => setOrgLayout("list")}
+                              aria-pressed={orgLayout === "list"}
+                              title="Dạng danh sách"
+                              aria-label="Dạng danh sách"
+                              className={cn(
+                                "grid size-6.5 cursor-pointer place-items-center rounded-[4px] transition-colors",
+                                orgLayout === "list"
+                                  ? "bg-ink/[0.08] text-ink"
+                                  : "text-ink-3 hover:text-ink"
+                              )}
+                            >
+                              <Icon name="view_list" size={15} />
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => setOrgLayout("grid")}
+                              aria-pressed={orgLayout === "grid"}
+                              title="Dạng lưới thẻ"
+                              aria-label="Dạng lưới thẻ"
+                              className={cn(
+                                "grid size-6.5 cursor-pointer place-items-center rounded-[4px] transition-colors",
+                                orgLayout === "grid"
+                                  ? "bg-ink/[0.08] text-ink"
+                                  : "text-ink-3 hover:text-ink"
+                              )}
+                            >
+                              <Icon name="grid_view" size={14} />
+                            </button>
+                          </div>
+                        </div>
+                      </div>
+
+                      {/* Organizations List / Grid */}
+                      {isLoading ? (
+                        <UICard className="flex flex-col items-center justify-center space-y-3 py-16 text-ink-2">
+                          <Spinner size="lg" className="text-accent-strong" />
+                          <p className="text-ui-body font-medium">
+                            Đang tải danh sách tổ chức…
+                          </p>
+                        </UICard>
+                      ) : filteredOrganizations.length > 0 ? (
+                        orgLayout === "list" ? (
+                          <UICard padded={false} className="divide-y divide-hairline">
+                            {filteredOrganizations.map((org) => (
+                              <OrganizationCard
+                                key={org.id}
+                                layout="list"
+                                organization={org}
+                                onEnter={(o) => navigate(`/laboratories/${o.id}`)}
+                                onCopyCode={handleCopyCode}
+                                onViewRequests={handleOpenRequestsModal}
+                                onViewMembers={handleOpenMembersModal}
+                                onEditOrg={handleOpenEditModal}
+                                onTogglePin={handleTogglePin}
+                              />
+                            ))}
+                          </UICard>
+                        ) : (
+                          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                            {filteredOrganizations.map((org) => (
+                              <OrganizationCard
+                                key={org.id}
+                                layout="grid"
+                                organization={org}
+                                onEnter={(o) => navigate(`/laboratories/${o.id}`)}
+                                onCopyCode={handleCopyCode}
+                                onViewRequests={handleOpenRequestsModal}
+                                onViewMembers={handleOpenMembersModal}
+                                onEditOrg={handleOpenEditModal}
+                                onTogglePin={handleTogglePin}
+                              />
+                            ))}
+                          </div>
+                        )
+                      ) : organizations.length === 0 ? (
+                        <UICard>
+                          <EmptyState
+                            icon="domain"
+                            title="Bạn chưa tham gia tổ chức nào"
+                            description="Bắt đầu bằng cách tạo tổ chức phòng thí nghiệm mới hoặc nhập mã mời từ người quản lý."
+                            actions={
+                              <>
+                                <Button
+                                  variant="outlined"
+                                  icon="group_add"
+                                  onClick={() => setIsJoinModalOpen(true)}
+                                >
+                                  Tham gia bằng mã
+                                </Button>
+                                <Button
+                                  variant="filled"
+                                  icon="add"
+                                  onClick={() => setIsCreateModalOpen(true)}
+                                >
+                                  Tạo tổ chức mới
+                                </Button>
+                              </>
+                            }
+                          />
+                        </UICard>
+                      ) : (
+                        <UICard>
+                          <EmptyState
+                            icon="search_off"
+                            title="Không tìm thấy tổ chức phù hợp"
+                            description="Không có tổ chức nào khớp với bộ lọc vai trò, phạm vi truy cập hoặc từ khóa tìm kiếm."
+                            actions={
+                              <>
+                                <Button
+                                  variant="outlined"
+                                  onClick={() => {
+                                    setSearchQuery("");
+                                    setFilterTab("all");
+                                    setPrivacyFilter("ALL");
+                                  }}
+                                >
+                                  Xóa bộ lọc
+                                </Button>
+                                <Button
+                                  variant="filled"
+                                  icon="add"
+                                  onClick={() => setIsCreateModalOpen(true)}
+                                >
+                                  Tạo tổ chức mới
+                                </Button>
+                              </>
+                            }
+                          />
+                        </UICard>
+                      )}
+                    </div>
+
+                    {/* Right Rail: Summary + Active Bookings & Borrows */}
+                    <aside className="space-y-4">
+                      {/* Compact Stats */}
+                      <UICard className="grid grid-cols-3 gap-3 p-4">
+                        <div>
+                          <div className="text-ui-caption text-ink-2">Tổ chức</div>
+                          <div className="mt-0.5 text-ui-title-1 tabular-nums text-ink">
+                            {organizations.length}
+                          </div>
+                        </div>
+                        <div className="border-l border-hairline pl-3">
+                          <div className="text-ui-caption text-ink-2">Quản lý</div>
+                          <div className="mt-0.5 text-ui-title-1 tabular-nums text-ink">
+                            {managedCount}
+                          </div>
+                        </div>
+                        <div className="border-l border-hairline pl-3">
+                          <div className="text-ui-caption text-ink-2">Phiếu mở</div>
+                          <div className="mt-0.5 text-ui-title-1 tabular-nums text-ink">
+                            {activeBorrowsList.length +
+                              activeBookingsList.length}
+                          </div>
+                        </div>
+                      </UICard>
+
+                      {/* Active Lab Bookings Preview */}
+                      <UICard padded={false}>
+                        <div className="flex items-center justify-between border-b border-hairline px-4 py-3">
+                          <div className="flex items-center gap-2">
+                            <Icon
+                              name="calendar_today"
+                              size={15}
+                              className="text-ink-2"
+                            />
+                            <h2 className="text-ui-headline text-ink">
+                              Đặt phòng gần đây
+                            </h2>
+                          </div>
+                          <button
+                            type="button"
+                            onClick={() => navigate("/bookings")}
+                            className="cursor-pointer text-ui-caption font-medium text-accent-strong hover:underline"
+                          >
+                            Xem tất cả ({myBookings.length})
+                          </button>
+                        </div>
+
+                        {activeBookingsList.length > 0 ? (
+                          <div className="divide-y divide-hairline">
+                            {activeBookingsList.slice(0, 4).map((b) => {
+                              const meta = getBookingStatusMeta(b.status);
+                              return (
+                                <button
+                                  key={b.id}
+                                  type="button"
+                                  onClick={() =>
+                                    navigate(
+                                      `/laboratories/${b.organization_id}/bookings`
+                                    )
+                                  }
+                                  className="flex w-full cursor-pointer items-start justify-between gap-2 px-4 py-2.5 text-left transition-colors hover:bg-ink/[0.03]"
+                                >
+                                  <div className="min-w-0 flex-1">
+                                    <div className="truncate text-ui-callout font-medium text-ink">
+                                      {b.laboratory_name}
+                                    </div>
+                                    <div className="truncate text-ui-caption text-ink-2">
+                                      {b.organization_name}
+                                    </div>
+                                    <div className="mt-0.5 text-ui-caption tabular-nums text-ink-3">
+                                      {new Date(b.start_at).toLocaleString(
+                                        "vi-VN",
+                                        {
+                                          dateStyle: "short",
+                                          timeStyle: "short",
+                                        }
+                                      )}
+                                    </div>
+                                  </div>
+                                  <Badge tone={meta.tone} className="shrink-0">
+                                    {meta.label}
+                                  </Badge>
+                                </button>
+                              );
+                            })}
+                          </div>
+                        ) : (
+                          <div className="px-4 py-6 text-center text-ui-callout text-ink-3">
+                            Không có lịch đặt phòng nào đang hoạt động.
+                          </div>
+                        )}
+                      </UICard>
+
+                      {/* Active Equipment Borrows Preview */}
+                      <UICard padded={false}>
+                        <div className="flex items-center justify-between border-b border-hairline px-4 py-3">
+                          <div className="flex items-center gap-2">
+                            <Icon
+                              name="swap_horiz"
+                              size={15}
+                              className="text-ink-2"
+                            />
+                            <h2 className="text-ui-headline text-ink">
+                              Mượn thiết bị
+                            </h2>
+                          </div>
+                          <button
+                            type="button"
+                            onClick={() => navigate("/borrows")}
+                            className="cursor-pointer text-ui-caption font-medium text-accent-strong hover:underline"
+                          >
+                            Xem tất cả ({myBorrows.length})
+                          </button>
+                        </div>
+
+                        {activeBorrowsList.length > 0 ? (
+                          <div className="divide-y divide-hairline">
+                            {activeBorrowsList.slice(0, 4).map((b) => {
+                              const meta = getBorrowStatusMeta(b.status);
+                              return (
+                                <button
+                                  key={b.id}
+                                  type="button"
+                                  onClick={() =>
+                                    navigate(
+                                      `/laboratories/${b.organization_id}/borrows`
+                                    )
+                                  }
+                                  className="flex w-full cursor-pointer items-start justify-between gap-2 px-4 py-2.5 text-left transition-colors hover:bg-ink/[0.03]"
+                                >
+                                  <div className="min-w-0 flex-1">
+                                    <div className="truncate text-ui-callout font-medium text-ink">
+                                      {b.equipment_name}{" "}
+                                      <span className="font-normal text-ink-2">
+                                        ×{b.quantity}
+                                      </span>
+                                    </div>
+                                    <div className="truncate text-ui-caption text-ink-2">
+                                      {b.organization_name}
+                                    </div>
+                                    <div className="mt-0.5 text-ui-caption tabular-nums text-ink-3">
+                                      Hạn:{" "}
+                                      {new Date(b.end_at).toLocaleString(
+                                        "vi-VN",
+                                        {
+                                          dateStyle: "short",
+                                          timeStyle: "short",
+                                        }
+                                      )}
+                                    </div>
+                                  </div>
+                                  <Badge tone={meta.tone} className="shrink-0">
+                                    {meta.label}
+                                  </Badge>
+                                </button>
+                              );
+                            })}
+                          </div>
+                        ) : (
+                          <div className="px-4 py-6 text-center text-ui-callout text-ink-3">
+                            Không có thiết bị nào đang mượn hoặc chờ duyệt.
+                          </div>
+                        )}
+                      </UICard>
+                    </aside>
+                  </div>
                 </div>
               ))}
           </div>
         </main>
       </div>
+
+      {/* Global Command Palette */}
+      <CommandPalette
+        isOpen={isCommandOpen}
+        onClose={() => setIsCommandOpen(false)}
+        organizations={organizations}
+        onNavigate={(path) => navigate(path)}
+        onOpenCreateOrg={() => setIsCreateModalOpen(true)}
+        onOpenJoinOrg={() => setIsJoinModalOpen(true)}
+        onOpenQrScanner={() => setIsQrScannerOpen(true)}
+        isDark={isDark}
+        onToggleTheme={toggleTheme}
+      />
+
+      {/* Global QR Equipment Scanner */}
+      <EquipmentQrScannerModal
+        isOpen={isQrScannerOpen}
+        onClose={() => setIsQrScannerOpen(false)}
+        onShowToast={showToast}
+        onViewDetail={(eq) => {
+          setIsQrScannerOpen(false);
+          navigate(`/qr/${eq.qr_code}`);
+        }}
+        onChanged={loadData}
+      />
 
       {/* Modals */}
       <CreateOrgModal

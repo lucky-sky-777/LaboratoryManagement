@@ -1,81 +1,160 @@
 import { UICard, UICardHeader } from "@/components/lg";
-import { Badge } from "../../../components/ui";
+import { Badge, Button, Icon } from "../../../components/ui";
 import type { OrganizationItemDTO } from "../types/OrganizationType";
 import { getRoleLabel } from "../types/OrganizationType";
 import { formatDateVN } from "../../../utils/dateFormat";
+import type { OrganizationDetailTab } from "./OrganizationDetailView";
 
 interface OrgOverviewTabProps {
   organization: OrganizationItemDTO;
   membersCount: number;
   labsCount: number;
+  equipmentsCount?: number;
+  pendingTotalCount?: number;
   managersCount: number;
   regularCount: number;
   onCopyCode: () => void;
+  onNavigateTab?: (tab: OrganizationDetailTab) => void;
 }
 
 export function OrgOverviewTab({
   organization,
   membersCount,
   labsCount,
+  equipmentsCount = 0,
+  pendingTotalCount = 0,
   managersCount,
   regularCount,
   onCopyCode,
+  onNavigateTab,
 }: OrgOverviewTabProps) {
   return (
     <div className="space-y-app-gap">
-      {/* KPI Stats Row */}
-      <div className="grid grid-cols-2 gap-app-gap xl:grid-cols-4">
-        <UICard className="flex flex-col gap-1">
-          <p className="text-ui-callout text-ink-2">Thành viên</p>
-          <div className="flex items-baseline gap-2">
-            <span className="text-ui-metric tabular-nums text-ink">
-              {membersCount}
-            </span>
-            <span className="text-ui-subhead text-ink-2">người</span>
+      {/* Clickable KPI Stats Row */}
+      <div className="grid grid-cols-2 gap-3 xl:grid-cols-4">
+        <button
+          type="button"
+          onClick={() => onNavigateTab?.("labs")}
+          className="lg-ui-card lg-ui-card--pad flex cursor-pointer flex-col gap-1 text-left transition-colors hover:border-hairline-strong"
+        >
+          <div className="flex items-center justify-between text-ui-callout text-ink-2">
+            <span>Phòng thí nghiệm</span>
+            <Icon name="science" size={16} className="text-ink-3" />
           </div>
-          <p className="text-ui-subhead tabular-nums text-ink-3">
-            {regularCount} thành viên thường
-          </p>
-        </UICard>
-
-        <UICard className="flex flex-col gap-1">
-          <p className="text-ui-callout text-ink-2">Quản trị viên</p>
-          <div className="flex items-baseline gap-2">
-            <span className="text-ui-metric tabular-nums text-ink">
-              {managersCount}
-            </span>
-            <span className="text-ui-subhead text-ink-2">quản lý</span>
-          </div>
-          <p className="text-ui-subhead text-ink-3">
-            Phụ trách quản trị & vận hành
-          </p>
-        </UICard>
-
-        <UICard className="flex flex-col gap-1">
-          <p className="text-ui-callout text-ink-2">Phòng thí nghiệm</p>
           <div className="flex items-baseline gap-2">
             <span className="text-ui-metric tabular-nums text-ink">
               {labsCount}
             </span>
             <span className="text-ui-subhead text-ink-2">phòng</span>
           </div>
-          <p className="text-ui-subhead text-ink-3">
-            {organization.privacy === "PUBLIC"
-              ? "Tổ chức công khai"
-              : "Tổ chức riêng tư"}
+          <p className="text-ui-caption text-ink-3">
+            Xem phòng & đặt lịch →
           </p>
-        </UICard>
+        </button>
 
-        <UICard className="flex flex-col gap-1">
-          <p className="text-ui-callout text-ink-2">Vai trò của bạn</p>
-          <p className="truncate text-ui-title-2 text-ink">
-            {getRoleLabel(organization.user_role)}
+        <button
+          type="button"
+          onClick={() => onNavigateTab?.("equipments")}
+          className="lg-ui-card lg-ui-card--pad flex cursor-pointer flex-col gap-1 text-left transition-colors hover:border-hairline-strong"
+        >
+          <div className="flex items-center justify-between text-ui-callout text-ink-2">
+            <span>Thiết bị</span>
+            <Icon name="devices" size={16} className="text-ink-3" />
+          </div>
+          <div className="flex items-baseline gap-2">
+            <span className="text-ui-metric tabular-nums text-ink">
+              {equipmentsCount}
+            </span>
+            <span className="text-ui-subhead text-ink-2">thiết bị</span>
+          </div>
+          <p className="text-ui-caption text-ink-3">
+            Kho thiết bị & đăng ký mượn →
           </p>
-          <p className="text-ui-subhead tabular-nums text-ink-3">
-            Gia nhập: {formatDateVN(organization.user_joined_at)}
+        </button>
+
+        <button
+          type="button"
+          onClick={() => onNavigateTab?.("members")}
+          className="lg-ui-card lg-ui-card--pad flex cursor-pointer flex-col gap-1 text-left transition-colors hover:border-hairline-strong"
+        >
+          <div className="flex items-center justify-between text-ui-callout text-ink-2">
+            <span>Thành viên</span>
+            <Icon name="group" size={16} className="text-ink-3" />
+          </div>
+          <div className="flex items-baseline gap-2">
+            <span className="text-ui-metric tabular-nums text-ink">
+              {membersCount}
+            </span>
+            <span className="text-ui-subhead text-ink-2">người</span>
+          </div>
+          <p className="text-ui-caption tabular-nums text-ink-3">
+            {managersCount} quản lý · {regularCount} thành viên
           </p>
-        </UICard>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => onNavigateTab?.("bookings")}
+          className="lg-ui-card lg-ui-card--pad flex cursor-pointer flex-col gap-1 text-left transition-colors hover:border-hairline-strong"
+        >
+          <div className="flex items-center justify-between text-ui-callout text-ink-2">
+            <span>Phiếu đang chờ</span>
+            <Icon name="schedule" size={16} className="text-ink-3" />
+          </div>
+          <div className="flex items-baseline gap-2">
+            <span className="text-ui-metric tabular-nums text-ink">
+              {pendingTotalCount}
+            </span>
+            <span className="text-ui-subhead text-ink-2">yêu cầu</span>
+          </div>
+          <p className="text-ui-caption text-ink-3">
+            Đặt phòng, mượn thiết bị, gia nhập →
+          </p>
+        </button>
       </div>
+
+      {/* Quick Actions Bar */}
+      {onNavigateTab && (
+        <UICard className="flex flex-wrap items-center justify-between gap-3 p-4">
+          <div className="text-ui-subhead font-medium text-ink-2">
+            Lối tắt vận hành
+          </div>
+          <div className="flex flex-wrap items-center gap-2">
+            <Button
+              variant="outlined"
+              size="sm"
+              icon="calendar_today"
+              onClick={() => onNavigateTab("bookings")}
+            >
+              Phiếu đặt phòng
+            </Button>
+            <Button
+              variant="outlined"
+              size="sm"
+              icon="swap_horiz"
+              onClick={() => onNavigateTab("borrows")}
+            >
+              Phiếu mượn thiết bị
+            </Button>
+            <Button
+              variant="outlined"
+              size="sm"
+              icon="devices"
+              onClick={() => onNavigateTab("equipments")}
+            >
+              Danh mục thiết bị
+            </Button>
+            <Button
+              variant="outlined"
+              size="sm"
+              icon="settings"
+              onClick={() => onNavigateTab("settings")}
+            >
+              Cài đặt tổ chức
+            </Button>
+          </div>
+        </UICard>
+      )}
 
       {/* Overview Information Grid */}
       <div className="grid grid-cols-1 gap-app-gap lg:grid-cols-2">
@@ -86,7 +165,7 @@ export function OrgOverviewTab({
           />
           <p className="whitespace-pre-wrap break-words text-ui-body leading-relaxed text-ink-2">
             {organization.description ||
-              "Chưa có mô tả chi tiết cho tổ chức này. Quản trị viên có thể cập nhật trong tab Cài đặt."}
+              "Chưa có mô tả chi tiết cho tổ chức này. Quản trị viên có thể cập nhật trong mục Cài đặt tổ chức."}
           </p>
         </UICard>
 

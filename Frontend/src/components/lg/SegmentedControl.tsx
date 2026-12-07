@@ -51,7 +51,11 @@ export function SegmentedControl<T extends string>({
       role="radiogroup"
       aria-label={aria["aria-label"]}
       onKeyDown={onKeyDown}
-      className={cn("lg-glass rounded-pill p-1", block ? "flex w-full" : "inline-flex w-fit", className)}
+      className={cn(
+        "rounded-ui-control border border-hairline bg-canvas-subtle p-1",
+        block ? "flex w-full" : "inline-flex w-fit",
+        className
+      )}
     >
       {options.map((o, i) => {
         const selected = o.value === value;
@@ -67,16 +71,16 @@ export function SegmentedControl<T extends string>({
             tabIndex={selected ? 0 : -1}
             onClick={() => onChange(o.value)}
             className={cn(
-              "lg-press relative flex flex-1 items-center justify-center whitespace-nowrap rounded-pill font-medium transition-colors duration-fast",
-              size === "sm" ? "h-8 px-3 text-caption" : "h-9 px-4 text-small",
+              "lg-press relative flex flex-1 items-center justify-center whitespace-nowrap rounded-[4px] font-medium transition-colors duration-fast cursor-pointer",
+              size === "sm" ? "h-7 px-3 text-ui-callout" : "h-8 px-4 text-ui-body",
               selected ? "text-ink" : "text-ink-2 hover:text-ink",
             )}
           >
             {selected ? (
               <motion.span
                 layoutId={`${id}-indicator`}
-                className="lg-segment-indicator absolute inset-0 rounded-pill"
-                transition={reduce ? { duration: 0 } : { type: "spring", bounce: 0.18, duration: 0.5 }}
+                className="lg-segment-indicator absolute inset-0 rounded-[4px]"
+                transition={reduce ? { duration: 0 } : { type: "spring", bounce: 0.15, duration: 0.35 }}
  />
             ) : null}
             <span className="relative">{o.label}</span>

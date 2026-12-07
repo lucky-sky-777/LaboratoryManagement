@@ -12,9 +12,9 @@ import {
 import {
   Badge,
   Button,
+  Drawer,
   EmptyState,
   Icon,
-  Modal,
   Spinner,
   type BadgeTone,
 } from "../../../components/ui";
@@ -612,14 +612,13 @@ export function AuditHistoryModal({
   ]);
 
   return (
-    <Modal
+    <Drawer
       isOpen={isOpen}
       onClose={onClose}
       title={title}
       subtitle={subtitle}
       icon="history"
-      iconTone="info"
-      maxWidthClass="max-w-2xl"
+      maxWidthClass="max-w-xl"
       footer={
         <Button variant="outlined" onClick={onClose}>
           Đóng
@@ -643,7 +642,7 @@ export function AuditHistoryModal({
           className="py-8"
         />
       ) : (
-        <div className="max-h-[60dvh] space-y-2.5 overflow-y-auto pr-1">
+        <div className="space-y-2.5">
           {logs.map((log) => {
             const actionMeta = ACTION_META[log.action] ?? {
               label: log.action,
@@ -709,6 +708,6 @@ export function AuditHistoryModal({
           })}
         </div>
       )}
-    </Modal>
+    </Drawer>
   );
 }

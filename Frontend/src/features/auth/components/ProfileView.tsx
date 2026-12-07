@@ -9,6 +9,7 @@ import {
   Button,
   Icon,
   IconButton,
+  PageHeader,
   TextField,
 } from "../../../components/ui";
 
@@ -470,28 +471,23 @@ export function ProfileView({ onBack, onShowToast }: ProfileViewProps) {
   const displayName = user?.display_name || user?.username || "Người dùng";
 
   return (
-    <div className="mx-auto max-w-wide space-y-6 pb-8">
-      {/* Header */}
-      <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
-        <div>
-          <h1 className="text-ui-large-title text-ink">
-            Quản lý tài khoản cá nhân
-          </h1>
-          <p className="mt-1 text-ui-callout text-ink-2">
-            Xem và cập nhật thông tin định danh, email và bảo mật tài khoản
-          </p>
-        </div>
-        {onBack && (
-          <Button
-            variant="outlined"
-            size="sm"
-            icon="arrow_back"
-            onClick={onBack}
-          >
-            Quay lại
-          </Button>
-        )}
-      </div>
+    <div className="mx-auto max-w-4xl space-y-6 pb-8">
+      <PageHeader
+        title="Hồ sơ cá nhân"
+        description="Xem và cập nhật thông tin định danh, xác thực email và bảo mật tài khoản"
+        actions={
+          onBack ? (
+            <Button
+              variant="outlined"
+              size="sm"
+              icon="arrow_back"
+              onClick={onBack}
+            >
+              Tổng quan
+            </Button>
+          ) : undefined
+        }
+      />
 
       {/* User Overview Card */}
       <UICard>

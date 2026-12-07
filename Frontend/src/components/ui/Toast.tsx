@@ -1,4 +1,3 @@
-import { Glass } from "@/components/lg";
 import { Icon } from "./Icon";
 import { IconButton } from "./IconButton";
 
@@ -25,13 +24,9 @@ export function Toast({ message, type = "info", onDismiss }: ToastProps) {
     <div
       role="status"
       aria-live="polite"
-      className="pointer-events-none fixed inset-x-0 bottom-24 z-toast flex justify-center px-4 md:bottom-6"
+      className="pointer-events-none fixed inset-x-0 bottom-20 z-toast flex justify-center px-4 md:bottom-6"
     >
-      <Glass
-        variant="thick"
-        shape="pill"
-        className="pointer-events-auto flex max-w-[28rem] items-center gap-3 py-2.5 pl-4 pr-2"
-      >
+      <div className="pointer-events-auto flex max-w-[28rem] items-center gap-3 rounded-ui-card border border-hairline-strong bg-surface py-2.5 pl-4 pr-2 shadow-elev-2">
         <Icon name={iconName} size={18} className={`shrink-0 ${iconColor}`} />
         <span className="min-w-0 flex-1 text-ui-callout font-medium leading-snug text-ink break-words">
           {message}
@@ -44,7 +39,7 @@ export function Toast({ message, type = "info", onDismiss }: ToastProps) {
             ariaLabel="Đóng thông báo"
           />
         )}
-      </Glass>
+      </div>
     </div>
   );
 }

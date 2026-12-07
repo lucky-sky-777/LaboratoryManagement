@@ -10,8 +10,8 @@ import {
 import {
   Badge,
   Button,
+  Drawer,
   Icon,
-  Modal,
   Spinner,
   type BadgeTone,
 } from "../../../components/ui";
@@ -80,7 +80,7 @@ export function EquipmentDetailModal({
     equipment.available_quantity > 0;
 
   return (
-    <Modal
+    <Drawer
       isOpen={isOpen}
       onClose={onClose}
       title={equipment.name}
@@ -88,7 +88,6 @@ export function EquipmentDetailModal({
         equipment.category_name ? ` · ${equipment.category_name}` : ""
       }`}
       icon="devices"
-      iconTone="brand"
       maxWidthClass="max-w-lg"
       footer={
         <div className="flex w-full flex-wrap items-center justify-between gap-2">
@@ -269,6 +268,6 @@ export function EquipmentDetailModal({
           </span>
         </div>
       </div>
-    </Modal>
+    </Drawer>
   );
 }

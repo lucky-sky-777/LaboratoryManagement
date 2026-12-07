@@ -88,10 +88,10 @@ export function TextField({
         className={cn(
           "relative flex items-center rounded-ui-control transition-[background-color,box-shadow] duration-fast ease-lg-out",
           disabled
-            ? "cursor-not-allowed bg-ink/[0.04] text-ink-3 opacity-60"
+            ? "cursor-not-allowed bg-canvas-subtle text-ink-3 shadow-[inset_0_0_0_1px_var(--lg-hairline)] opacity-60"
             : hasError
             ? "bg-surface shadow-[inset_0_0_0_1px_rgb(var(--lg-danger-text))] ring-3 ring-danger/15"
-            : "bg-ink/[0.05] hover:bg-ink/[0.07] focus-within:bg-surface focus-within:shadow-[inset_0_0_0_1px_rgb(var(--lg-accent-strong)),0_0_0_3px_rgb(var(--lg-accent)/0.2)]"
+            : "bg-surface shadow-[inset_0_0_0_1px_var(--lg-hairline-strong)] hover:shadow-[inset_0_0_0_1px_rgb(var(--lg-ink)/0.25)] focus-within:bg-surface focus-within:shadow-[inset_0_0_0_1.5px_rgb(var(--lg-accent-strong)),0_0_0_3px_rgb(var(--lg-accent)/0.16)]"
         )}
       >
         {effectiveLeadingIcon && (

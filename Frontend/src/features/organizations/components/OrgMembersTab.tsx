@@ -121,27 +121,7 @@ export function OrgMembersTab({
   };
 
   return (
-    <div className="space-y-app-gap">
-      {/* Stats Row */}
-      <div className="grid grid-cols-1 gap-app-gap sm:grid-cols-3">
-        <UICard className="flex flex-col gap-1">
-          <p className="text-ui-callout text-ink-2">Tổng số thành viên</p>
-          <p className="text-ui-metric tabular-nums text-ink">{stats.total}</p>
-        </UICard>
-        <UICard className="flex flex-col gap-1">
-          <p className="text-ui-callout text-ink-2">Chủ sở hữu & Quản lý</p>
-          <p className="text-ui-metric tabular-nums text-ink">
-            {stats.managers}
-          </p>
-        </UICard>
-        <UICard className="flex flex-col gap-1">
-          <p className="text-ui-callout text-ink-2">Thành viên thường</p>
-          <p className="text-ui-metric tabular-nums text-ink">
-            {stats.regular}
-          </p>
-        </UICard>
-      </div>
-
+    <div className="space-y-4">
       {/* Toolbar */}
       <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
         <div className="w-full max-w-md flex-1">
@@ -153,6 +133,9 @@ export function OrgMembersTab({
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
+          <span className="hidden text-ui-caption tabular-nums text-ink-2 md:inline">
+            {stats.total} thành viên ({stats.managers} quản lý)
+          </span>
           <Select
             size="sm"
             inlineLabel="Vai trò:"

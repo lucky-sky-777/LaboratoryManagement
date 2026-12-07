@@ -69,11 +69,11 @@ export function OrgRequestsTab({
   }, [requests, statusFilter]);
 
   return (
-    <div className="space-y-app-gap">
-      <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
+    <div className="space-y-4">
+      <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h2 className="text-ui-title-2 text-ink">
-            Yêu cầu gia nhập: {organizationName}
+            Yêu cầu gia nhập · {organizationName}
           </h2>
           <p className="mt-0.5 text-ui-callout text-ink-2">
             Phê duyệt hoặc theo dõi lịch sử yêu cầu xin tham gia tổ chức
@@ -85,7 +85,7 @@ export function OrgRequestsTab({
           icon="arrow_back"
           onClick={onBackToOverview}
         >
-          Về tổng quan
+          Tổng quan
         </Button>
       </div>
 

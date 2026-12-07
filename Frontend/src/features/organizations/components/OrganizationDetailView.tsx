@@ -10,12 +10,15 @@ import { EquipmentBorrowApi } from "../api/EquipmentBorrowApi";
 import { LaboratoryBookingApi } from "../api/LaboratoryBookingApi";
 import { MemberRoleDialog } from "./MemberRoleDialog";
 import { OrganizationLabsTab } from "./OrganizationLabsTab";
+import { OrgBookingsTab } from "./OrgBookingsTab";
 import { OrgEquipmentsTab } from "./OrgEquipmentsTab";
+import { OrgBorrowsTab } from "./OrgBorrowsTab";
 import { OrgOverviewTab } from "./OrgOverviewTab";
 import { OrgMembersTab } from "./OrgMembersTab";
 import { OrgRequestsTab } from "./OrgRequestsTab";
 import { OrgInvitesTab } from "./OrgInvitesTab";
 import { OrgSettingsTab } from "./OrgSettingsTab";
+import type { OrgNavCounts } from "../../home/components/Sidebar";
 import type {
   EquipmentBorrowResponse,
   EquipmentCategoryResponse,
@@ -28,9 +31,11 @@ import type {
   OrganizationRole,
   OrganizationUserResponse,
 } from "../types/OrganizationType";
+import { getRoleLabel } from "../types/OrganizationType";
 import type { OrganizationJoinRequestEntity } from "../../home/types/organization";
 import type { UserProfile } from "../../auth/types/AuthType";
 import {
+  Badge,
   Button,
   ConfirmDialog,
   Icon,
@@ -52,6 +57,7 @@ interface OrganizationDetailViewProps {
   currentUser: UserProfile | null;
   activeTab?: OrganizationDetailTab;
   onTabChange?: (tab: OrganizationDetailTab) => void;
+  onOrgCountsChange?: (counts: OrgNavCounts) => void;
   onBack: () => void;
   onShowToast: (message: string, type?: "success" | "error" | "info") => void;
   onRefreshOrg?: () => void;
@@ -65,6 +71,7 @@ export function OrganizationDetailView({
   currentUser,
   activeTab: controlledTab,
   onTabChange,
+  onOrgCountsChange,
   onBack,
   onShowToast,
   onRefreshOrg,
@@ -72,18 +79,7 @@ export function OrganizationDetailView({
 }: OrganizationDetailViewProps) {
   const [internalTab, setInternalTab] =
     useState<OrganizationDetailTab>("overview");
-  const rawActiveTab = controlledTab ?? internalTab;
-  const activeTab: OrganizationDetailTab =
-    rawActiveTab === "bookings"
-      ? "labs"
-      : rawActiveTab === "borrows"
-      ? "equipments"
-      : rawActiveTab;
-
-  const labsSubView: "list" | "bookings" =
-    rawActiveTab === "bookings" ? "bookings" : "list";
-  const equipmentsSubView: "list" | "borrows" =
-    rawActiveTab === "borrows" ? "borrows" : "list";
+  const activeTab = controlledTab ?? internalTab;
 
   const handleTabClick = (tab: OrganizationDetailTab) => {
     setInternalTab(tab);
@@ -542,12 +538,56 @@ export function OrganizationDetailView({
     [orgInvites]
   );
 
+  const pendingBookingsCount = useMemo(
+    () =>
+      bookings.filter(
+        (b) =>
+          b.status === "PENDING" ||
+          b.status === "APPROVED" ||
+          b.status === "IN_USE"
+      ).length,
+    [bookings]
+  );
+
+  const pendingBorrowsCount = useMemo(
+    () =>
+      borrows.filter(
+        (b) =>
+          b.status === "PENDING" ||
+          b.status === "APPROVED" ||
+          b.status === "HANDED_OVER" ||
+          b.status === "OVERDUE"
+      ).length,
+    [borrows]
+  );
+
+  useEffect(() => {
+    onOrgCountsChange?.({
+      labs: labs.length,
+      equipments: equipments.length,
+      members: members.length,
+      pendingRequests: pendingRequestsCount,
+      pendingInvites: pendingInvitesCount,
+      pendingBookings: pendingBookingsCount,
+      pendingBorrows: pendingBorrowsCount,
+    });
+  }, [
+    onOrgCountsChange,
+    labs.length,
+    equipments.length,
+    members.length,
+    pendingRequestsCount,
+    pendingInvitesCount,
+    pendingBookingsCount,
+    pendingBorrowsCount,
+  ]);
+
   const filteredOrgInvites = useMemo(() => {
     if (inviteStatusFilter === "ALL") return orgInvites;
     return orgInvites.filter((inv) => inv.status === inviteStatusFilter);
   }, [orgInvites, inviteStatusFilter]);
 
-  const tabs: Array<{
+  const mobileTabs: Array<{
     id: OrganizationDetailTab;
     label: string;
     icon: string;
@@ -557,15 +597,27 @@ export function OrganizationDetailView({
     { id: "overview", label: "Tổng quan", icon: "dashboard" },
     {
       id: "labs",
-      label: "Phòng thí nghiệm",
+      label: "Phòng lab",
       icon: "science",
       count: labs.length,
+    },
+    {
+      id: "bookings",
+      label: "Đặt phòng",
+      icon: "calendar_today",
+      count: pendingBookingsCount || undefined,
     },
     {
       id: "equipments",
       label: "Thiết bị",
       icon: "devices",
       count: equipments.length,
+    },
+    {
+      id: "borrows",
+      label: "Mượn TB",
+      icon: "swap_horiz",
+      count: pendingBorrowsCount || undefined,
     },
     {
       id: "members",
@@ -575,7 +627,7 @@ export function OrganizationDetailView({
     },
     {
       id: "requests",
-      label: "Yêu cầu gia nhập",
+      label: "Yêu cầu",
       icon: "how_to_reg",
       count: pendingRequestsCount || undefined,
       hidden: !canManage,
@@ -587,65 +639,59 @@ export function OrganizationDetailView({
       count: pendingInvitesCount || undefined,
       hidden: !canManage,
     },
-    {
-      id: "settings",
-      label: "Cài đặt",
-      icon: "settings",
-    },
+    { id: "settings", label: "Cài đặt", icon: "settings" },
   ];
 
   return (
-    <div className="space-y-6">
-      {/* Breadcrumb & Back Action */}
-      <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
-        <nav
-          aria-label="Breadcrumb"
-          className="flex flex-wrap items-center gap-1.5 text-ui-callout text-ink-2"
-        >
-          <button
-            type="button"
-            onClick={onBack}
-            className="inline-flex cursor-pointer items-center gap-1 font-medium text-accent-strong hover:underline"
-          >
-            <Icon name="arrow_back" size={15} />
-            <span>Tất cả tổ chức</span>
-          </button>
-          <Icon name="chevron_right" size={14} className="text-ink-3" />
-          {activeTab === "overview" ? (
-            <span className="max-w-[220px] truncate font-medium text-ink sm:max-w-md">
+    <div className="space-y-5">
+      {/* Compact Organization Context Header */}
+      <div className="flex flex-col justify-between gap-3 border-b border-hairline pb-4 sm:flex-row sm:items-center">
+        <div className="min-w-0 space-y-1">
+          <div className="flex flex-wrap items-center gap-2">
+            <h1 className="truncate text-ui-large-title text-ink">
               {organization.name}
-            </span>
-          ) : (
+            </h1>
             <button
               type="button"
-              onClick={() => handleTabClick("overview")}
-              className="max-w-[200px] cursor-pointer truncate font-medium text-accent-strong hover:underline sm:max-w-sm"
+              onClick={handleCopyCode}
+              title="Sao chép mã tham gia tổ chức"
+              className="inline-flex cursor-pointer items-center gap-1 rounded-ui-control border border-hairline-strong bg-surface px-2 py-0.5 font-mono text-ui-caption font-medium text-ink-2 transition-colors hover:bg-ink/[0.04] hover:text-ink"
             >
-              {organization.name}
+              <span>{organization.code}</span>
+              <Icon name="content_copy" size={12} className="text-ink-3" />
             </button>
+            <Badge
+              tone={organization.privacy === "PUBLIC" ? "info" : "neutral"}
+            >
+              {organization.privacy === "PUBLIC" ? "Công khai" : "Riêng tư"}
+            </Badge>
+            <Badge tone="brand">{getRoleLabel(organization.user_role)}</Badge>
+          </div>
+          {organization.description && (
+            <p className="line-clamp-1 text-ui-callout text-ink-2">
+              {organization.description}
+            </p>
           )}
-          {activeTab !== "overview" && (
-            <>
-              <Icon name="chevron_right" size={14} className="text-ink-3" />
-              <span className="font-medium text-ink">
-                {tabs.find((t) => t.id === activeTab)?.label}
-              </span>
-            </>
-          )}
-        </nav>
+        </div>
 
-        <Button variant="outlined" size="sm" icon="arrow_back" onClick={onBack}>
-          Quay lại danh sách
+        <Button
+          variant="outlined"
+          size="sm"
+          icon="arrow_back"
+          onClick={onBack}
+          className="shrink-0 self-start sm:self-center"
+        >
+          Tất cả tổ chức
         </Button>
       </div>
 
-      {/* Navigation Tabs */}
+      {/* Compact Horizontal Nav for Tablet / Mobile (< lg), hidden on desktop where Contextual Sidebar handles navigation */}
       <div
         role="tablist"
         aria-label="Mục quản lý tổ chức"
-        className="flex gap-1 overflow-x-auto border-b border-hairline"
+        className="flex gap-1 overflow-x-auto border-b border-hairline pb-1 lg:hidden"
       >
-        {tabs
+        {mobileTabs
           .filter((t) => !t.hidden)
           .map((t) => {
             const isSelected = activeTab === t.id;
@@ -657,27 +703,16 @@ export function OrganizationDetailView({
                 aria-selected={isSelected}
                 onClick={() => handleTabClick(t.id)}
                 className={cn(
-                  "inline-flex cursor-pointer items-center gap-2 whitespace-nowrap border-b-2 px-3.5 py-2.5 text-ui-body font-medium transition-colors duration-fast focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-strong",
+                  "inline-flex cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-ui-control px-2.5 py-1.5 text-ui-callout font-medium transition-colors duration-fast",
                   isSelected
-                    ? "border-accent-strong text-ink font-semibold"
-                    : "border-transparent text-ink-2 hover:text-ink"
+                    ? "bg-accent/[0.1] text-accent-strong font-semibold"
+                    : "text-ink-2 hover:bg-ink/[0.05] hover:text-ink"
                 )}
               >
-                <Icon
-                  name={t.icon}
-                  size={16}
-                  className={isSelected ? "text-accent-strong" : "text-ink-2"}
-                />
+                <Icon name={t.icon} size={15} />
                 <span>{t.label}</span>
                 {t.count !== undefined && (
-                  <span
-                    className={cn(
-                      "rounded-pill px-1.5 py-0.5 text-ui-caption tabular-nums leading-none",
-                      isSelected
-                        ? "bg-accent/[0.12] text-accent-strong"
-                        : "bg-ink/[0.06] text-ink-2"
-                    )}
-                  >
+                  <span className="rounded bg-ink/[0.06] px-1 py-0.5 text-ui-caption tabular-nums leading-none">
                     {t.count}
                   </span>
                 )}
@@ -686,15 +721,20 @@ export function OrganizationDetailView({
           })}
       </div>
 
-      {/* Tab Content */}
+      {/* Section Content */}
       {activeTab === "overview" && (
         <OrgOverviewTab
           organization={organization}
           membersCount={members.length}
           labsCount={labs.length}
+          equipmentsCount={equipments.length}
+          pendingTotalCount={
+            pendingBookingsCount + pendingBorrowsCount + pendingRequestsCount
+          }
           managersCount={stats.managers}
           regularCount={stats.regular}
           onCopyCode={handleCopyCode}
+          onNavigateTab={handleTabClick}
         />
       )}
 
@@ -706,15 +746,6 @@ export function OrganizationDetailView({
           loading={loadingLabs}
           error={labsError}
           canManageOrg={canManage}
-          bookings={bookings}
-          loadingBookings={loadingBookings}
-          bookingsError={bookingsError}
-          currentUser={currentUser}
-          canManageAnyBooking={canManageAnyLabOrOrg}
-          subView={labsSubView}
-          onSubViewChange={(next) =>
-            handleTabClick(next === "bookings" ? "bookings" : "labs")
-          }
           onRefresh={() => {
             setLoadingLabs(true);
             return fetchLabs();
@@ -730,6 +761,22 @@ export function OrganizationDetailView({
         />
       )}
 
+      {activeTab === "bookings" && (
+        <OrgBookingsTab
+          organizationId={organization.id}
+          labs={labs}
+          bookings={bookings}
+          loading={loadingBookings}
+          error={bookingsError}
+          currentUser={currentUser}
+          canManageAny={canManageAnyLabOrOrg}
+          onRefresh={async () => {
+            await fetchBookings();
+          }}
+          onShowToast={onShowToast}
+        />
+      )}
+
       {activeTab === "equipments" && (
         <OrgEquipmentsTab
           organizationId={organization.id}
@@ -738,15 +785,7 @@ export function OrganizationDetailView({
           equipments={equipments}
           loading={loadingEquipments}
           error={equipmentsError}
-          borrows={borrows}
-          loadingBorrows={loadingBorrows}
-          borrowsError={borrowsError}
           currentUser={currentUser}
-          canManageAnyBorrow={canManageAnyLabOrOrg}
-          subView={equipmentsSubView}
-          onSubViewChange={(next) =>
-            handleTabClick(next === "borrows" ? "borrows" : "equipments")
-          }
           selectedLabIdFilter={selectedLabIdFilter}
           onLabIdFilterChange={setSelectedLabIdFilter}
           onRefresh={async () => {
@@ -759,6 +798,24 @@ export function OrganizationDetailView({
             ]);
           }}
           onBorrowCreated={async () => {
+            await Promise.all([
+              fetchBorrows(),
+              fetchEquipmentsAndCategories(),
+            ]);
+          }}
+          onShowToast={onShowToast}
+        />
+      )}
+
+      {activeTab === "borrows" && (
+        <OrgBorrowsTab
+          organizationId={organization.id}
+          borrows={borrows}
+          loading={loadingBorrows}
+          error={borrowsError}
+          currentUser={currentUser}
+          canManageAny={canManageAnyLabOrOrg}
+          onRefresh={async () => {
             await Promise.all([
               fetchBorrows(),
               fetchEquipmentsAndCategories(),

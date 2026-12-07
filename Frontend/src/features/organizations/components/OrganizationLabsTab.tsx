@@ -1,18 +1,15 @@
 import { useMemo, useState } from "react";
-import { SearchField, SegmentedControl, UICard } from "@/components/lg";
+import { SearchField, UICard } from "@/components/lg";
 import { LaboratoryApi } from "../api/LaboratoryApi";
 import { CreateLaboratoryModal } from "./CreateLaboratoryModal";
 import { EditLaboratoryModal } from "./EditLaboratoryModal";
 import { LabManagersModal } from "./LabManagersModal";
 import { BookLaboratoryModal } from "./BookLaboratoryModal";
-import { OrgBookingsTab } from "./OrgBookingsTab";
 import type {
-  LaboratoryBookingResponse,
   LaboratoryResponse,
   LaboratoryStatus,
   OrganizationUserResponse,
 } from "../types/OrganizationType";
-import type { UserProfile } from "../../auth/types/AuthType";
 import {
   Avatar,
   Badge,
@@ -21,6 +18,7 @@ import {
   EmptyState,
   FilterChip,
   Icon,
+  IconButton,
   Spinner,
 } from "../../../components/ui";
 
@@ -31,13 +29,6 @@ interface OrganizationLabsTabProps {
   loading: boolean;
   error: string | null;
   canManageOrg: boolean;
-  bookings: LaboratoryBookingResponse[];
-  loadingBookings: boolean;
-  bookingsError: string | null;
-  currentUser: UserProfile | null;
-  canManageAnyBooking: boolean;
-  subView?: "list" | "bookings";
-  onSubViewChange?: (subView: "list" | "bookings") => void;
   onRefresh: () => Promise<void> | void;
   onRefreshBookings: () => Promise<void> | void;
   onOpenEquipments?: (labId: number) => void;
@@ -51,27 +42,11 @@ export function OrganizationLabsTab({
   loading,
   error,
   canManageOrg,
-  bookings,
-  loadingBookings,
-  bookingsError,
-  currentUser,
-  canManageAnyBooking,
-  subView,
-  onSubViewChange,
   onRefresh,
   onRefreshBookings,
   onOpenEquipments,
   onShowToast,
 }: OrganizationLabsTabProps) {
-  const [internalSubView, setInternalSubView] = useState<"list" | "bookings">(
-    "list"
-  );
-  const activeSubView = subView ?? internalSubView;
-  const setSubView = (next: "list" | "bookings") => {
-    setInternalSubView(next);
-    onSubViewChange?.(next);
-  };
-
   const [searchQuery, setSearchQuery] = useState("");
   const [statusFilter, setStatusFilter] = useState<LaboratoryStatus | "ALL">(
     "ALL"
@@ -90,17 +65,6 @@ export function OrganizationLabsTab({
   const managingLab = useMemo(
     () => labs.find((l) => l.id === managingLabId) ?? null,
     [labs, managingLabId]
-  );
-
-  const activeBookingsCount = useMemo(
-    () =>
-      bookings.filter(
-        (b) =>
-          b.status === "PENDING" ||
-          b.status === "APPROVED" ||
-          b.status === "IN_USE"
-      ).length,
-    [bookings]
   );
 
   const stats = useMemo(() => {
@@ -189,355 +153,406 @@ export function OrganizationLabsTab({
   };
 
   return (
-    <div className="space-y-app-gap">
-      {/* Sub-view Switcher: Danh sách phòng | Mượn phòng */}
-      <SegmentedControl<"list" | "bookings">
-        aria-label="Chế độ xem phòng thí nghiệm"
-        size="sm"
-        value={activeSubView}
-        onChange={setSubView}
-        options={[
-          { value: "list", label: `Danh sách phòng (${labs.length})` },
-          {
-            value: "bookings",
-            label:
-              activeBookingsCount > 0
-                ? `Mượn phòng (${activeBookingsCount})`
-                : "Mượn phòng",
-          },
-        ]}
-      />
-
-      {activeSubView === "bookings" ? (
-        <OrgBookingsTab
-          organizationId={organizationId}
-          labs={labs}
-          bookings={bookings}
-          loading={loadingBookings}
-          error={bookingsError}
-          currentUser={currentUser}
-          canManageAny={canManageAnyBooking}
-          onRefresh={onRefreshBookings}
-          onShowToast={onShowToast}
-        />
-      ) : (
-        <>
-          {/* Stats Row */}
-          <div className="grid grid-cols-1 gap-app-gap sm:grid-cols-3">
-            <UICard className="flex flex-col gap-1">
-              <p className="text-ui-callout text-ink-2">
-                Tổng số phòng thí nghiệm
-              </p>
-              <p className="text-ui-metric tabular-nums text-ink">
-                {stats.total}
-              </p>
-            </UICard>
-            <UICard className="flex flex-col gap-1">
-              <p className="text-ui-callout text-ink-2">Đang hoạt động</p>
-              <p className="text-ui-metric tabular-nums text-ink">
-                {stats.active}
-              </p>
-            </UICard>
-            <UICard className="flex flex-col gap-1">
-              <p className="text-ui-callout text-ink-2">Tạm ngưng</p>
-              <p className="text-ui-metric tabular-nums text-ink">
-                {stats.inactive}
-              </p>
-            </UICard>
+    <div className="space-y-4">
+      {/* Toolbar */}
+      <div className="flex flex-col justify-between gap-3 lg:flex-row lg:items-center">
+        <div className="flex flex-1 flex-col items-stretch gap-2.5 sm:flex-row sm:items-center">
+          <div className="max-w-sm flex-1">
+            <SearchField
+              value={searchQuery}
+              onChange={setSearchQuery}
+              placeholder="Tìm tên phòng, vị trí hoặc mô tả…"
+            />
           </div>
 
-          {/* Toolbar */}
-          <div className="flex flex-col justify-between gap-3 lg:flex-row lg:items-center">
-            <div className="flex flex-1 flex-col items-stretch gap-3 sm:flex-row sm:items-center">
-              <div className="flex-1 max-w-md">
-                <SearchField
-                  value={searchQuery}
-                  onChange={setSearchQuery}
-                  placeholder="Tìm theo tên, vị trí hoặc mô tả phòng…"
-                />
-              </div>
-
-              <div className="flex flex-wrap items-center gap-2">
-                <FilterChip
-                  label={`Tất cả (${stats.total})`}
-                  selected={statusFilter === "ALL"}
-                  onClick={() => setStatusFilter("ALL")}
-                />
-                <FilterChip
-                  label={`Đang hoạt động (${stats.active})`}
-                  selected={statusFilter === "ACTIVE"}
-                  onClick={() => setStatusFilter("ACTIVE")}
-                />
-                <FilterChip
-                  label={`Tạm ngưng (${stats.inactive})`}
-                  selected={statusFilter === "INACTIVE"}
-                  onClick={() => setStatusFilter("INACTIVE")}
-                />
-              </div>
-            </div>
-
-            {canManageOrg && (
-              <div className="shrink-0">
-                <Button
-                  variant="filled"
-                  size="sm"
-                  icon="add"
-                  onClick={handleOpenCreate}
-                >
-                  Thêm phòng thí nghiệm
-                </Button>
-              </div>
-            )}
+          <div className="flex flex-wrap items-center gap-1.5">
+            <FilterChip
+              label={`Tất cả (${stats.total})`}
+              selected={statusFilter === "ALL"}
+              onClick={() => setStatusFilter("ALL")}
+            />
+            <FilterChip
+              label={`Hoạt động (${stats.active})`}
+              selected={statusFilter === "ACTIVE"}
+              onClick={() => setStatusFilter("ACTIVE")}
+            />
+            <FilterChip
+              label={`Tạm ngưng (${stats.inactive})`}
+              selected={statusFilter === "INACTIVE"}
+              onClick={() => setStatusFilter("INACTIVE")}
+            />
           </div>
+        </div>
 
-          {/* Content Area */}
-          <UICard padded={false}>
-            {loading ? (
-              <div className="flex flex-col items-center justify-center space-y-3 py-16 text-ink-2">
-                <Spinner size="lg" className="text-accent-strong" />
-                <p className="text-ui-body font-medium">
-                  Đang tải danh sách phòng thí nghiệm…
-                </p>
-              </div>
-            ) : error ? (
-              <EmptyState
-                icon="error"
-                tone="danger"
-                title="Không thể tải danh sách phòng thí nghiệm"
-                description={error}
-                actions={
-                  <Button
-                    variant="outlined"
-                    size="sm"
-                    onClick={() => onRefresh()}
-                  >
-                    Thử lại
-                  </Button>
-                }
-              />
-            ) : filteredLabs.length > 0 ? (
-              <div className="divide-y divide-hairline">
-                {filteredLabs.map((lab) => {
-                  const isActive = lab.status === "ACTIVE";
-                  const isToggling = togglingId === lab.id;
-                  const isDeleting = deletingId === lab.id;
-                  const isBusy = isToggling || isDeleting;
-                  const canEditLab = Boolean(canManageOrg || lab.can_manage);
-                  const managers = lab.managers ?? [];
+        {canManageOrg && (
+          <div className="shrink-0">
+            <Button
+              variant="filled"
+              size="sm"
+              icon="add"
+              onClick={handleOpenCreate}
+            >
+              Thêm phòng thí nghiệm
+            </Button>
+          </div>
+        )}
+      </div>
 
-                  return (
-                    <article
-                      key={lab.id}
-                      className="flex flex-col justify-between gap-4 p-card-ui lg:flex-row lg:items-center"
-                    >
-                      <div className="min-w-0 flex-1 space-y-2">
-                        <div className="flex flex-wrap items-center gap-2.5">
-                          <Icon
-                            name="science"
-                            size={18}
-                            className="shrink-0 text-ink-2"
-                          />
-                          <h3 className="text-ui-title-3 leading-snug text-ink break-words">
-                            {lab.name}
-                          </h3>
-                          <Badge
-                            tone={isActive ? "success" : "neutral"}
-                            icon={isActive ? "check_circle" : "error"}
-                          >
-                            {isActive ? "Hoạt động" : "Tạm ngưng"}
-                          </Badge>
-                          {lab.location ? (
-                            <span className="inline-flex min-w-0 items-center gap-1 text-ui-subhead text-ink-2">
-                              <Icon
-                                name="pin"
-                                size={13}
-                                className="shrink-0 text-ink-3"
-                              />
-                              <span className="truncate">{lab.location}</span>
+      {/* Content Area */}
+      <UICard padded={false}>
+        {loading ? (
+          <div className="flex flex-col items-center justify-center space-y-3 py-16 text-ink-2">
+            <Spinner size="lg" className="text-accent-strong" />
+            <p className="text-ui-body font-medium">
+              Đang tải danh sách phòng thí nghiệm…
+            </p>
+          </div>
+        ) : error ? (
+          <EmptyState
+            icon="error"
+            tone="danger"
+            title="Không thể tải danh sách phòng thí nghiệm"
+            description={error}
+            actions={
+              <Button variant="outlined" size="sm" onClick={() => onRefresh()}>
+                Thử lại
+              </Button>
+            }
+          />
+        ) : filteredLabs.length > 0 ? (
+          <>
+            {/* Desktop Table */}
+            <div className="hidden md:block lg-table__scroll">
+              <table className="lg-table">
+                <caption className="sr-only">
+                  Danh sách phòng thí nghiệm trong tổ chức
+                </caption>
+                <thead>
+                  <tr>
+                    <th scope="col">Phòng thí nghiệm</th>
+                    <th scope="col">Vị trí</th>
+                    <th scope="col">Phụ trách</th>
+                    <th scope="col">Trạng thái</th>
+                    <th scope="col" data-align="end">
+                      Thao tác
+                    </th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {filteredLabs.map((lab) => {
+                    const isActive = lab.status === "ACTIVE";
+                    const isToggling = togglingId === lab.id;
+                    const isDeleting = deletingId === lab.id;
+                    const isBusy = isToggling || isDeleting;
+                    const canEditLab = Boolean(canManageOrg || lab.can_manage);
+                    const managers = lab.managers ?? [];
+
+                    return (
+                      <tr key={lab.id}>
+                        <td className="!whitespace-normal py-3 max-w-xs">
+                          <div className="flex items-center gap-2">
+                            <Icon
+                              name="science"
+                              size={16}
+                              className="shrink-0 text-ink-3"
+                            />
+                            <span className="font-medium text-ink">
+                              {lab.name}
                             </span>
-                          ) : (
-                            <span className="text-ui-subhead text-ink-3">
-                              Chưa cập nhật vị trí
-                            </span>
+                          </div>
+                          {lab.description && (
+                            <p className="mt-0.5 line-clamp-1 text-ui-caption text-ink-2">
+                              {lab.description}
+                            </p>
                           )}
-                        </div>
-
-                        {lab.description && (
-                          <p className="line-clamp-2 text-ui-callout leading-relaxed text-ink-2">
-                            {lab.description}
-                          </p>
-                        )}
-
-                        {/* Assigned Lab Managers & Metadata */}
-                        <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5 text-ui-subhead text-ink-2">
+                        </td>
+                        <td className="!whitespace-normal py-3 text-ui-callout text-ink-2">
+                          {lab.location || (
+                            <span className="text-ink-3">Chưa cập nhật</span>
+                          )}
+                        </td>
+                        <td className="!whitespace-normal py-3">
                           <div className="flex flex-wrap items-center gap-1.5">
-                            <span className="font-medium">
-                              Phụ trách ({managers.length}):
-                            </span>
                             {managers.length > 0 ? (
                               <>
-                                {managers.slice(0, 3).map((mgr) => (
+                                {managers.slice(0, 2).map((mgr) => (
                                   <span
                                     key={mgr.id}
-                                    className="inline-flex items-center gap-1 rounded-pill bg-ink/[0.05] px-2 py-0.5 text-ui-caption text-ink"
+                                    className="inline-flex items-center gap-1 rounded bg-canvas-subtle px-1.5 py-0.5 text-ui-caption text-ink"
                                   >
                                     <Avatar
                                       src={mgr.avatar_url}
                                       name={mgr.display_name || mgr.username}
                                       size="xs"
                                     />
-                                    <span className="max-w-[110px] truncate">
+                                    <span className="max-w-[90px] truncate">
                                       {mgr.display_name || mgr.username}
                                     </span>
                                   </span>
                                 ))}
-                                {managers.length > 3 && (
-                                  <span>+{managers.length - 3}</span>
+                                {managers.length > 2 && (
+                                  <span className="text-ui-caption text-ink-2">
+                                    +{managers.length - 2}
+                                  </span>
                                 )}
                               </>
                             ) : (
-                              <span>Quản lý tổ chức phụ trách chung</span>
+                              <span className="text-ui-caption text-ink-3">
+                                Quản lý tổ chức
+                              </span>
                             )}
                             {canManageOrg && (
                               <button
                                 type="button"
                                 onClick={() => setManagingLabId(lab.id)}
-                                className="ml-1 cursor-pointer font-medium text-accent-strong hover:underline"
+                                className="cursor-pointer text-ui-caption font-medium text-accent-strong hover:underline"
                               >
                                 Phân công
                               </button>
                             )}
                           </div>
+                        </td>
+                        <td>
+                          <Badge
+                            tone={isActive ? "success" : "neutral"}
+                            icon={isActive ? "check_circle" : "error"}
+                          >
+                            {isActive ? "Hoạt động" : "Tạm ngưng"}
+                          </Badge>
+                        </td>
+                        <td data-align="end">
+                          <div className="inline-flex items-center gap-1">
+                            <Button
+                              variant="filled"
+                              size="sm"
+                              icon="calendar_today"
+                              disabled={!isActive || isBusy}
+                              title={
+                                !isActive
+                                  ? "Phòng thí nghiệm đang tạm ngưng"
+                                  : undefined
+                              }
+                              onClick={() => setBookingLab(lab)}
+                            >
+                              Đặt phòng
+                            </Button>
+                            {onOpenEquipments && (
+                              <Button
+                                variant="outlined"
+                                size="sm"
+                                icon="devices"
+                                onClick={() => onOpenEquipments(lab.id)}
+                              >
+                                Thiết bị
+                              </Button>
+                            )}
+                            {canEditLab && (
+                              <>
+                                <Button
+                                  variant="text"
+                                  size="sm"
+                                  loading={isToggling}
+                                  disabled={isBusy}
+                                  onClick={() => handleToggleStatus(lab)}
+                                >
+                                  {isActive ? "Ngưng" : "Mở"}
+                                </Button>
+                                <IconButton
+                                  icon="edit"
+                                  size="sm"
+                                  disabled={isBusy}
+                                  onClick={() => handleOpenEdit(lab)}
+                                  ariaLabel={`Sửa ${lab.name}`}
+                                  title="Chỉnh sửa phòng"
+                                />
+                                {canManageOrg && (
+                                  <IconButton
+                                    icon="delete"
+                                    size="sm"
+                                    disabled={isBusy}
+                                    onClick={() => setLabToDelete(lab)}
+                                    ariaLabel={`Xóa ${lab.name}`}
+                                    title="Xóa phòng"
+                                    className="text-danger-text hover:bg-danger/[0.12]"
+                                  />
+                                )}
+                              </>
+                            )}
+                          </div>
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
 
-                          <span aria-hidden="true">·</span>
+            {/* Mobile List */}
+            <div className="divide-y divide-hairline md:hidden">
+              {filteredLabs.map((lab) => {
+                const isActive = lab.status === "ACTIVE";
+                const isToggling = togglingId === lab.id;
+                const isDeleting = deletingId === lab.id;
+                const isBusy = isToggling || isDeleting;
+                const canEditLab = Boolean(canManageOrg || lab.can_manage);
+                const managers = lab.managers ?? [];
 
-                          <span className="inline-flex min-w-0 items-center gap-1 truncate">
-                            <Icon name="person" size={13} className="shrink-0" />
-                            <span className="truncate">
-                              {lab.creator_display_name ||
-                                lab.creator_username ||
-                                "Quản lý"}
-                            </span>
-                          </span>
-
-                          <span className="inline-flex shrink-0 items-center gap-1 tabular-nums">
-                            <Icon name="calendar_today" size={13} />
-                            <span>
-                              {new Date(lab.created_at).toLocaleDateString(
-                                "vi-VN"
-                              )}
-                            </span>
-                          </span>
+                return (
+                  <article key={lab.id} className="space-y-3 p-card-ui">
+                    <div className="space-y-1.5">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <div className="flex items-center gap-2">
+                          <Icon
+                            name="science"
+                            size={17}
+                            className="shrink-0 text-ink-2"
+                          />
+                          <h3 className="text-ui-headline text-ink">
+                            {lab.name}
+                          </h3>
                         </div>
+                        <Badge
+                          tone={isActive ? "success" : "neutral"}
+                          icon={isActive ? "check_circle" : "error"}
+                        >
+                          {isActive ? "Hoạt động" : "Tạm ngưng"}
+                        </Badge>
                       </div>
 
-                      <div className="flex shrink-0 flex-wrap items-center gap-1.5">
+                      {lab.location && (
+                        <div className="flex items-center gap-1 text-ui-caption text-ink-2">
+                          <Icon name="pin" size={12} className="text-ink-3" />
+                          <span>{lab.location}</span>
+                        </div>
+                      )}
+
+                      {lab.description && (
+                        <p className="line-clamp-2 text-ui-callout text-ink-2">
+                          {lab.description}
+                        </p>
+                      )}
+
+                      <div className="flex flex-wrap items-center gap-1.5 text-ui-caption text-ink-2">
+                        <span>Phụ trách:</span>
+                        {managers.length > 0 ? (
+                          managers
+                            .slice(0, 2)
+                            .map((m) => m.display_name || m.username)
+                            .join(", ")
+                        ) : (
+                          <span>Quản lý tổ chức</span>
+                        )}
+                        {canManageOrg && (
+                          <button
+                            type="button"
+                            onClick={() => setManagingLabId(lab.id)}
+                            className="ml-1 cursor-pointer font-medium text-accent-strong hover:underline"
+                          >
+                            Phân công
+                          </button>
+                        )}
+                      </div>
+                    </div>
+
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <Button
+                        variant="filled"
+                        size="sm"
+                        icon="calendar_today"
+                        disabled={!isActive || isBusy}
+                        onClick={() => setBookingLab(lab)}
+                      >
+                        Đặt phòng
+                      </Button>
+                      {onOpenEquipments && (
                         <Button
-                          variant="filled"
+                          variant="outlined"
                           size="sm"
-                          icon="calendar_today"
-                          disabled={!isActive || isBusy}
-                          title={
-                            !isActive
-                              ? "Phòng thí nghiệm đang tạm ngưng"
-                              : undefined
-                          }
-                          onClick={() => setBookingLab(lab)}
+                          icon="devices"
+                          onClick={() => onOpenEquipments(lab.id)}
                         >
-                          Mượn phòng
+                          Thiết bị
                         </Button>
-                        {onOpenEquipments && (
+                      )}
+                      {canEditLab && (
+                        <>
                           <Button
                             variant="outlined"
                             size="sm"
-                            icon="devices"
-                            onClick={() => onOpenEquipments(lab.id)}
+                            loading={isToggling}
+                            disabled={isBusy}
+                            onClick={() => handleToggleStatus(lab)}
                           >
-                            Thiết bị
+                            {isActive ? "Tạm ngưng" : "Kích hoạt"}
                           </Button>
-                        )}
-                        {canEditLab && (
-                          <>
-                            <Button
-                              variant="outlined"
+                          <IconButton
+                            icon="edit"
+                            size="sm"
+                            disabled={isBusy}
+                            onClick={() => handleOpenEdit(lab)}
+                            ariaLabel={`Sửa ${lab.name}`}
+                          />
+                          {canManageOrg && (
+                            <IconButton
+                              icon="delete"
                               size="sm"
-                              loading={isToggling}
                               disabled={isBusy}
-                              onClick={() => handleToggleStatus(lab)}
-                            >
-                              {isActive ? "Tạm ngưng" : "Kích hoạt"}
-                            </Button>
-                            <Button
-                              variant="text"
-                              size="sm"
-                              icon="edit"
-                              disabled={isBusy}
-                              onClick={() => handleOpenEdit(lab)}
-                            >
-                              Sửa
-                            </Button>
-                            {canManageOrg && (
-                              <Button
-                                variant="danger-text"
-                                size="sm"
-                                icon="delete"
-                                loading={isDeleting}
-                                disabled={isBusy}
-                                onClick={() => setLabToDelete(lab)}
-                              >
-                                Xóa
-                              </Button>
-                            )}
-                          </>
-                        )}
-                      </div>
-                    </article>
-                  );
-                })}
-              </div>
-            ) : (
-              <EmptyState
-                icon={labs.length === 0 ? "science" : "search_off"}
-                title={
-                  labs.length === 0
-                    ? "Chưa có phòng thí nghiệm nào"
-                    : "Không tìm thấy phòng thí nghiệm phù hợp"
-                }
-                description={
-                  labs.length === 0
-                    ? canManageOrg
-                      ? "Tổ chức chưa có phòng thí nghiệm trực thuộc. Hãy tạo phòng thí nghiệm đầu tiên để bắt đầu quản lý."
-                      : "Tổ chức hiện chưa có phòng thí nghiệm nào được khai báo."
-                    : "Không có phòng thí nghiệm nào khớp với từ khóa hoặc bộ lọc trạng thái hiện tại."
-                }
-                actions={
-                  labs.length > 0 ? (
-                    <Button
-                      variant="outlined"
-                      size="sm"
-                      onClick={() => {
-                        setSearchQuery("");
-                        setStatusFilter("ALL");
-                      }}
-                    >
-                      Xóa bộ lọc
-                    </Button>
-                  ) : canManageOrg ? (
-                    <Button
-                      variant="filled"
-                      size="sm"
-                      icon="add"
-                      onClick={handleOpenCreate}
-                    >
-                      Thêm phòng thí nghiệm đầu tiên
-                    </Button>
-                  ) : null
-                }
-              />
-            )}
-          </UICard>
+                              onClick={() => setLabToDelete(lab)}
+                              ariaLabel={`Xóa ${lab.name}`}
+                              className="text-danger-text hover:bg-danger/[0.12]"
+                            />
+                          )}
+                        </>
+                      )}
+                    </div>
+                  </article>
+                );
+              })}
+            </div>
+          </>
+        ) : (
+          <EmptyState
+            icon={labs.length === 0 ? "science" : "search_off"}
+            title={
+              labs.length === 0
+                ? "Chưa có phòng thí nghiệm nào"
+                : "Không tìm thấy phòng thí nghiệm phù hợp"
+            }
+            description={
+              labs.length === 0
+                ? canManageOrg
+                  ? "Tổ chức chưa có phòng thí nghiệm trực thuộc. Hãy tạo phòng thí nghiệm đầu tiên để bắt đầu quản lý."
+                  : "Tổ chức hiện chưa có phòng thí nghiệm nào được khai báo."
+                : "Không có phòng thí nghiệm nào khớp với từ khóa hoặc bộ lọc trạng thái hiện tại."
+            }
+            actions={
+              labs.length > 0 ? (
+                <Button
+                  variant="outlined"
+                  size="sm"
+                  onClick={() => {
+                    setSearchQuery("");
+                    setStatusFilter("ALL");
+                  }}
+                >
+                  Xóa bộ lọc
+                </Button>
+              ) : canManageOrg ? (
+                <Button
+                  variant="filled"
+                  size="sm"
+                  icon="add"
+                  onClick={handleOpenCreate}
+                >
+                  Thêm phòng thí nghiệm đầu tiên
+                </Button>
+              ) : null
+            }
+          />
+        )}
+      </UICard>
 
-          {/* Create / Edit Modals */}
+      {/* Create / Edit Modals */}
       {isCreateOpen && (
         <CreateLaboratoryModal
           isOpen={isCreateOpen}
@@ -558,7 +573,6 @@ export function OrganizationLabsTab({
         />
       )}
 
-      {/* Assign Lab Managers Modal */}
       <LabManagersModal
         isOpen={Boolean(managingLab)}
         organizationId={organizationId}
@@ -581,7 +595,6 @@ export function OrganizationLabsTab({
         />
       )}
 
-      {/* Delete Confirmation */}
       <ConfirmDialog
         isOpen={Boolean(labToDelete)}
         onClose={() => setLabToDelete(null)}
@@ -594,8 +607,6 @@ export function OrganizationLabsTab({
         tone="danger"
         loading={labToDelete !== null && deletingId === labToDelete.id}
       />
-        </>
-      )}
     </div>
   );
 }

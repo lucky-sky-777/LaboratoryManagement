@@ -40,6 +40,12 @@ import {
   ArrowDownTrayIcon,
   Squares2X2Icon,
   RectangleStackIcon,
+  BeakerIcon,
+  QrCodeIcon,
+  BuildingOffice2Icon,
+  ShieldCheckIcon,
+  ArrowsRightLeftIcon,
+  ClockIcon,
 } from "@heroicons/react/24/outline";
 import { PlayIcon } from "@heroicons/react/24/solid";
 
@@ -117,3 +123,9 @@ export const Info = wrap(InformationCircleIcon, "Info");
 export const Warning = wrap(ExclamationTriangleIcon, "Warning");
 export const Success = wrap(CheckCircleIcon, "Success");
 export const Error = wrap(XCircleIcon, "Error");
+export const Beaker = wrap(BeakerIcon, "Beaker");
+export const QrCode = wrap(QrCodeIcon, "QrCode");
+export const Building = wrap(BuildingOffice2Icon, "Building");
+export const ShieldCheck = wrap(ShieldCheckIcon, "ShieldCheck");
+export const Transfer = wrap(ArrowsRightLeftIcon, "Transfer");
+export const Clock = wrap(ClockIcon, "Clock");

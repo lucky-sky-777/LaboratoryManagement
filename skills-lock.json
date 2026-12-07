@@ -147,6 +147,13 @@
       "source": "tammo1007/ui-design-minimal",
       "sourceType": "github"
     },
+    "ui-ux": {
+      "commit": "4c2ea06aa2aba5465a0f088228283f34fc9dae5b",
+      "computedHash": "27e3f35075f3daca0032ba5af10d0663f72d4fe8db08571d40ec76ab4e8b8425",
+      "skillPath": "skills/design-ux/ui-ux/SKILL.md",
+      "source": "Emmraan/agent-skills",
+      "sourceType": "github"
+    },
     "vercel-react-best-practices": {
       "commit": "5a37a6329fbad3666c3207392a6a7c0110e92efb",
       "computedHash": "7991ed4fbecdac23f47c1a40c243e00a212a9e7f3604db93959b3ae11dffe299",

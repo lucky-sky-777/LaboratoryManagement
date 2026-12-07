@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { UICard } from "@/components/lg";
+import { SearchField, SegmentedControl, UICard } from "@/components/lg";
 import { EquipmentBorrowApi } from "../api/EquipmentBorrowApi";
 import {
   getBorrowStatusMeta,
@@ -11,6 +11,7 @@ import {
   Button,
   EmptyState,
   FilterChip,
+  PageHeader,
   Spinner,
 } from "../../../components/ui";
 
@@ -18,6 +19,7 @@ interface MyBorrowsViewProps {
   borrows: EquipmentBorrowResponse[];
   isLoading: boolean;
   onBack: () => void;
+  onSwitchTab?: (tab: "borrows" | "bookings") => void;
   onRefresh: () => Promise<void> | void;
   onOpenOrgBorrows: (orgId: number) => void;
   onShowToast: (message: string, type?: "success" | "error" | "info") => void;
@@ -41,6 +43,7 @@ export function MyBorrowsView({
   borrows,
   isLoading,
   onBack,
+  onSwitchTab,
   onRefresh,
   onOpenOrgBorrows,
   onShowToast,
@@ -48,6 +51,7 @@ export function MyBorrowsView({
   const [statusFilter, setStatusFilter] = useState<
     EquipmentBorrowStatus | "ALL"
   >("ALL");
+  const [searchQuery, setSearchQuery] = useState("");
   const [cancellingId, setCancellingId] = useState<number | null>(null);
   const [nowMs, setNowMs] = useState(() => Date.now());
 
@@ -57,16 +61,27 @@ export function MyBorrowsView({
   }, []);
 
   const filteredBorrows = useMemo(() => {
-    if (statusFilter === "ALL") return borrows;
-    return borrows.filter((b) => b.status === statusFilter);
-  }, [borrows, statusFilter]);
+    const q = searchQuery.trim().toLowerCase();
+    return borrows.filter((b) => {
+      if (statusFilter !== "ALL" && b.status !== statusFilter) return false;
+      if (!q) return true;
+      return (
+        b.equipment_name.toLowerCase().includes(q) ||
+        b.organization_name.toLowerCase().includes(q) ||
+        b.laboratory_name.toLowerCase().includes(q)
+      );
+    });
+  }, [borrows, statusFilter, searchQuery]);
 
   const handleCancel = async (b: EquipmentBorrowResponse) => {
     setCancellingId(b.id);
     try {
       const res = await EquipmentBorrowApi.cancel(b.organization_id, b.id);
       if (res.success) {
-        onShowToast(`Đã hủy yêu cầu mượn thiết bị "${b.equipment_name}".`, "info");
+        onShowToast(
+          `Đã hủy yêu cầu mượn thiết bị "${b.equipment_name}".`,
+          "info"
+        );
         await onRefresh();
       } else {
         onShowToast(res.message || "Hủy yêu cầu thất bại.", "error");
@@ -82,37 +97,63 @@ export function MyBorrowsView({
   };
 
   return (
-    <div className="space-y-6">
-      <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
-        <div>
-          <h1 className="text-ui-large-title text-ink">
-            Phiếu mượn thiết bị của tôi
-          </h1>
-          <p className="mt-1 text-ui-callout text-ink-2">
-            Theo dõi toàn bộ yêu cầu mượn, bàn giao và hoàn trả thiết bị tại các tổ chức
-          </p>
-        </div>
-        <Button variant="outlined" size="sm" icon="arrow_back" onClick={onBack}>
-          Về danh sách tổ chức
-        </Button>
-      </div>
-
-      <div className="space-y-app-gap">
-        <div className="flex flex-wrap items-center gap-2">
-          {STATUS_FILTERS.map((f) => {
-            const count =
-              f.value === "ALL"
-                ? borrows.length
-                : borrows.filter((b) => b.status === f.value).length;
-            return (
-              <FilterChip
-                key={f.value}
-                label={`${f.label} (${count})`}
-                selected={statusFilter === f.value}
-                onClick={() => setStatusFilter(f.value)}
+    <div className="space-y-5">
+      <PageHeader
+        title="Hoạt động của tôi"
+        description="Theo dõi toàn bộ phiếu mượn thiết bị và lịch đặt phòng thí nghiệm trên các tổ chức"
+        actions={
+          <div className="flex flex-wrap items-center gap-2">
+            {onSwitchTab && (
+              <SegmentedControl<"borrows" | "bookings">
+                aria-label="Chuyển loại phiếu hoạt động"
+                size="sm"
+                value="borrows"
+                onChange={(val) => onSwitchTab(val)}
+                options={[
+                  { value: "borrows", label: "Mượn thiết bị" },
+                  { value: "bookings", label: "Đặt phòng lab" },
+                ]}
               />
-            );
-          })}
+            )}
+            <Button
+              variant="outlined"
+              size="sm"
+              icon="arrow_back"
+              onClick={onBack}
+            >
+              Tổng quan
+            </Button>
+          </div>
+        }
+      />
+
+      <div className="space-y-3">
+        <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+          <div className="flex flex-wrap items-center gap-1.5">
+            {STATUS_FILTERS.map((f) => {
+              const count =
+                f.value === "ALL"
+                  ? borrows.length
+                  : borrows.filter((b) => b.status === f.value).length;
+              if (f.value !== "ALL" && count === 0) return null;
+              return (
+                <FilterChip
+                  key={f.value}
+                  label={`${f.label} (${count})`}
+                  selected={statusFilter === f.value}
+                  onClick={() => setStatusFilter(f.value)}
+                />
+              );
+            })}
+          </div>
+
+          <div className="w-full sm:w-64">
+            <SearchField
+              value={searchQuery}
+              onChange={setSearchQuery}
+              placeholder="Tìm thiết bị, phòng, tổ chức…"
+            />
+          </div>
         </div>
 
         <UICard padded={false}>
@@ -124,92 +165,189 @@ export function MyBorrowsView({
               </span>
             </div>
           ) : filteredBorrows.length > 0 ? (
-            <div className="divide-y divide-hairline">
-              {filteredBorrows.map((b) => {
-                const badge = getBorrowStatusMeta(b.status);
-                const canCancel =
-                  b.status === "PENDING" ||
-                  (b.status === "APPROVED" &&
-                    new Date(b.start_at).getTime() > nowMs);
+            <>
+              {/* Desktop Table */}
+              <div className="hidden md:block lg-table__scroll">
+                <table className="lg-table">
+                  <caption className="sr-only">
+                    Danh sách phiếu mượn thiết bị của tôi
+                  </caption>
+                  <thead>
+                    <tr>
+                      <th scope="col">Thiết bị</th>
+                      <th scope="col">Tổ chức / Phòng</th>
+                      <th scope="col" data-align="end">
+                        Số lượng
+                      </th>
+                      <th scope="col">Thời gian mượn</th>
+                      <th scope="col">Trạng thái</th>
+                      <th scope="col" data-align="end">
+                        Thao tác
+                      </th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {filteredBorrows.map((b) => {
+                      const badge = getBorrowStatusMeta(b.status);
+                      const canCancel =
+                        b.status === "PENDING" ||
+                        (b.status === "APPROVED" &&
+                          new Date(b.start_at).getTime() > nowMs);
 
-                return (
-                  <div
-                    key={b.id}
-                    className="flex flex-col justify-between gap-4 p-card-ui sm:flex-row sm:items-center"
-                  >
-                    <div className="min-w-0 flex-1 space-y-1">
-                      <div className="flex flex-wrap items-center gap-2">
+                      return (
+                        <tr key={b.id}>
+                          <td className="!whitespace-normal py-2.5">
+                            <div className="font-medium text-ink">
+                              {b.equipment_name}
+                            </div>
+                            {b.status === "REJECTED" && b.reject_reason && (
+                              <div className="mt-0.5 text-ui-caption text-danger-text">
+                                Từ chối: {b.reject_reason}
+                              </div>
+                            )}
+                          </td>
+                          <td className="!whitespace-normal py-2.5">
+                            <button
+                              type="button"
+                              onClick={() => onOpenOrgBorrows(b.organization_id)}
+                              className="cursor-pointer font-medium text-accent-strong hover:underline"
+                            >
+                              {b.organization_name}
+                            </button>
+                            <div className="text-ui-caption text-ink-2">
+                              {b.laboratory_name}
+                            </div>
+                          </td>
+                          <td data-align="end" className="tabular-nums font-medium">
+                            {b.quantity}
+                          </td>
+                          <td className="tabular-nums text-ui-callout text-ink-2">
+                            <div>
+                              {new Date(b.start_at).toLocaleString("vi-VN", {
+                                dateStyle: "short",
+                                timeStyle: "short",
+                              })}
+                            </div>
+                            <div className="text-ui-caption text-ink-3">
+                              Hạn:{" "}
+                              {new Date(b.end_at).toLocaleString("vi-VN", {
+                                dateStyle: "short",
+                                timeStyle: "short",
+                              })}
+                            </div>
+                          </td>
+                          <td>
+                            <Badge tone={badge.tone} icon={badge.icon}>
+                              {badge.label}
+                            </Badge>
+                          </td>
+                          <td data-align="end">
+                            <div className="inline-flex items-center gap-1.5">
+                              <Button
+                                variant="outlined"
+                                size="sm"
+                                onClick={() => onOpenOrgBorrows(b.organization_id)}
+                              >
+                                Mở tổ chức
+                              </Button>
+                              {canCancel && (
+                                <Button
+                                  variant="danger-text"
+                                  size="sm"
+                                  icon="close"
+                                  loading={cancellingId === b.id}
+                                  disabled={cancellingId === b.id}
+                                  onClick={() => handleCancel(b)}
+                                >
+                                  Hủy
+                                </Button>
+                              )}
+                            </div>
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+
+              {/* Mobile List */}
+              <div className="divide-y divide-hairline md:hidden">
+                {filteredBorrows.map((b) => {
+                  const badge = getBorrowStatusMeta(b.status);
+                  const canCancel =
+                    b.status === "PENDING" ||
+                    (b.status === "APPROVED" &&
+                      new Date(b.start_at).getTime() > nowMs);
+
+                  return (
+                    <div key={b.id} className="space-y-2.5 p-card-ui">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
                         <span className="text-ui-headline text-ink">
                           {b.equipment_name}
                         </span>
-                        <Badge tone="neutral">SL: {b.quantity}</Badge>
                         <Badge tone={badge.tone} icon={badge.icon}>
                           {badge.label}
                         </Badge>
                       </div>
-                      <div className="text-ui-callout text-ink-2">
-                        Tổ chức:{" "}
-                        <button
-                          type="button"
-                          onClick={() => onOpenOrgBorrows(b.organization_id)}
-                          className="cursor-pointer font-medium text-accent-strong hover:underline"
-                        >
-                          {b.organization_name}
-                        </button>{" "}
-                        · Phòng:{" "}
-                        <span className="font-medium text-ink">
-                          {b.laboratory_name}
-                        </span>
+                      <div className="flex flex-wrap items-center gap-2 text-ui-callout text-ink-2">
+                        <Badge tone="neutral">SL: {b.quantity}</Badge>
+                        <span>{b.organization_name}</span>
+                        <span>·</span>
+                        <span>{b.laboratory_name}</span>
                       </div>
-                      <div className="text-ui-subhead tabular-nums text-ink-2">
+                      <div className="text-ui-caption tabular-nums text-ink-2">
                         Từ:{" "}
                         {new Date(b.start_at).toLocaleString("vi-VN", {
                           dateStyle: "short",
                           timeStyle: "short",
                         })}{" "}
-                        · Hạn trả:{" "}
+                        · Hạn:{" "}
                         {new Date(b.end_at).toLocaleString("vi-VN", {
                           dateStyle: "short",
                           timeStyle: "short",
                         })}
                       </div>
                       {b.status === "REJECTED" && b.reject_reason && (
-                        <p className="text-ui-callout text-danger-text">
+                        <p className="text-ui-caption text-danger-text">
                           Lý do từ chối: {b.reject_reason}
                         </p>
                       )}
-                    </div>
-
-                    <div className="flex shrink-0 items-center gap-2 self-end sm:self-center">
-                      <Button
-                        variant="outlined"
-                        size="sm"
-                        onClick={() => onOpenOrgBorrows(b.organization_id)}
-                      >
-                        Mở tổ chức
-                      </Button>
-                      {canCancel && (
+                      <div className="flex items-center justify-end gap-2 pt-1">
                         <Button
-                          variant="danger-text"
+                          variant="outlined"
                           size="sm"
-                          icon="close"
-                          loading={cancellingId === b.id}
-                          disabled={cancellingId === b.id}
-                          onClick={() => handleCancel(b)}
+                          onClick={() => onOpenOrgBorrows(b.organization_id)}
                         >
-                          Hủy
+                          Mở tổ chức
                         </Button>
-                      )}
+                        {canCancel && (
+                          <Button
+                            variant="danger-text"
+                            size="sm"
+                            icon="close"
+                            loading={cancellingId === b.id}
+                            disabled={cancellingId === b.id}
+                            onClick={() => handleCancel(b)}
+                          >
+                            Hủy
+                          </Button>
+                        )}
+                      </div>
                     </div>
-                  </div>
-                );
-              })}
-            </div>
+                  );
+                })}
+              </div>
+            </>
           ) : (
             <EmptyState
               icon="swap_horiz"
-              title="Bạn chưa có phiếu mượn thiết bị nào"
-              description="Hãy chọn một tổ chức và đăng ký mượn thiết bị trong tab Thiết bị."
+              title="Không có phiếu mượn thiết bị nào"
+              description={
+                searchQuery || statusFilter !== "ALL"
+                  ? "Không có phiếu mượn nào khớp với bộ lọc hiện tại."
+                  : "Hãy chọn một tổ chức và đăng ký mượn thiết bị trong mục Thiết bị."
+              }
             />
           )}
         </UICard>

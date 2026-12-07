@@ -5,7 +5,7 @@ import { ACCESS_TOKEN, REFRESH_TOKEN } from "../constants/StorageKey";
 import { useAuth } from "../features/auth/context/AuthContext";
 import { Icon, Spinner } from "../components/ui";
 
-export const ProtectedRoute: React.FC = () => {
+export const ProtectedRoute: React.FC<{ children?: React.ReactNode }> = ({ children }) => {
   const { isInitializing } = useAuth();
   const location = useLocation();
 
@@ -35,5 +35,5 @@ export const ProtectedRoute: React.FC = () => {
     );
   }
 
-  return <Outlet />;
+  return <>{children ?? <Outlet />}</>;
 };

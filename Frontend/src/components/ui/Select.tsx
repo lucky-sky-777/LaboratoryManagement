@@ -49,7 +49,7 @@ export function Select({
       )}
       <div
         className={cn(
-          "relative inline-flex w-full items-center rounded-ui-control bg-ink/[0.05] transition-[background-color,box-shadow] duration-fast ease-lg-out hover:bg-ink/[0.07] focus-within:bg-surface focus-within:shadow-[inset_0_0_0_1px_rgb(var(--lg-accent-strong)),0_0_0_3px_rgb(var(--lg-accent)/0.2)]",
+          "relative inline-flex w-full items-center rounded-ui-control bg-surface shadow-[inset_0_0_0_1px_var(--lg-hairline-strong)] transition-[background-color,box-shadow] duration-fast ease-lg-out hover:shadow-[inset_0_0_0_1px_rgb(var(--lg-ink)/0.25)] focus-within:bg-surface focus-within:shadow-[inset_0_0_0_1.5px_rgb(var(--lg-accent-strong)),0_0_0_3px_rgb(var(--lg-accent)/0.16)]",
           heightClass
         )}
       >

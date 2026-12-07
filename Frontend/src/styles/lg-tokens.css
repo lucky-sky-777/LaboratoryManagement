@@ -15,125 +15,123 @@
   :root,
   [data-theme="light"] {
     color-scheme: light;
-    --lg-canvas: 255 255 255;        /* #FFFFFF page */
-    --lg-canvas-subtle: 245 245 247; /* #F5F5F7 alternate sections, app background */
-    --lg-surface: 255 255 255;       /* cards on subtle sections, inputs, app panels */
-    --lg-surface-2: 245 245 247;     /* cards on white sections */
-    --lg-surface-3: 232 232 237;     /* #E8E8ED pressed states, wells, tracks */
-    --lg-ink: 29 29 31;              /* #1D1D1F  16.8:1  label */
-    --lg-ink-2: 110 110 115;         /* #6E6E73   5.1:1  secondary label */
-    --lg-ink-3: 142 142 147;         /* #8E8E93   3.3:1  tertiary: meta >= 14 px medium, icons, disabled */
-    --lg-ink-4: 199 199 204;         /* #C7C7CC   quaternary: placeholders on fills, never body text */
+    --lg-canvas: 250 250 250;        /* #FAFAFA crisp neutral workspace canvas */
+    --lg-canvas-subtle: 244 244 245; /* #F4F4F5 secondary workspace well */
+    --lg-surface: 255 255 255;       /* #FFFFFF cards, tables, panels, inputs */
+    --lg-surface-2: 248 248 250;     /* subtle nested container */
+    --lg-surface-3: 236 236 240;     /* pressed states, wells, tracks */
+    --lg-ink: 24 24 27;              /* #18181B 17.5:1 primary text */
+    --lg-ink-2: 82 82 91;            /* #52525B 7.4:1 secondary label (WCAG AA+) */
+    --lg-ink-3: 113 113 122;         /* #71717A 4.8:1 tertiary meta & icons */
+    --lg-ink-4: 161 161 170;         /* #A1A1AA quaternary */
 
-    /* Accent (default: Apple system blue). Fill = backgrounds, selection, charts. Strong = text, links, focus. */
-    --lg-accent: 0 136 255;          /* #0088FF  fills only (3.6:1 on white, never small text) */
-    --lg-accent-strong: 30 110 244;  /* #1E6EF4  links, focus ring, accent text (4.9:1) */
-    --lg-accent-fill: 30 110 244;    /* #1E6EF4  prominent button, checkbox, selected menu item (white label 4.9:1) */
-    --lg-accent-ink: 255 255 255;    /* label on an accent fill */
+    /* Accent: restrained scientific cobalt blue */
+    --lg-accent: 37 99 235;          /* #2563EB */
+    --lg-accent-strong: 29 78 216;   /* #1D4ED8 links, focus ring, accent text (6.5:1) */
+    --lg-accent-fill: 37 99 235;     /* #2563EB primary button fill (white label 5.1:1) */
+    --lg-accent-ink: 255 255 255;
 
     /* Status (fill = dots, bars, badges' tint; text = labels). Never color alone: pair with icon or word. */
-    --lg-success: 52 199 89;         /* #34C759 */
-    --lg-success-text: 0 137 50;     /* #008932 */
-    --lg-warning: 255 141 40;        /* #FF8D28 */
-    --lg-warning-text: 197 83 0;     /* #C55300 */
-    --lg-danger: 255 56 60;          /* #FF383C */
-    --lg-danger-text: 233 21 45;     /* #E9152D */
+    --lg-success: 22 163 74;         /* #16A34A */
+    --lg-success-text: 21 128 61;    /* #15803D (5.1:1 on white) */
+    --lg-warning: 217 119 6;         /* #D97706 */
+    --lg-warning-text: 180 83 9;     /* #B45309 (5.0:1 on white) */
+    --lg-danger: 220 38 38;          /* #DC2626 */
+    --lg-danger-text: 185 28 28;     /* #B91C1C (6.4:1 on white) */
     --lg-info: var(--lg-accent);
     --lg-info-text: var(--lg-accent-strong);
 
     /* Data visualisation: categorical order. Max 6 series; series 1 is always the accent. */
     --lg-chart-1: var(--lg-accent);
-    --lg-chart-2: 255 141 40;        /* orange */
-    --lg-chart-3: 0 195 208;         /* teal */
-    --lg-chart-4: 203 48 224;        /* purple */
-    --lg-chart-5: 52 199 89;         /* green */
-    --lg-chart-6: 142 142 147;       /* gray, "other" */
-    --lg-chart-grid: rgb(0 0 0 / 0.06);
+    --lg-chart-2: 217 119 6;
+    --lg-chart-3: 13 148 136;
+    --lg-chart-4: 147 51 234;
+    --lg-chart-5: 22 163 74;
+    --lg-chart-6: 113 113 122;
+    --lg-chart-grid: rgb(24 24 27 / 0.06);
 
-    /* Hero aurora (marketing hero only, soft, never behind text blocks) */
+    /* Hero aurora (unused in workspace, kept for token compatibility) */
     --lg-aurora-a: var(--lg-accent);
-    --lg-aurora-b: 176 164 250;      /* lilac */
-    --lg-aurora-c: 255 210 178;      /* peach */
+    --lg-aurora-b: 176 164 250;
+    --lg-aurora-c: 255 210 178;
 
-    --lg-hairline: rgb(0 0 0 / 0.08);
-    --lg-hairline-strong: rgb(0 0 0 / 0.14);
-    --lg-scrim: rgb(0 0 0 / 0.32);   /* behind dialogs and sheets */
+    --lg-hairline: rgb(24 24 27 / 0.08);
+    --lg-hairline-strong: rgb(24 24 27 / 0.15);
+    --lg-scrim: rgb(9 9 11 / 0.42);
 
-    /* Liquid Glass (control layer) */
-    --lg-glass-tint: rgb(255 255 255 / 0.72);
-    --lg-glass-tint-thick: rgb(255 255 255 / 0.86);
-    --lg-glass-tint-clear: rgb(255 255 255 / 0.16);
-    --lg-glass-fallback: rgb(255 255 255 / 0.96);
-    --lg-glass-rim: rgb(255 255 255 / 0.9);
-    --lg-glass-inner: rgb(255 255 255 / 0.4);
-    --lg-glass-edge: rgb(0 0 0 / 0.06);
-    --lg-glass-sheen-a: rgb(255 255 255 / 0.85);
-    --lg-glass-sheen-b: rgb(255 255 255 / 0.12);
-    --lg-glass-shadow: 0 8px 24px -12px rgb(0 0 0 / 0.16), 0 1px 3px rgb(0 0 0 / 0.05);
-    --lg-glass-highlight: rgb(255 255 255 / 0.5);
-    --lg-glass-blur: 24px;
-    --lg-glass-saturate: 180%;
+    /* Solid crisp control surfaces (replacing heavy glassmorphism) */
+    --lg-glass-tint: rgb(255 255 255);
+    --lg-glass-tint-thick: rgb(255 255 255);
+    --lg-glass-tint-clear: rgb(255 255 255 / 0.92);
+    --lg-glass-fallback: rgb(255 255 255);
+    --lg-glass-rim: transparent;
+    --lg-glass-inner: transparent;
+    --lg-glass-edge: rgb(24 24 27 / 0.1);
+    --lg-glass-sheen-a: transparent;
+    --lg-glass-sheen-b: transparent;
+    --lg-glass-shadow: 0 8px 24px -6px rgb(24 24 27 / 0.12), 0 2px 6px -1px rgb(24 24 27 / 0.05);
+    --lg-glass-highlight: transparent;
+    --lg-glass-blur: 0px;
+    --lg-glass-saturate: 100%;
 
-    /* Standard material (content layer: blurred, no specular rim) */
-    --lg-material: rgb(255 255 255 / 0.7);
-    --lg-material-blur: 30px;
+    --lg-material: rgb(255 255 255 / 0.94);
+    --lg-material-blur: 12px;
 
-    /* Elevation */
-    --lg-shadow-1: 0 1px 2px rgb(0 0 0 / 0.04);
-    --lg-shadow-2: 0 2px 4px rgb(0 0 0 / 0.03), 0 12px 32px -8px rgb(0 0 0 / 0.1);
-    --lg-shadow-3: 0 4px 8px rgb(0 0 0 / 0.04), 0 32px 64px -16px rgb(0 0 0 / 0.2);
-    --lg-shadow-device: 0 2px 6px rgb(0 0 0 / 0.08), 0 40px 80px -24px rgb(0 0 0 / 0.35);
+    /* Subtle disciplined elevation */
+    --lg-shadow-1: 0 1px 2px rgb(24 24 27 / 0.04);
+    --lg-shadow-2: 0 4px 16px -4px rgb(24 24 27 / 0.08), 0 1px 3px rgb(24 24 27 / 0.04);
+    --lg-shadow-3: 0 16px 40px -12px rgb(24 24 27 / 0.18), 0 4px 12px -2px rgb(24 24 27 / 0.06);
+    --lg-shadow-device: 0 2px 6px rgb(0 0 0 / 0.08), 0 40px 80px -24px rgb(0 0 0 / 0.25);
   }
 
   /* --------------------------------------------------------------------------
-     2. COLOR: dark. Works two ways: the whole page (<html data-theme="dark">)
-     or one showcase section inside a light page (<section data-theme="dark">).
+     2. COLOR: dark. Precision dark slate workspace.
      -------------------------------------------------------------------------- */
   [data-theme="dark"] {
     color-scheme: dark;
-    --lg-canvas: 0 0 0;              /* #000000 page (Apple dark systemBackground) */
-    --lg-canvas-subtle: 18 18 20;    /* #121214 */
-    --lg-surface: 28 28 30;          /* #1C1C1E */
-    --lg-surface-2: 28 28 30;
-    --lg-surface-3: 44 44 46;        /* #2C2C2E */
-    --lg-ink: 245 245 247;
-    --lg-ink-2: 161 161 166;         /* 7.6:1 */
-    --lg-ink-3: 110 110 115;
-    --lg-ink-4: 72 72 74;
-    --lg-accent: 0 145 255;          /* #0091FF */
-    --lg-accent-strong: 92 184 255;  /* #5CB8FF */
-    --lg-accent-fill: 10 100 230;    /* #0A64E6 white label 5.3:1 */
+    --lg-canvas: 9 9 11;              /* #09090B */
+    --lg-canvas-subtle: 15 15 18;     /* #0F0F12 */
+    --lg-surface: 17 17 19;           /* #111113 */
+    --lg-surface-2: 24 24 27;         /* #18181B */
+    --lg-surface-3: 39 39 42;         /* #27272A */
+    --lg-ink: 244 244 245;            /* #F4F4F5 */
+    --lg-ink-2: 161 161 170;          /* #A1A1AA */
+    --lg-ink-3: 113 113 122;          /* #71717A */
+    --lg-ink-4: 82 82 91;             /* #52525B */
+    --lg-accent: 96 165 250;          /* #60A5FA */
+    --lg-accent-strong: 96 165 250;   /* #60A5FA */
+    --lg-accent-fill: 37 99 235;      /* #2563EB */
     --lg-accent-ink: 255 255 255;
-    --lg-success: 48 209 88;
-    --lg-success-text: 74 217 104;
-    --lg-warning: 255 146 48;
-    --lg-warning-text: 255 160 86;
-    --lg-danger: 255 66 69;
-    --lg-danger-text: 255 97 101;
-    --lg-chart-2: 255 146 48;
-    --lg-chart-3: 0 210 224;
-    --lg-chart-4: 219 52 242;
-    --lg-chart-5: 48 209 88;
-    --lg-chart-6: 99 99 102;
+    --lg-success: 74 222 128;
+    --lg-success-text: 74 222 128;
+    --lg-warning: 251 191 36;
+    --lg-warning-text: 251 191 36;
+    --lg-danger: 248 113 113;
+    --lg-danger-text: 248 113 113;
+    --lg-chart-2: 251 191 36;
+    --lg-chart-3: 45 212 191;
+    --lg-chart-4: 192 132 252;
+    --lg-chart-5: 74 222 128;
+    --lg-chart-6: 113 113 122;
     --lg-chart-grid: rgb(255 255 255 / 0.08);
-    --lg-hairline: rgb(255 255 255 / 0.1);
-    --lg-hairline-strong: rgb(255 255 255 / 0.17);
-    --lg-scrim: rgb(0 0 0 / 0.55);
-    --lg-glass-tint: rgb(40 40 44 / 0.55);
-    --lg-glass-tint-thick: rgb(30 30 33 / 0.86);
-    --lg-glass-tint-clear: rgb(255 255 255 / 0.08);
-    --lg-glass-fallback: rgb(30 30 33 / 0.96);
-    --lg-glass-rim: rgb(255 255 255 / 0.18);
-    --lg-glass-inner: rgb(255 255 255 / 0.06);
-    --lg-glass-edge: rgb(0 0 0 / 0.4);
-    --lg-glass-sheen-a: rgb(255 255 255 / 0.3);
-    --lg-glass-sheen-b: rgb(255 255 255 / 0.03);
-    --lg-glass-shadow: 0 8px 24px -12px rgb(0 0 0 / 0.6);
-    --lg-glass-highlight: rgb(255 255 255 / 0.14);
-    --lg-material: rgb(255 255 255 / 0.04);
-    --lg-shadow-1: 0 1px 2px rgb(0 0 0 / 0.5);
-    --lg-shadow-2: 0 12px 32px -8px rgb(0 0 0 / 0.6);
-    --lg-shadow-3: 0 32px 64px -16px rgb(0 0 0 / 0.7);
+    --lg-hairline: rgb(255 255 255 / 0.09);
+    --lg-hairline-strong: rgb(255 255 255 / 0.16);
+    --lg-scrim: rgb(0 0 0 / 0.65);
+    --lg-glass-tint: rgb(24 24 27);
+    --lg-glass-tint-thick: rgb(24 24 27);
+    --lg-glass-tint-clear: rgb(24 24 27 / 0.92);
+    --lg-glass-fallback: rgb(24 24 27);
+    --lg-glass-rim: transparent;
+    --lg-glass-inner: transparent;
+    --lg-glass-edge: rgb(255 255 255 / 0.12);
+    --lg-glass-sheen-a: transparent;
+    --lg-glass-sheen-b: transparent;
+    --lg-glass-shadow: 0 12px 32px -8px rgb(0 0 0 / 0.65);
+    --lg-glass-highlight: transparent;
+    --lg-material: rgb(24 24 27 / 0.94);
+    --lg-shadow-1: 0 1px 2px rgb(0 0 0 / 0.45);
+    --lg-shadow-2: 0 8px 24px -6px rgb(0 0 0 / 0.55);
+    --lg-shadow-3: 0 20px 48px -12px rgb(0 0 0 / 0.72);
     --lg-shadow-device: 0 2px 6px rgb(0 0 0 / 0.4), 0 40px 80px -24px rgb(0 0 0 / 0.8);
   }
   /* a dark SECTION on a light page stays near-black, not pure black, so it reads as a panel */
@@ -298,11 +296,11 @@
     --lg-app-gap: 1rem;             /* 16 gap between cards */
     --lg-card-pad-ui: 1.25rem;      /* 20 product card padding */
 
-    /* Product radii (concentric: inner = outer - padding) */
-    --lg-r-ui-control: 0.625rem;    /* 10 inputs, menus items */
-    --lg-r-ui-card: 1rem;           /* 16 cards, table frames */
-    --lg-r-ui-panel: 1.25rem;       /* 20 floating sidebar, sheets, popovers */
-    --lg-r-ui-window: 1.75rem;      /* 28 dialogs */
+    /* Product radii (disciplined precision workspace geometry) */
+    --lg-r-ui-control: 0.375rem;    /* 6px inputs, buttons, menu items */
+    --lg-r-ui-card: 0.5rem;         /* 8px cards, tables, popovers */
+    --lg-r-ui-panel: 0.625rem;      /* 10px sidebar panels, sheets */
+    --lg-r-ui-window: 0.75rem;      /* 12px dialogs, drawers */
 
     /* Icons: Heroicons outline. 1.35 stroke at 20/24 px, 1.5 at 16 px. */
     --lg-icon-sm: 1rem;
@@ -407,70 +405,29 @@ html:has(.lg-root) body {
 }
 
 @layer components {
-  /* --------------------------------------------------------------------------
-     5. LIQUID GLASS: control layer only (nav, sheets, segmented, chips over media)
-     -------------------------------------------------------------------------- */
+  /* Crisp surface control layer (no glassmorphism blur/glare) */
   .lg-glass {
     position: relative;
     isolation: isolate;
     background-color: var(--lg-glass-tint);
-    -webkit-backdrop-filter: blur(var(--lg-glass-blur)) saturate(var(--lg-glass-saturate));
-    backdrop-filter: blur(var(--lg-glass-blur)) saturate(var(--lg-glass-saturate));
     box-shadow:
-      inset 0 1px 0 0 var(--lg-glass-rim),
-      inset 0 0 0 1px var(--lg-glass-inner),
       0 0 0 1px var(--lg-glass-edge),
       var(--lg-glass-shadow);
-  }
-  .lg-glass::before {
-    content: "";
-    position: absolute;
-    inset: 0;
-    z-index: -1;
-    border-radius: inherit;
-    padding: 1px;
-    background: linear-gradient(180deg, var(--lg-glass-sheen-a), var(--lg-glass-sheen-b) 35%, transparent 60%, var(--lg-glass-sheen-b));
-    -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
-    -webkit-mask-composite: xor;
-    mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0);
-    pointer-events: none;
-  }
-  .lg-glass[data-glass-interactive]::after {
-    content: "";
-    position: absolute;
-    inset: 0;
-    z-index: -1;
-    border-radius: inherit;
-    background: radial-gradient(160px circle at var(--lg-mx, 50%) var(--lg-my, -40%), var(--lg-glass-highlight), transparent 70%);
-    opacity: 0;
-    transition: opacity var(--lg-dur-base) var(--lg-ease-out);
-    pointer-events: none;
-  }
-  @media (hover: hover) and (pointer: fine) {
-    .lg-glass[data-glass-interactive]:hover::after {
-      opacity: 1;
-    }
   }
   .lg-glass--thick {
     background-color: var(--lg-glass-tint-thick);
   }
   .lg-glass--clear {
     background-color: var(--lg-glass-tint-clear);
-    color: #fff;
   }
   .lg-glass--clear.lg-glass--dim {
-    background-color: rgb(0 0 0 / 0.35); /* HIG: 35 % dimming under clear glass on bright media */
+    background-color: rgb(0 0 0 / 0.45);
   }
   .lg-glass[data-tone="dark"] {
-    --lg-glass-tint: rgb(28 28 31 / 0.62);
-    --lg-glass-tint-thick: rgb(28 28 31 / 0.86);
-    --lg-glass-rim: rgb(255 255 255 / 0.16);
-    --lg-glass-inner: rgb(255 255 255 / 0.05);
-    --lg-glass-edge: rgb(0 0 0 / 0.4);
-    --lg-glass-sheen-a: rgb(255 255 255 / 0.28);
-    --lg-glass-sheen-b: rgb(255 255 255 / 0.03);
-    --lg-glass-shadow: 0 8px 24px -12px rgb(0 0 0 / 0.6);
-    --lg-glass-highlight: rgb(255 255 255 / 0.14);
+    --lg-glass-tint: rgb(24 24 27);
+    --lg-glass-tint-thick: rgb(24 24 27);
+    --lg-glass-edge: rgb(255 255 255 / 0.12);
+    --lg-glass-shadow: 0 12px 32px -8px rgb(0 0 0 / 0.65);
   }
   @supports not ((-webkit-backdrop-filter: blur(1px)) or (backdrop-filter: blur(1px))) {
     .lg-glass,
