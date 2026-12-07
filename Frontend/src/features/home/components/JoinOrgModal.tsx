@@ -61,16 +61,16 @@ export function JoinOrgModal({
     >
       <form id="join-org-form" onSubmit={handleSubmit} className="space-y-4">
         {/* User profile snippet */}
-        <div className="rounded-xl border border-[var(--color-border)] bg-[var(--color-canvas)] p-3 flex items-center gap-3">
+        <div className="flex items-center gap-3 rounded-ui-control bg-canvas-subtle p-3">
           <Avatar src={user?.avatar_url} name={displayName} size="md" />
           <div className="min-w-0 flex-1">
-            <div className="text-[11px] text-[var(--color-ink-muted)]">
+            <div className="text-ui-caption text-ink-2">
               Tài khoản gửi yêu cầu
             </div>
-            <div className="truncate text-sm font-semibold text-[var(--color-ink)]">
+            <div className="truncate text-ui-headline text-ink">
               {displayName}
             </div>
-            <div className="truncate text-xs text-[var(--color-ink-muted)] overflow-wrap-anywhere">
+            <div className="truncate text-ui-subhead text-ink-2 overflow-wrap-anywhere">
               {user?.email || `@${user?.username || "user"}`}
             </div>
           </div>

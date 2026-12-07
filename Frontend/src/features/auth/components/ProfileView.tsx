@@ -1,4 +1,5 @@
 import { useState, useEffect } from "react";
+import { UICard, UICardHeader } from "@/components/lg";
 import { useAuth } from "../context/AuthContext";
 import { AuthApi } from "../api/AuthApi";
 import type { UserProfile } from "../types/AuthType";
@@ -167,23 +168,14 @@ function ProfileForms({ user, updateUser, onShowToast }: ProfileFormsProps) {
   };
 
   return (
-    <>
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-        {/* Card 1: Basic Info */}
-        <section className="rounded-xl border border-[var(--color-border)] bg-[var(--color-surface)] p-5 sm:p-6 shadow-2xs space-y-5">
-          <div className="flex items-center gap-3 pb-3 border-b border-[var(--color-border)]">
-            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-[var(--color-brand-soft)] text-[var(--color-brand)]">
-              <Icon name="person" size={18} />
-            </div>
-            <div>
-              <h2 className="text-sm font-bold text-[var(--color-ink)]">
-                Thông tin cơ bản
-              </h2>
-              <p className="text-xs text-[var(--color-ink-muted)]">
-                Thay đổi tên hiển thị và địa chỉ email
-              </p>
-            </div>
-          </div>
+    <div className="space-y-app-gap">
+      <div className="grid grid-cols-1 gap-app-gap lg:grid-cols-2">
+        {/* Section 1: Basic Info */}
+        <UICard>
+          <UICardHeader
+            title="Thông tin cơ bản"
+            caption="Thay đổi tên hiển thị và địa chỉ email"
+          />
 
           <form onSubmit={handleUpdateProfile} className="space-y-4">
             <TextField
@@ -225,82 +217,62 @@ function ProfileForms({ user, updateUser, onShowToast }: ProfileFormsProps) {
               icon="email"
             />
 
-            <div className="pt-1">
+            <div className="flex justify-end pt-1">
               <Button
                 type="submit"
                 variant="filled"
                 loading={isUpdatingProfile}
                 disabled={isUpdatingProfile}
-                className="w-full"
               >
-                {isUpdatingProfile ? "Đang lưu…" : "Lưu thay đổi thông tin"}
+                {isUpdatingProfile ? "Đang lưu…" : "Lưu thay đổi"}
               </Button>
             </div>
           </form>
-        </section>
+        </UICard>
 
-        {/* Card 2: Email Verification */}
-        <section className="rounded-xl border border-[var(--color-border)] bg-[var(--color-surface)] p-5 sm:p-6 shadow-2xs space-y-5">
-          <div className="flex items-center gap-3 pb-3 border-b border-[var(--color-border)]">
-            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-[var(--color-brand-soft)] text-[var(--color-brand)]">
-              <Icon name="verified_user" size={18} />
-            </div>
-            <div>
-              <h2 className="text-sm font-bold text-[var(--color-ink)]">
-                Xác thực Email
-              </h2>
-              <p className="text-xs text-[var(--color-ink-muted)]">
-                Xác nhận quyền sở hữu email để nhận thông báo và bảo mật
-              </p>
-            </div>
-          </div>
+        {/* Section 2: Email Verification */}
+        <UICard>
+          <UICardHeader
+            title="Xác thực Email"
+            caption="Xác nhận quyền sở hữu email để nhận thông báo và bảo mật"
+          />
 
           <div className="space-y-4">
-            <div className="rounded-xl border border-[var(--color-border)] bg-[var(--color-canvas)] p-4 space-y-2.5 text-xs">
-              <div className="flex items-center justify-between gap-2">
-                <span className="text-[var(--color-ink-muted)] shrink-0">
-                  Email cần xác thực:
-                </span>
-                <span className="font-semibold text-[var(--color-ink)] overflow-wrap-anywhere text-right">
+            <div className="divide-y divide-hairline rounded-ui-control bg-canvas-subtle px-4">
+              <div className="flex items-center justify-between gap-2 py-2.5 text-ui-callout">
+                <span className="shrink-0 text-ink-2">Email cần xác thực</span>
+                <span className="text-right font-medium text-ink overflow-wrap-anywhere">
                   {user?.email || "Chưa có email"}
                 </span>
               </div>
-              <div className="flex items-center justify-between gap-2">
-                <span className="text-[var(--color-ink-muted)]">
-                  Trạng thái xác thực:
-                </span>
+              <div className="flex items-center justify-between gap-2 py-2.5 text-ui-callout">
+                <span className="text-ink-2">Trạng thái</span>
                 {user?.email_verified ? (
-                  <Badge tone="success" icon="check_circle">
-                    Đã xác thực
-                  </Badge>
+                  <Badge tone="success">Đã xác thực</Badge>
                 ) : (
-                  <Badge tone="danger" icon="error">
-                    Chưa xác thực
-                  </Badge>
+                  <Badge tone="danger">Chưa xác thực</Badge>
                 )}
               </div>
             </div>
 
             {user?.email_verified ? (
-              <div className="rounded-xl border border-[var(--color-success-border)] bg-[var(--color-success-bg)] p-5 text-center space-y-2">
-                <div className="inline-flex h-10 w-10 items-center justify-center rounded-full bg-[var(--color-surface)] text-[var(--color-brand)] border border-[var(--color-success-border)]">
-                  <Icon name="check" size={18} />
+              <div className="space-y-2 rounded-ui-control bg-success/[0.1] p-4">
+                <div className="flex items-center gap-2 text-ui-headline text-success-text">
+                  <Icon name="check_circle" size={18} />
+                  <span>Email của bạn đã được xác thực an toàn</span>
                 </div>
-                <p className="text-sm font-semibold text-[var(--color-success-ink)]">
-                  Email của bạn đã được xác thực an toàn
-                </p>
-                <p className="text-xs text-[var(--color-ink-secondary)] leading-relaxed">
+                <p className="text-ui-callout leading-relaxed text-ink-2">
                   {isOAuth
                     ? `Địa chỉ email được liên kết và đồng bộ trực tiếp từ tài khoản ${user?.provider}.`
                     : "Nếu bạn thay đổi địa chỉ email ở mục bên cạnh, hệ thống sẽ chuyển sang trạng thái chờ xác thực lại."}
                 </p>
               </div>
             ) : isOAuth ? (
-              <div className="rounded-xl border border-[var(--color-border)] bg-[var(--color-canvas)] p-4 text-center space-y-1">
-                <p className="text-sm font-semibold text-[var(--color-ink)]">
+              <div className="space-y-1 rounded-ui-control bg-canvas-subtle p-4">
+                <p className="text-ui-headline text-ink">
                   Tài khoản liên kết {user?.provider}
                 </p>
-                <p className="text-xs text-[var(--color-ink-muted)]">
+                <p className="text-ui-callout text-ink-2">
                   Email được quản lý bởi {user?.provider} và không cần xác thực thủ công.
                 </p>
               </div>
@@ -308,7 +280,7 @@ function ProfileForms({ user, updateUser, onShowToast }: ProfileFormsProps) {
               <div className="space-y-4">
                 <Button
                   type="button"
-                  variant="tonal"
+                  variant="outlined"
                   icon="send"
                   loading={isSendingCode}
                   disabled={isSendingCode || countdown > 0 || !user?.email}
@@ -325,7 +297,7 @@ function ProfileForms({ user, updateUser, onShowToast }: ProfileFormsProps) {
                 {codeSent && (
                   <form
                     onSubmit={handleVerifyCode}
-                    className="space-y-3 pt-3 border-t border-[var(--color-border)]"
+                    className="space-y-3 border-t border-hairline pt-3"
                   >
                     <TextField
                       label="Mã OTP 6 chữ số"
@@ -338,61 +310,53 @@ function ProfileForms({ user, updateUser, onShowToast }: ProfileFormsProps) {
                       supportingText="Mã xác thực có hiệu lực trong vòng 15 phút."
                       icon="pin"
                     />
-                    <Button
-                      type="submit"
-                      variant="filled"
-                      loading={isVerifyingCode}
-                      disabled={isVerifyingCode || !otpCode.trim()}
-                      className="w-full"
-                    >
-                      {isVerifyingCode ? "Đang xác nhận…" : "Xác nhận mã"}
-                    </Button>
+                    <div className="flex justify-end">
+                      <Button
+                        type="submit"
+                        variant="filled"
+                        loading={isVerifyingCode}
+                        disabled={isVerifyingCode || !otpCode.trim()}
+                      >
+                        {isVerifyingCode ? "Đang xác nhận…" : "Xác nhận mã"}
+                      </Button>
+                    </div>
                   </form>
                 )}
               </div>
             )}
           </div>
-        </section>
+        </UICard>
       </div>
 
-      {/* Card 3: Password & Security */}
-      <section className="rounded-xl border border-[var(--color-border)] bg-[var(--color-surface)] p-5 sm:p-6 shadow-2xs space-y-5">
-        <div className="flex items-center gap-3 pb-3 border-b border-[var(--color-border)]">
-          <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-[var(--color-brand-soft)] text-[var(--color-brand)]">
-            <Icon name="lock" size={18} />
-          </div>
-          <div>
-            <h2 className="text-sm font-bold text-[var(--color-ink)]">
-              Bảo mật & Mật khẩu
-            </h2>
-            <p className="text-xs text-[var(--color-ink-muted)]">
-              Thay đổi mật khẩu đăng nhập tài khoản
-            </p>
-          </div>
-        </div>
+      {/* Section 3: Password & Security */}
+      <UICard>
+        <UICardHeader
+          title="Bảo mật & Mật khẩu"
+          caption="Thay đổi mật khẩu đăng nhập tài khoản"
+        />
 
         {isOAuth ? (
-          <div className="rounded-xl border border-[var(--color-border)] bg-[var(--color-canvas)] p-4 text-sm text-[var(--color-ink-secondary)] flex items-start gap-3">
+          <div className="flex items-start gap-3 rounded-ui-control bg-canvas-subtle p-4 text-ui-callout text-ink-2">
             <Icon
               name="info"
               size={18}
-              className="text-[var(--color-brand)] shrink-0 mt-0.5"
+              className="mt-0.5 shrink-0 text-accent-strong"
             />
             <div>
-              <p className="font-semibold text-[var(--color-ink)]">
+              <p className="text-ui-headline text-ink">
                 Tài khoản liên kết bên ngoài ({user?.provider})
               </p>
-              <p className="text-xs text-[var(--color-ink-muted)] mt-1 leading-relaxed">
+              <p className="mt-1 leading-relaxed">
                 Tài khoản này được xác thực trực tiếp qua dịch vụ {user?.provider}. Bạn không cần thiết lập mật khẩu riêng cho hệ thống HikariLab.
               </p>
             </div>
           </div>
         ) : (
-          <form onSubmit={handleChangePassword} className="space-y-4 max-w-xl">
+          <form onSubmit={handleChangePassword} className="max-w-xl space-y-4">
             {passwordError && (
               <div
                 role="alert"
-                className="rounded-xl border border-[var(--color-danger-border)] bg-[var(--color-danger-bg)] p-3 text-xs font-medium text-[var(--color-danger-ink)]"
+                className="rounded-ui-control bg-danger/[0.12] p-3 text-ui-callout font-medium text-danger-text"
               >
                 {passwordError}
               </div>
@@ -420,7 +384,7 @@ function ProfileForms({ user, updateUser, onShowToast }: ProfileFormsProps) {
               }
             />
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
               <TextField
                 label="Mật khẩu mới"
                 type={showNewPassword ? "text" : "password"}
@@ -473,7 +437,7 @@ function ProfileForms({ user, updateUser, onShowToast }: ProfileFormsProps) {
             <div className="pt-1">
               <Button
                 type="submit"
-                variant="filled"
+                variant="primary"
                 loading={isChangingPassword}
                 disabled={isChangingPassword}
               >
@@ -482,8 +446,8 @@ function ProfileForms({ user, updateUser, onShowToast }: ProfileFormsProps) {
             </div>
           </form>
         )}
-      </section>
-    </>
+      </UICard>
+    </div>
   );
 }
 
@@ -506,14 +470,14 @@ export function ProfileView({ onBack, onShowToast }: ProfileViewProps) {
   const displayName = user?.display_name || user?.username || "Người dùng";
 
   return (
-    <div className="space-y-6 max-w-4xl mx-auto pb-10">
+    <div className="mx-auto max-w-wide space-y-6 pb-8">
       {/* Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+      <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
         <div>
-          <h1 className="text-xl sm:text-2xl font-bold tracking-tight text-[var(--color-ink)]">
+          <h1 className="text-ui-large-title text-ink">
             Quản lý tài khoản cá nhân
           </h1>
-          <p className="mt-1 text-sm text-[var(--color-ink-muted)]">
+          <p className="mt-1 text-ui-callout text-ink-2">
             Xem và cập nhật thông tin định danh, email và bảo mật tài khoản
           </p>
         </div>
@@ -530,20 +494,20 @@ export function ProfileView({ onBack, onShowToast }: ProfileViewProps) {
       </div>
 
       {/* User Overview Card */}
-      <div className="rounded-xl border border-[var(--color-border)] bg-[var(--color-surface)] p-5 sm:p-6 shadow-2xs">
-        <div className="flex flex-col sm:flex-row items-start sm:items-center gap-4">
+      <UICard>
+        <div className="flex flex-col items-start gap-4 sm:flex-row sm:items-center">
           <Avatar
             src={user?.avatar_url}
             name={displayName}
             size="xl"
             rounded="lg"
           />
-          <div className="flex-1 min-w-0 space-y-2">
+          <div className="min-w-0 flex-1 space-y-2">
             <div className="flex flex-wrap items-center gap-2">
-              <h2 className="text-lg font-bold text-[var(--color-ink)] break-words">
+              <h2 className="text-ui-title-2 text-ink break-words">
                 {displayName}
               </h2>
-              <Badge tone="brand" mono>
+              <Badge tone="info" mono>
                 @{user?.username}
               </Badge>
               <Badge tone="neutral">
@@ -554,12 +518,12 @@ export function ProfileView({ onBack, onShowToast }: ProfileViewProps) {
                   : "Tài khoản hệ thống"}
               </Badge>
             </div>
-            <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5 text-xs text-[var(--color-ink-secondary)]">
-              <span className="inline-flex items-center gap-1.5 min-w-0">
+            <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5 text-ui-callout text-ink-2">
+              <span className="inline-flex min-w-0 items-center gap-1.5">
                 <Icon
                   name="mail"
                   size={15}
-                  className="text-[var(--color-ink-muted)] shrink-0"
+                  className="shrink-0 text-ink-3"
                 />
                 <span className="overflow-wrap-anywhere">
                   {user?.email || "Chưa thiết lập email"}
@@ -567,26 +531,22 @@ export function ProfileView({ onBack, onShowToast }: ProfileViewProps) {
               </span>
               {user?.email &&
                 (user.email_verified ? (
-                  <Badge tone="success" icon="check_circle">
-                    Đã xác thực
-                  </Badge>
+                  <Badge tone="success">Đã xác thực</Badge>
                 ) : (
-                  <Badge tone="danger" icon="error">
-                    Chưa xác thực
-                  </Badge>
+                  <Badge tone="danger">Chưa xác thực</Badge>
                 ))}
               <span className="inline-flex items-center gap-1.5 tabular-nums">
                 <Icon
                   name="calendar_today"
                   size={15}
-                  className="text-[var(--color-ink-muted)] shrink-0"
+                  className="shrink-0 text-ink-3"
                 />
                 <span>Tham gia: {formatDate(user?.joined_at)}</span>
               </span>
             </div>
           </div>
         </div>
-      </div>
+      </UICard>
 
       <ProfileForms
         key={`${user?.id ?? "anon"}-${user?.display_name ?? ""}-${user?.email ?? ""}`}

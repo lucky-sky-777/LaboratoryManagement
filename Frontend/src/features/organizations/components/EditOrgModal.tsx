@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { cn } from "@/lib/cn";
 import { OrganizationApi } from "../api/OrganizationApi";
 import { OrganizationUserApi } from "../api/OrganizationUserApi";
 import type {
@@ -177,63 +178,57 @@ export function EditOrgModal({
           <Divider />
 
           <div>
-            <span className="block text-xs font-semibold text-[var(--color-ink)] mb-2">
+            <span className="mb-2 block text-ui-subhead text-ink">
               Chế độ hiển thị
             </span>
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+            <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
               <label
-                className={`flex items-start gap-3 rounded-xl border p-3 cursor-pointer transition-colors duration-150 select-none ${
+                className={cn(
+                  "flex cursor-pointer select-none items-start gap-3 rounded-ui-control p-3 transition-colors duration-fast",
                   privacy === "PRIVATE"
-                    ? "border-[var(--color-brand)] bg-[var(--color-brand-soft)]/55 text-[var(--color-brand-ink)]"
-                    : "border-[var(--color-border)] hover:bg-[var(--color-surface-subtle)] text-[var(--color-ink)]"
-                }`}
+                    ? "bg-accent/[0.08] ring-1 ring-inset ring-accent-strong"
+                    : "bg-canvas-subtle hover:bg-ink/[0.05]"
+                )}
               >
                 <input
                   type="radio"
                   name="edit-privacy"
                   checked={privacy === "PRIVATE"}
                   onChange={() => setPrivacy("PRIVATE")}
-                  className="mt-0.5 h-4 w-4 accent-[var(--color-brand)] cursor-pointer"
+                  className="mt-0.5 size-4 cursor-pointer accent-accent-fill"
                 />
                 <div>
-                  <div className="text-xs font-semibold flex items-center gap-1.5">
-                    <Icon
-                      name="lock"
-                      size={15}
-                      className="text-[var(--color-warning-ink)]"
-                    />
+                  <div className="flex items-center gap-1.5 text-ui-headline text-ink">
+                    <Icon name="lock" size={15} className="text-ink-2" />
                     <span>Riêng tư</span>
                   </div>
-                  <div className="text-[11px] text-[var(--color-ink-muted)] mt-0.5">
+                  <div className="mt-0.5 text-ui-subhead text-ink-2">
                     Cần phê duyệt khi xin gia nhập
                   </div>
                 </div>
               </label>
 
               <label
-                className={`flex items-start gap-3 rounded-xl border p-3 cursor-pointer transition-colors duration-150 select-none ${
+                className={cn(
+                  "flex cursor-pointer select-none items-start gap-3 rounded-ui-control p-3 transition-colors duration-fast",
                   privacy === "PUBLIC"
-                    ? "border-[var(--color-brand)] bg-[var(--color-brand-soft)]/55 text-[var(--color-brand-ink)]"
-                    : "border-[var(--color-border)] hover:bg-[var(--color-surface-subtle)] text-[var(--color-ink)]"
-                }`}
+                    ? "bg-accent/[0.08] ring-1 ring-inset ring-accent-strong"
+                    : "bg-canvas-subtle hover:bg-ink/[0.05]"
+                )}
               >
                 <input
                   type="radio"
                   name="edit-privacy"
                   checked={privacy === "PUBLIC"}
                   onChange={() => setPrivacy("PUBLIC")}
-                  className="mt-0.5 h-4 w-4 accent-[var(--color-brand)] cursor-pointer"
+                  className="mt-0.5 size-4 cursor-pointer accent-accent-fill"
                 />
                 <div>
-                  <div className="text-xs font-semibold flex items-center gap-1.5">
-                    <Icon
-                      name="public"
-                      size={15}
-                      className="text-[var(--color-brand)]"
-                    />
+                  <div className="flex items-center gap-1.5 text-ui-headline text-ink">
+                    <Icon name="public" size={15} className="text-ink-2" />
                     <span>Công khai</span>
                   </div>
-                  <div className="text-[11px] text-[var(--color-ink-muted)] mt-0.5">
+                  <div className="mt-0.5 text-ui-subhead text-ink-2">
                     Ai có mã cũng được vào ngay
                   </div>
                 </div>

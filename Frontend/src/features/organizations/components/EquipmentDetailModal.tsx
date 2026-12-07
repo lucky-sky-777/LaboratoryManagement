@@ -178,45 +178,35 @@ export function EquipmentDetailModal({
               : "grid-cols-3"
           }`}
         >
-          <div className="rounded-xl border border-[var(--color-border)] bg-[var(--color-canvas)] p-3 text-center">
-            <div className="text-[11px] text-[var(--color-ink-muted)]">
-              Tổng số
-            </div>
-            <div className="mt-0.5 text-lg font-bold tabular-nums text-[var(--color-ink)]">
+          <div className="rounded-ui-control bg-canvas-subtle p-3 text-center">
+            <div className="text-ui-caption text-ink-2">Tổng số</div>
+            <div className="mt-0.5 text-ui-title-2 tabular-nums text-ink">
               {equipment.quantity}
             </div>
           </div>
-          <div className="rounded-xl border border-[var(--color-border)] bg-[var(--color-canvas)] p-3 text-center">
-            <div className="text-[11px] text-[var(--color-ink-muted)]">
-              Sẵn sàng
-            </div>
-            <div className="mt-0.5 text-lg font-bold tabular-nums text-[var(--color-brand)]">
+          <div className="rounded-ui-control bg-canvas-subtle p-3 text-center">
+            <div className="text-ui-caption text-ink-2">Sẵn sàng</div>
+            <div className="mt-0.5 text-ui-title-2 tabular-nums text-success-text">
               {equipment.available_quantity}
             </div>
           </div>
-          <div className="rounded-xl border border-[var(--color-border)] bg-[var(--color-canvas)] p-3 text-center">
-            <div className="text-[11px] text-[var(--color-ink-muted)]">
-              Đang mượn
-            </div>
-            <div className="mt-0.5 text-lg font-bold tabular-nums text-[var(--color-warning-ink)]">
+          <div className="rounded-ui-control bg-canvas-subtle p-3 text-center">
+            <div className="text-ui-caption text-ink-2">Đang mượn</div>
+            <div className="mt-0.5 text-ui-title-2 tabular-nums text-warning-text">
               {equipment.borrowed_quantity}
             </div>
           </div>
           {equipment.tracking_type === "QUANTITY" && (
             <>
-              <div className="rounded-xl border border-[var(--color-border)] bg-[var(--color-canvas)] p-3 text-center">
-                <div className="text-[11px] text-[var(--color-ink-muted)]">
-                  Bảo trì
-                </div>
-                <div className="mt-0.5 text-lg font-bold tabular-nums text-[var(--color-info-ink)]">
+              <div className="rounded-ui-control bg-canvas-subtle p-3 text-center">
+                <div className="text-ui-caption text-ink-2">Bảo trì</div>
+                <div className="mt-0.5 text-ui-title-2 tabular-nums text-accent-strong">
                   {equipment.maintenance_quantity ?? 0}
                 </div>
               </div>
-              <div className="rounded-xl border border-[var(--color-border)] bg-[var(--color-canvas)] p-3 text-center">
-                <div className="text-[11px] text-[var(--color-ink-muted)]">
-                  Hư hỏng
-                </div>
-                <div className="mt-0.5 text-lg font-bold tabular-nums text-[var(--color-danger-ink)]">
+              <div className="rounded-ui-control bg-canvas-subtle p-3 text-center">
+                <div className="text-ui-caption text-ink-2">Hư hỏng</div>
+                <div className="mt-0.5 text-ui-title-2 tabular-nums text-danger-text">
                   {equipment.broken_quantity ?? 0}
                 </div>
               </div>
@@ -224,37 +214,35 @@ export function EquipmentDetailModal({
           )}
         </div>
 
-        <div className="rounded-xl border border-[var(--color-border)] bg-[var(--color-surface-subtle)] p-3.5 space-y-1">
-          <div className="text-xs font-semibold text-[var(--color-ink)]">
-            Mô tả & thông số
-          </div>
-          <p className="text-xs text-[var(--color-ink-secondary)] leading-relaxed whitespace-pre-wrap">
+        <div className="space-y-1 rounded-ui-control bg-canvas-subtle p-3.5">
+          <div className="text-ui-subhead text-ink">Mô tả & thông số</div>
+          <p className="whitespace-pre-wrap text-ui-callout leading-relaxed text-ink-2">
             {equipment.description || "Chưa có mô tả chi tiết cho thiết bị này."}
           </p>
         </div>
 
-        <div className="flex flex-col sm:flex-row items-center gap-4 rounded-xl border border-[var(--color-border)] bg-[var(--color-canvas)] p-3.5">
-          <div className="flex h-24 w-24 shrink-0 items-center justify-center rounded-xl border border-[var(--color-border)] bg-white p-1.5">
+        <div className="flex flex-col items-center gap-4 rounded-ui-control border border-hairline bg-canvas-subtle p-3.5 sm:flex-row">
+          <div className="flex size-24 shrink-0 items-center justify-center rounded-ui-control border border-hairline bg-surface p-1.5">
             {qrDataUrl ? (
               <img
                 src={qrDataUrl}
                 alt={`QR ${equipment.qr_code}`}
-                className="h-full w-full object-contain"
+                className="size-full object-contain"
               />
             ) : (
-              <Spinner size="sm" className="text-[var(--color-brand)]" />
+              <Spinner size="sm" className="text-accent-strong" />
             )}
           </div>
-          <div className="flex-1 min-w-0 text-center sm:text-left space-y-1.5">
-            <div className="text-xs font-semibold text-[var(--color-ink)] flex items-center justify-center sm:justify-start gap-1.5">
+          <div className="min-w-0 flex-1 space-y-1.5 text-center sm:text-left">
+            <div className="flex items-center justify-center gap-1.5 text-ui-subhead text-ink sm:justify-start">
               <Icon
                 name="qr_code"
                 size={15}
-                className="text-[var(--color-brand)]"
+                className="text-accent-strong"
               />
               <span>Mã QR định danh thiết bị</span>
             </div>
-            <div className="break-all font-mono text-[11px] text-[var(--color-ink-secondary)]">
+            <div className="break-all font-mono text-ui-caption text-ink-2">
               {equipment.qr_code}
             </div>
             {onOpenQr && (
@@ -273,7 +261,7 @@ export function EquipmentDetailModal({
           </div>
         </div>
 
-        <div className="text-[11px] text-[var(--color-ink-muted)] flex items-center justify-between">
+        <div className="flex items-center justify-between text-ui-caption tabular-nums text-ink-2">
           <span>Phòng: {equipment.laboratory_name}</span>
           <span>
             Ngày tạo:{" "}

@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
+import { SearchField, UICard } from "@/components/lg";
 import { EquipmentBorrowApi } from "../api/EquipmentBorrowApi";
 import {
   getBorrowStatusMeta,
@@ -12,7 +13,6 @@ import {
   Button,
   EmptyState,
   FilterChip,
-  Icon,
   Modal,
   Select,
   Spinner,
@@ -137,58 +137,37 @@ export function OrgBorrowsTab({
   };
 
   return (
-    <div className="space-y-4">
-      {/* Stats Strip */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
-        <div className="rounded-xl border border-[var(--color-border)] bg-[var(--color-surface)] p-4">
-          <div className="text-xs font-medium text-[var(--color-ink-muted)]">
-            Chờ xét duyệt
-          </div>
-          <div className="mt-1 text-2xl font-bold tabular-nums text-[var(--color-warning-ink)]">
-            {stats.pending}
-          </div>
-        </div>
-        <div className="rounded-xl border border-[var(--color-border)] bg-[var(--color-surface)] p-4">
-          <div className="text-xs font-medium text-[var(--color-ink-muted)]">
-            Đã duyệt / Đang mượn
-          </div>
-          <div className="mt-1 text-2xl font-bold tabular-nums text-[var(--color-brand)]">
-            {stats.active}
-          </div>
-        </div>
-        <div className="rounded-xl border border-[var(--color-border)] bg-[var(--color-surface)] p-4">
-          <div className="text-xs font-medium text-[var(--color-ink-muted)]">
-            Quá hạn trả
-          </div>
-          <div className="mt-1 text-2xl font-bold tabular-nums text-[var(--color-danger-ink)]">
-            {stats.overdue}
-          </div>
-        </div>
-        <div className="rounded-xl border border-[var(--color-border)] bg-[var(--color-surface)] p-4">
-          <div className="text-xs font-medium text-[var(--color-ink-muted)]">
-            Đã hoàn trả
-          </div>
-          <div className="mt-1 text-2xl font-bold tabular-nums text-[var(--color-ink)]">
+    <div className="space-y-app-gap">
+      {/* Stats Row */}
+      <div className="grid grid-cols-2 gap-app-gap xl:grid-cols-4">
+        <UICard className="flex flex-col gap-1">
+          <p className="text-ui-callout text-ink-2">Chờ xét duyệt</p>
+          <p className="text-ui-metric tabular-nums text-ink">{stats.pending}</p>
+        </UICard>
+        <UICard className="flex flex-col gap-1">
+          <p className="text-ui-callout text-ink-2">Đã duyệt / Đang mượn</p>
+          <p className="text-ui-metric tabular-nums text-ink">{stats.active}</p>
+        </UICard>
+        <UICard className="flex flex-col gap-1">
+          <p className="text-ui-callout text-ink-2">Quá hạn trả</p>
+          <p className="text-ui-metric tabular-nums text-ink">{stats.overdue}</p>
+        </UICard>
+        <UICard className="flex flex-col gap-1">
+          <p className="text-ui-callout text-ink-2">Đã hoàn trả</p>
+          <p className="text-ui-metric tabular-nums text-ink">
             {stats.returned}
-          </div>
-        </div>
+          </p>
+        </UICard>
       </div>
 
       {/* Toolbar */}
-      <div className="rounded-xl border border-[var(--color-border)] bg-[var(--color-surface)] p-3.5 space-y-3">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-          <div className="relative flex-1 max-w-md">
-            <Icon
-              name="search"
-              size={17}
-              className="pointer-events-none absolute left-3 top-2.5 text-[var(--color-ink-muted)]"
-            />
-            <input
-              type="search"
+      <div className="space-y-3">
+        <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
+          <div className="flex-1 max-w-md">
+            <SearchField
               value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
+              onChange={setSearchQuery}
               placeholder="Tìm theo tên thiết bị, phòng lab, người mượn…"
-              className="w-full h-9 rounded-lg border border-[var(--color-border)] bg-[var(--color-surface-subtle)] pl-9.5 pr-4 text-xs sm:text-sm text-[var(--color-ink)] placeholder:text-[var(--color-ink-muted)] focus:border-[var(--color-brand)] focus:bg-[var(--color-surface)] focus:outline-none focus:ring-2 focus:ring-[var(--color-brand)]/20"
             />
           </div>
 
@@ -227,247 +206,254 @@ export function OrgBorrowsTab({
       </div>
 
       {/* Borrow List */}
-      {loading ? (
-        <div className="flex flex-col items-center justify-center rounded-xl border border-[var(--color-border)] bg-[var(--color-surface)] py-16 text-[var(--color-ink-muted)] space-y-3">
-          <Spinner size="lg" className="text-[var(--color-brand)]" />
-          <p className="text-sm font-medium">Đang tải danh sách mượn/trả…</p>
-        </div>
-      ) : error ? (
-        <EmptyState
-          icon="error"
-          tone="danger"
-          title="Không thể tải danh sách mượn/trả"
-          description={error}
-          actions={
-            <Button variant="outlined" size="sm" onClick={() => onRefresh()}>
-              Thử lại
-            </Button>
-          }
-        />
-      ) : filteredBorrows.length > 0 ? (
-        <div className="space-y-3">
-          {filteredBorrows.map((b) => {
-            const badge = getBorrowStatusMeta(b.status);
-            const isActing = actingId === b.id;
-            const isCreator = b.creator_user_id === currentUser?.id;
-            const canManage = Boolean(b.can_manage);
-            const creatorCanCancel =
-              isCreator &&
-              (b.status === "PENDING" ||
-                (b.status === "APPROVED" &&
-                  new Date(b.start_at).getTime() > nowMs));
-            const canCancel =
-              creatorCanCancel ||
-              (canManage &&
-                (b.status === "PENDING" || b.status === "APPROVED"));
-            const isWindowExpired = new Date(b.end_at).getTime() <= nowMs;
+      <UICard padded={false}>
+        {loading ? (
+          <div className="flex flex-col items-center justify-center space-y-3 py-16 text-ink-2">
+            <Spinner size="lg" className="text-accent-strong" />
+            <p className="text-ui-body font-medium">
+              Đang tải danh sách mượn/trả…
+            </p>
+          </div>
+        ) : error ? (
+          <EmptyState
+            icon="error"
+            tone="danger"
+            title="Không thể tải danh sách mượn/trả"
+            description={error}
+            actions={
+              <Button variant="outlined" size="sm" onClick={() => onRefresh()}>
+                Thử lại
+              </Button>
+            }
+          />
+        ) : filteredBorrows.length > 0 ? (
+          <div className="divide-y divide-hairline">
+            {filteredBorrows.map((b) => {
+              const badge = getBorrowStatusMeta(b.status);
+              const isActing = actingId === b.id;
+              const isCreator = b.creator_user_id === currentUser?.id;
+              const canManage = Boolean(b.can_manage);
+              const creatorCanCancel =
+                isCreator &&
+                (b.status === "PENDING" ||
+                  (b.status === "APPROVED" &&
+                    new Date(b.start_at).getTime() > nowMs));
+              const canCancel =
+                creatorCanCancel ||
+                (canManage &&
+                  (b.status === "PENDING" || b.status === "APPROVED"));
+              const isWindowExpired = new Date(b.end_at).getTime() <= nowMs;
 
-            return (
-              <div
-                key={b.id}
-                className="rounded-xl border border-[var(--color-border)] bg-[var(--color-surface)] p-4 sm:p-5 shadow-2xs space-y-3"
-              >
-                <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
-                  <div className="space-y-1.5 min-w-0 flex-1">
-                    <div className="flex flex-wrap items-center gap-2">
-                      <span className="text-sm font-bold text-[var(--color-ink)]">
-                        {b.equipment_name}
-                      </span>
-                      <Badge tone="neutral">SL: {b.quantity}</Badge>
-                      <Badge tone={badge.tone} icon={badge.icon}>
-                        {badge.label}
-                      </Badge>
-                    </div>
-
-                    <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-[var(--color-ink-secondary)]">
-                      <span>
-                        Phòng:{" "}
-                        <strong className="text-[var(--color-ink)]">
-                          {b.laboratory_name}
-                        </strong>
-                      </span>
-                      <span aria-hidden="true">·</span>
-                      <span>
-                        Người mượn:{" "}
-                        <strong className="text-[var(--color-ink)]">
-                          {b.creator_display_name || b.creator_username}
-                        </strong>
-                      </span>
-                    </div>
-
-                    <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-[var(--color-ink-muted)] tabular-nums">
-                      <span>
-                        Từ:{" "}
-                        <strong className="text-[var(--color-ink-secondary)]">
-                          {new Date(b.start_at).toLocaleString("vi-VN", {
-                            dateStyle: "short",
-                            timeStyle: "short",
-                          })}
-                        </strong>
-                      </span>
-                      <span>
-                        Hạn trả:{" "}
-                        <strong className="text-[var(--color-ink-secondary)]">
-                          {new Date(b.end_at).toLocaleString("vi-VN", {
-                            dateStyle: "short",
-                            timeStyle: "short",
-                          })}
-                        </strong>
-                      </span>
-                      {b.handed_over_at && (
-                        <span>
-                          Bàn giao:{" "}
-                          {new Date(b.handed_over_at).toLocaleString("vi-VN", {
-                            dateStyle: "short",
-                            timeStyle: "short",
-                          })}
+              return (
+                <div key={b.id} className="space-y-3 p-card-ui">
+                  <div className="flex flex-col justify-between gap-3 lg:flex-row lg:items-center">
+                    <div className="min-w-0 flex-1 space-y-1.5">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="text-ui-headline text-ink">
+                          {b.equipment_name}
                         </span>
-                      )}
-                      {b.returned_at && (
-                        <span>
-                          Đã trả:{" "}
-                          {new Date(b.returned_at).toLocaleString("vi-VN", {
-                            dateStyle: "short",
-                            timeStyle: "short",
-                          })}
-                        </span>
-                      )}
-                    </div>
-
-                    {b.status === "REJECTED" && b.reject_reason && (
-                      <div className="rounded-lg border border-[var(--color-danger-border)] bg-[var(--color-danger-bg)] px-3 py-1.5 text-xs text-[var(--color-danger-ink)]">
-                        Lý do từ chối: {b.reject_reason}
+                        <Badge tone="neutral">SL: {b.quantity}</Badge>
+                        <Badge tone={badge.tone} icon={badge.icon}>
+                          {badge.label}
+                        </Badge>
                       </div>
-                    )}
 
-                    {(b.status === "PENDING" || b.status === "APPROVED") &&
-                      isWindowExpired && (
-                        <div className="rounded-lg border border-[var(--color-warning-border)] bg-[var(--color-warning-bg)] px-3 py-1.5 text-xs text-[var(--color-warning-ink)]">
-                          Yêu cầu đã qua hạn trả dự kiến nên không thể phê duyệt hoặc bàn giao.
+                      <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-ui-subhead text-ink-2">
+                        <span>
+                          Phòng:{" "}
+                          <span className="font-medium text-ink">
+                            {b.laboratory_name}
+                          </span>
+                        </span>
+                        <span aria-hidden="true">·</span>
+                        <span>
+                          Người mượn:{" "}
+                          <span className="font-medium text-ink">
+                            {b.creator_display_name || b.creator_username}
+                          </span>
+                        </span>
+                      </div>
+
+                      <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-ui-subhead tabular-nums text-ink-2">
+                        <span>
+                          Từ:{" "}
+                          <span className="font-medium text-ink">
+                            {new Date(b.start_at).toLocaleString("vi-VN", {
+                              dateStyle: "short",
+                              timeStyle: "short",
+                            })}
+                          </span>
+                        </span>
+                        <span>
+                          Hạn trả:{" "}
+                          <span className="font-medium text-ink">
+                            {new Date(b.end_at).toLocaleString("vi-VN", {
+                              dateStyle: "short",
+                              timeStyle: "short",
+                            })}
+                          </span>
+                        </span>
+                        {b.handed_over_at && (
+                          <span>
+                            Bàn giao:{" "}
+                            {new Date(b.handed_over_at).toLocaleString(
+                              "vi-VN",
+                              {
+                                dateStyle: "short",
+                                timeStyle: "short",
+                              }
+                            )}
+                          </span>
+                        )}
+                        {b.returned_at && (
+                          <span>
+                            Đã trả:{" "}
+                            {new Date(b.returned_at).toLocaleString("vi-VN", {
+                              dateStyle: "short",
+                              timeStyle: "short",
+                            })}
+                          </span>
+                        )}
+                      </div>
+
+                      {b.status === "REJECTED" && b.reject_reason && (
+                        <div className="rounded-ui-control bg-danger/[0.12] px-3 py-1.5 text-ui-callout text-danger-text">
+                          Lý do từ chối: {b.reject_reason}
                         </div>
                       )}
-                  </div>
 
-                  {/* Action Buttons */}
-                  <div className="flex flex-wrap items-center gap-2 shrink-0">
-                    {canManage && b.status === "PENDING" && (
-                      <>
-                        <Button
-                          variant="outlined"
-                          size="sm"
-                          disabled={isActing}
-                          onClick={() => {
-                            setRejectTarget(b);
-                            setRejectReason("");
-                          }}
-                        >
-                          Từ chối
-                        </Button>
+                      {(b.status === "PENDING" || b.status === "APPROVED") &&
+                        isWindowExpired && (
+                          <div className="rounded-ui-control bg-warning/[0.14] px-3 py-1.5 text-ui-callout text-warning-text">
+                            Yêu cầu đã qua hạn trả dự kiến nên không thể phê duyệt hoặc bàn giao.
+                          </div>
+                        )}
+                    </div>
+
+                    {/* Action Buttons */}
+                    <div className="flex shrink-0 flex-wrap items-center gap-2">
+                      {canManage && b.status === "PENDING" && (
+                        <>
+                          <Button
+                            variant="outlined"
+                            size="sm"
+                            disabled={isActing}
+                            onClick={() => {
+                              setRejectTarget(b);
+                              setRejectReason("");
+                            }}
+                          >
+                            Từ chối
+                          </Button>
+                          <Button
+                            variant="filled"
+                            size="sm"
+                            icon="check"
+                            loading={isActing}
+                            disabled={isActing || isWindowExpired}
+                            title={
+                              isWindowExpired
+                                ? "Yêu cầu đã qua hạn trả dự kiến"
+                                : undefined
+                            }
+                            onClick={() =>
+                              runAction(
+                                b.id,
+                                () =>
+                                  EquipmentBorrowApi.approve(
+                                    organizationId,
+                                    b.id
+                                  ),
+                                "Đã phê duyệt yêu cầu mượn thiết bị!"
+                              )
+                            }
+                          >
+                            Phê duyệt
+                          </Button>
+                        </>
+                      )}
+
+                      {canManage && b.status === "APPROVED" && (
                         <Button
                           variant="filled"
                           size="sm"
-                          icon="check"
+                          icon="hand_over"
                           loading={isActing}
                           disabled={isActing || isWindowExpired}
                           title={
                             isWindowExpired
-                              ? "Yêu cầu đã qua hạn trả dự kiến"
+                              ? "Yêu cầu đã qua hạn trả dự kiến, vui lòng hủy"
                               : undefined
                           }
                           onClick={() =>
                             runAction(
                               b.id,
                               () =>
-                                EquipmentBorrowApi.approve(
+                                EquipmentBorrowApi.handOver(
                                   organizationId,
                                   b.id
                                 ),
-                              "Đã phê duyệt yêu cầu mượn thiết bị!"
+                              "Đã xác nhận bàn giao thiết bị!"
                             )
                           }
                         >
-                          Phê duyệt
-                        </Button>
-                      </>
-                    )}
-
-                    {canManage && b.status === "APPROVED" && (
-                      <Button
-                        variant="filled"
-                        size="sm"
-                        icon="hand_over"
-                        loading={isActing}
-                        disabled={isActing || isWindowExpired}
-                        title={
-                          isWindowExpired
-                            ? "Yêu cầu đã qua hạn trả dự kiến, vui lòng hủy"
-                            : undefined
-                        }
-                        onClick={() =>
-                          runAction(
-                            b.id,
-                            () =>
-                              EquipmentBorrowApi.handOver(organizationId, b.id),
-                            "Đã xác nhận bàn giao thiết bị!"
-                          )
-                        }
-                      >
-                        Bàn giao
-                      </Button>
-                    )}
-
-                    {canManage &&
-                      (b.status === "HANDED_OVER" ||
-                        b.status === "OVERDUE") && (
-                        <Button
-                          variant="filled"
-                          size="sm"
-                          icon="assignment_return"
-                          loading={isActing}
-                          disabled={isActing}
-                          onClick={() => {
-                            setReturnTarget(b);
-                            setReturnedStatus("AVAILABLE");
-                            setReturnMaintQty("0");
-                            setReturnBrokenQty("0");
-                          }}
-                        >
-                          Xác nhận trả
+                          Bàn giao
                         </Button>
                       )}
 
-                    {canCancel && (
-                      <Button
-                        variant="danger-text"
-                        size="sm"
-                        icon="close"
-                        loading={isActing}
-                        disabled={isActing}
-                        onClick={() =>
-                          runAction(
-                            b.id,
-                            () =>
-                              EquipmentBorrowApi.cancel(organizationId, b.id),
-                            "Đã hủy yêu cầu mượn thiết bị."
-                          )
-                        }
-                      >
-                        Hủy
-                      </Button>
-                    )}
+                      {canManage &&
+                        (b.status === "HANDED_OVER" ||
+                          b.status === "OVERDUE") && (
+                          <Button
+                            variant="filled"
+                            size="sm"
+                            icon="assignment_return"
+                            loading={isActing}
+                            disabled={isActing}
+                            onClick={() => {
+                              setReturnTarget(b);
+                              setReturnedStatus("AVAILABLE");
+                              setReturnMaintQty("0");
+                              setReturnBrokenQty("0");
+                            }}
+                          >
+                            Xác nhận trả
+                          </Button>
+                        )}
+
+                      {canCancel && (
+                        <Button
+                          variant="danger-text"
+                          size="sm"
+                          icon="close"
+                          loading={isActing}
+                          disabled={isActing}
+                          onClick={() =>
+                            runAction(
+                              b.id,
+                              () =>
+                                EquipmentBorrowApi.cancel(organizationId, b.id),
+                              "Đã hủy yêu cầu mượn thiết bị."
+                            )
+                          }
+                        >
+                          Hủy
+                        </Button>
+                      )}
+                    </div>
                   </div>
                 </div>
-              </div>
-            );
-          })}
-        </div>
-      ) : (
-        <EmptyState
-          icon="swap_horiz"
-          title="Chưa có yêu cầu mượn thiết bị nào"
-          description="Thành viên có thể vào tab Thiết bị để đăng ký mượn thiết bị từ các phòng thí nghiệm."
-        />
-      )}
+              );
+            })}
+          </div>
+        ) : (
+          <EmptyState
+            icon="swap_horiz"
+            title="Chưa có yêu cầu mượn thiết bị nào"
+            description="Thành viên có thể vào tab Thiết bị để đăng ký mượn thiết bị từ các phòng thí nghiệm."
+          />
+        )}
+      </UICard>
 
       {/* Reject Modal */}
       <Modal
@@ -578,11 +564,11 @@ export function OrgBorrowsTab({
         }
       >
         <div className="space-y-3">
-          <p className="text-xs text-[var(--color-ink-secondary)]">
+          <p className="text-ui-callout text-ink-2">
             Xác nhận đã nhận lại{" "}
-            <strong>{returnTarget?.quantity}</strong> thiết bị{" "}
-            <strong>{returnTarget?.equipment_name}</strong> từ{" "}
-            <strong>
+            <strong className="text-ink">{returnTarget?.quantity}</strong> thiết bị{" "}
+            <strong className="text-ink">{returnTarget?.equipment_name}</strong> từ{" "}
+            <strong className="text-ink">
               {returnTarget?.creator_display_name ||
                 returnTarget?.creator_username}
             </strong>
@@ -599,7 +585,7 @@ export function OrgBorrowsTab({
               const invalid = mQty + bQty > returnTarget.quantity;
 
               return (
-                <div className="space-y-3 rounded-xl border border-[var(--color-border)] bg-[var(--color-surface-subtle)] p-3">
+                <div className="space-y-3 rounded-ui-control bg-canvas-subtle p-3">
                   <div className="grid grid-cols-2 gap-3">
                     <TextField
                       label="Số lượng cần bảo trì"
@@ -619,12 +605,12 @@ export function OrgBorrowsTab({
                     />
                   </div>
                   {invalid ? (
-                    <p className="text-xs text-[var(--color-danger-ink)]">
+                    <p className="text-ui-callout text-danger-text">
                       Tổng số bảo trì và hư hỏng không được vượt quá{" "}
                       {returnTarget.quantity}.
                     </p>
                   ) : (
-                    <div className="flex flex-wrap items-center gap-1.5 text-xs">
+                    <div className="flex flex-wrap items-center gap-1.5">
                       <Badge tone="success">Bình thường: {goodQty}</Badge>
                       <Badge tone="info">Bảo trì: {mQty}</Badge>
                       <Badge tone="danger">Hư hỏng: {bQty}</Badge>

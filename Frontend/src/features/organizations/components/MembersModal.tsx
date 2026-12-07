@@ -240,8 +240,8 @@ export function MembersModal({
       >
         <div className="space-y-4">
           {canManageMembers && (
-            <div className="flex items-center justify-between gap-3 rounded-xl border border-[var(--color-border)] bg-[var(--color-canvas)] px-4 py-2.5">
-              <span className="text-xs font-semibold text-[var(--color-ink-secondary)]">
+            <div className="flex items-center justify-between gap-3 rounded-ui-control bg-canvas-subtle px-4 py-2.5">
+              <span className="text-ui-subhead text-ink-2">
                 Thao tác thành viên
               </span>
               <Button
@@ -258,17 +258,17 @@ export function MembersModal({
           {isAddingMember && (
             <form
               onSubmit={handleAddMember}
-              className="rounded-xl border border-[var(--color-success-border)] bg-[var(--color-brand-soft)]/35 p-4 space-y-3"
+              className="space-y-3 rounded-ui-control border border-hairline bg-canvas-subtle p-4"
             >
-              <div className="text-xs font-bold text-[var(--color-brand-ink)] flex items-center gap-2">
+              <div className="flex items-center gap-2 text-ui-headline text-ink">
                 <Icon
                   name="person_add"
                   size={16}
-                  className="text-[var(--color-brand)]"
+                  className="text-accent-strong"
                 />
                 <span>Thêm thành viên mới vào tổ chức</span>
               </div>
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 items-end">
+              <div className="grid grid-cols-1 items-end gap-3 sm:grid-cols-2">
                 <TextField
                   label="Tên đăng nhập"
                   required
@@ -323,22 +323,22 @@ export function MembersModal({
           )}
 
           {loading ? (
-            <div className="flex flex-col items-center justify-center py-10 text-xs text-[var(--color-ink-muted)] gap-2">
-              <Spinner size="md" className="text-[var(--color-brand)]" />
+            <div className="flex flex-col items-center justify-center gap-2 py-10 text-ui-callout text-ink-2">
+              <Spinner size="md" className="text-accent-strong" />
               <span>Đang tải danh sách thành viên…</span>
             </div>
           ) : error ? (
-            <div className="rounded-xl border border-[var(--color-danger-border)] bg-[var(--color-danger-bg)] p-4 text-xs text-[var(--color-danger-ink)]">
+            <div className="rounded-ui-control bg-danger/[0.12] p-4 text-ui-callout text-danger-text">
               {error}
             </div>
           ) : members.length === 0 ? (
             <EmptyState
               icon="group_off"
               title="Chưa có thành viên nào trong tổ chức"
-              className="border-0 py-8"
+              className="py-8"
             />
           ) : (
-            <div className="space-y-2.5">
+            <div className="divide-y divide-hairline rounded-ui-control border border-hairline">
               {members.map((m) => {
                 const isCurrentUserMember = currentUser?.id === m.user_id;
                 const isMemberOwner = m.role === "OWNER";
@@ -365,34 +365,33 @@ export function MembersModal({
                 return (
                   <div
                     key={m.id}
-                    className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 rounded-xl border border-[var(--color-border)] bg-[var(--color-surface)] p-3.5"
+                    className="flex flex-col justify-between gap-3 bg-surface p-3.5 sm:flex-row sm:items-center"
                   >
-                    <div className="flex items-center gap-3 min-w-0 flex-1">
+                    <div className="flex min-w-0 flex-1 items-center gap-3">
                       <Avatar
                         src={m.avatar_url}
                         name={displayName}
                         size="md"
-                        bgClassName="bg-[#18211C] text-white"
                       />
                       <div className="min-w-0 flex-1">
                         <div className="flex items-center gap-1.5">
-                          <span className="truncate text-xs font-bold text-[var(--color-ink)]">
+                          <span className="truncate text-ui-headline text-ink">
                             {displayName}
                           </span>
                           {isCurrentUserMember && (
                             <Badge tone="brand">Bạn</Badge>
                           )}
                         </div>
-                        <div className="truncate text-[11px] text-[var(--color-ink-muted)] overflow-wrap-anywhere">
+                        <div className="truncate text-ui-caption text-ink-2 overflow-wrap-anywhere">
                           {m.email || m.username}
                         </div>
-                        <div className="text-[10px] text-[var(--color-ink-muted)] mt-0.5 tabular-nums">
+                        <div className="mt-0.5 text-ui-caption tabular-nums text-ink-3">
                           Tham gia: {joinedDateFormatted}
                         </div>
                       </div>
                     </div>
 
-                    <div className="flex items-center gap-1.5 self-end sm:self-center shrink-0">
+                    <div className="flex shrink-0 items-center gap-1.5 self-end sm:self-center">
                       {canEditRole ? (
                         <Select
                           size="sm"
@@ -434,7 +433,7 @@ export function MembersModal({
                           onClick={() => setMemberToTransfer(m)}
                           ariaLabel="Chuyển quyền Chủ sở hữu"
                           title="Chuyển quyền Chủ sở hữu"
-                          className="text-[var(--color-warning-ink)] hover:bg-[var(--color-warning-bg)]"
+                          className="text-warning-text hover:bg-warning/[0.12]"
                         />
                       )}
 
@@ -445,7 +444,7 @@ export function MembersModal({
                           onClick={() => setMemberToRemove(m)}
                           ariaLabel="Xóa thành viên"
                           title="Xóa thành viên"
-                          className="text-[var(--color-danger-ink)] hover:bg-[var(--color-danger-bg)]"
+                          className="text-danger-text hover:bg-danger/[0.12]"
                         />
                       )}
                     </div>

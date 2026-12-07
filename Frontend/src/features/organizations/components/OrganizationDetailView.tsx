@@ -1,4 +1,5 @@
 import { useState, useEffect, useMemo, useCallback } from "react";
+import { cn } from "@/lib/cn";
 import { OrganizationUserApi } from "../api/OrganizationUserApi";
 import { OrganizationJoinRequestApi } from "../api/OrganizationJoinRequestApi";
 import { OrganizationInviteApi } from "../api/OrganizationInviteApi";
@@ -594,39 +595,39 @@ export function OrganizationDetailView({
   ];
 
   return (
-    <div className="space-y-5">
+    <div className="space-y-6">
       {/* Breadcrumb & Back Action */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+      <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
         <nav
           aria-label="Breadcrumb"
-          className="flex items-center gap-1.5 text-xs sm:text-sm text-[var(--color-ink-muted)] flex-wrap"
+          className="flex flex-wrap items-center gap-1.5 text-ui-callout text-ink-2"
         >
           <button
             type="button"
             onClick={onBack}
-            className="inline-flex items-center gap-1 font-medium text-[var(--color-brand)] hover:underline cursor-pointer"
+            className="inline-flex cursor-pointer items-center gap-1 font-medium text-accent-strong hover:underline"
           >
             <Icon name="arrow_back" size={15} />
             <span>Tất cả tổ chức</span>
           </button>
-          <Icon name="chevron_right" size={14} />
+          <Icon name="chevron_right" size={14} className="text-ink-3" />
           {activeTab === "overview" ? (
-            <span className="font-semibold text-[var(--color-ink)] truncate max-w-[220px] sm:max-w-md">
+            <span className="max-w-[220px] truncate font-medium text-ink sm:max-w-md">
               {organization.name}
             </span>
           ) : (
             <button
               type="button"
               onClick={() => handleTabClick("overview")}
-              className="font-medium text-[var(--color-brand)] hover:underline truncate max-w-[200px] sm:max-w-sm cursor-pointer"
+              className="max-w-[200px] cursor-pointer truncate font-medium text-accent-strong hover:underline sm:max-w-sm"
             >
               {organization.name}
             </button>
           )}
           {activeTab !== "overview" && (
             <>
-              <Icon name="chevron_right" size={14} />
-              <span className="font-semibold text-[var(--color-ink)]">
+              <Icon name="chevron_right" size={14} className="text-ink-3" />
+              <span className="font-medium text-ink">
                 {tabs.find((t) => t.id === activeTab)?.label}
               </span>
             </>
@@ -642,7 +643,7 @@ export function OrganizationDetailView({
       <div
         role="tablist"
         aria-label="Mục quản lý tổ chức"
-        className="flex border-b border-[var(--color-border)] gap-1 overflow-x-auto"
+        className="flex gap-1 overflow-x-auto border-b border-hairline"
       >
         {tabs
           .filter((t) => !t.hidden)
@@ -655,21 +656,27 @@ export function OrganizationDetailView({
                 role="tab"
                 aria-selected={isSelected}
                 onClick={() => handleTabClick(t.id)}
-                className={`inline-flex items-center gap-2 border-b-2 px-4 py-2.5 text-sm font-medium whitespace-nowrap transition-colors duration-150 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-brand)]/40 ${
+                className={cn(
+                  "inline-flex cursor-pointer items-center gap-2 whitespace-nowrap border-b-2 px-3.5 py-2.5 text-ui-body font-medium transition-colors duration-fast focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-strong",
                   isSelected
-                    ? "border-[var(--color-brand)] text-[var(--color-brand)] font-semibold"
-                    : "border-transparent text-[var(--color-ink-muted)] hover:text-[var(--color-ink)]"
-                }`}
+                    ? "border-accent-strong text-ink font-semibold"
+                    : "border-transparent text-ink-2 hover:text-ink"
+                )}
               >
-                <Icon name={t.icon} size={16} />
+                <Icon
+                  name={t.icon}
+                  size={16}
+                  className={isSelected ? "text-accent-strong" : "text-ink-2"}
+                />
                 <span>{t.label}</span>
                 {t.count !== undefined && (
                   <span
-                    className={`rounded-full px-1.5 py-0.5 text-[11px] font-semibold tabular-nums leading-none ${
+                    className={cn(
+                      "rounded-pill px-1.5 py-0.5 text-ui-caption tabular-nums leading-none",
                       isSelected
-                        ? "bg-[var(--color-brand-soft)] text-[var(--color-brand-ink)]"
-                        : "bg-[var(--color-surface-subtle)] text-[var(--color-ink-secondary)]"
-                    }`}
+                        ? "bg-accent/[0.12] text-accent-strong"
+                        : "bg-ink/[0.06] text-ink-2"
+                    )}
                   >
                     {t.count}
                   </span>

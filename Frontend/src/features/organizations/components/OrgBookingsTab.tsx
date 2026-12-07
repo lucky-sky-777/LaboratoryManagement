@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
+import { SearchField, UICard } from "@/components/lg";
 import { LaboratoryBookingApi } from "../api/LaboratoryBookingApi";
 import { BookLaboratoryModal } from "./BookLaboratoryModal";
 import {
@@ -13,7 +14,6 @@ import {
   Button,
   EmptyState,
   FilterChip,
-  Icon,
   Modal,
   Spinner,
   TextField,
@@ -127,22 +127,15 @@ export function OrgBookingsTab({
   };
 
   return (
-    <div className="space-y-4">
+    <div className="space-y-app-gap">
       {/* Toolbar */}
-      <div className="rounded-xl border border-[var(--color-border)] bg-[var(--color-surface)] p-3.5 space-y-3">
-        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
-          <div className="relative flex-1 max-w-sm">
-            <Icon
-              name="search"
-              size={17}
-              className="pointer-events-none absolute left-3 top-2.5 text-[var(--color-ink-muted)]"
-            />
-            <input
-              type="search"
+      <div className="space-y-3">
+        <div className="flex flex-col justify-between gap-3 lg:flex-row lg:items-center">
+          <div className="flex-1 max-w-sm">
+            <SearchField
               value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
+              onChange={setSearchQuery}
               placeholder="Tìm theo tên phòng, vị trí hoặc người đăng ký…"
-              className="w-full h-9 rounded-lg border border-[var(--color-border)] bg-[var(--color-surface-subtle)] pl-9.5 pr-4 text-xs sm:text-sm text-[var(--color-ink)] placeholder:text-[var(--color-ink-muted)] focus:border-[var(--color-brand)] focus:bg-[var(--color-surface)] focus:outline-none focus:ring-2 focus:ring-[var(--color-brand)]/20"
             />
           </div>
 
@@ -197,267 +190,266 @@ export function OrgBookingsTab({
       </div>
 
       {/* List */}
-      {loading ? (
-        <div className="flex flex-col items-center justify-center rounded-xl border border-[var(--color-border)] bg-[var(--color-surface)] py-16 text-[var(--color-ink-muted)] space-y-3">
-          <Spinner size="lg" className="text-[var(--color-brand)]" />
-          <p className="text-sm font-medium">
-            Đang tải danh sách đăng ký phòng…
-          </p>
-        </div>
-      ) : error ? (
-        <EmptyState
-          icon="error"
-          tone="danger"
-          title="Không thể tải danh sách đăng ký phòng"
-          description={error}
-          actions={
-            <Button variant="outlined" size="sm" onClick={() => onRefresh()}>
-              Thử lại
-            </Button>
-          }
-        />
-      ) : filteredBookings.length > 0 ? (
-        <div className="space-y-3">
-          {filteredBookings.map((b) => {
-            const badge = getBookingStatusMeta(b.status);
-            const isActing = actingId === b.id;
-            const isCreator = b.creator_user_id === currentUser?.id;
-            const canManage = Boolean(b.can_manage);
-            const creatorCanCancel =
-              isCreator &&
-              (b.status === "PENDING" ||
-                (b.status === "APPROVED" &&
-                  new Date(b.start_at).getTime() > nowMs));
-            const canCancel =
-              creatorCanCancel ||
-              (canManage &&
-                (b.status === "PENDING" || b.status === "APPROVED"));
-            const isWindowExpired = new Date(b.end_at).getTime() <= nowMs;
+      <UICard padded={false}>
+        {loading ? (
+          <div className="flex flex-col items-center justify-center space-y-3 py-16 text-ink-2">
+            <Spinner size="lg" className="text-accent-strong" />
+            <p className="text-ui-body font-medium">
+              Đang tải danh sách đăng ký phòng…
+            </p>
+          </div>
+        ) : error ? (
+          <EmptyState
+            icon="error"
+            tone="danger"
+            title="Không thể tải danh sách đăng ký phòng"
+            description={error}
+            actions={
+              <Button variant="outlined" size="sm" onClick={() => onRefresh()}>
+                Thử lại
+              </Button>
+            }
+          />
+        ) : filteredBookings.length > 0 ? (
+          <div className="divide-y divide-hairline">
+            {filteredBookings.map((b) => {
+              const badge = getBookingStatusMeta(b.status);
+              const isActing = actingId === b.id;
+              const isCreator = b.creator_user_id === currentUser?.id;
+              const canManage = Boolean(b.can_manage);
+              const creatorCanCancel =
+                isCreator &&
+                (b.status === "PENDING" ||
+                  (b.status === "APPROVED" &&
+                    new Date(b.start_at).getTime() > nowMs));
+              const canCancel =
+                creatorCanCancel ||
+                (canManage &&
+                  (b.status === "PENDING" || b.status === "APPROVED"));
+              const isWindowExpired = new Date(b.end_at).getTime() <= nowMs;
 
-            return (
-              <div
-                key={b.id}
-                className="rounded-xl border border-[var(--color-border)] bg-[var(--color-surface)] p-4 sm:p-5 shadow-2xs space-y-3"
-              >
-                <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
-                  <div className="space-y-1.5 min-w-0 flex-1">
-                    <div className="flex flex-wrap items-center gap-2">
-                      <span className="text-sm font-bold text-[var(--color-ink)]">
-                        {b.laboratory_name}
-                      </span>
-                      {b.laboratory_location && (
-                        <Badge tone="neutral" icon="pin">
-                          {b.laboratory_location}
+              return (
+                <div key={b.id} className="space-y-3 p-card-ui">
+                  <div className="flex flex-col justify-between gap-3 lg:flex-row lg:items-center">
+                    <div className="min-w-0 flex-1 space-y-1.5">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="text-ui-headline text-ink">
+                          {b.laboratory_name}
+                        </span>
+                        {b.laboratory_location && (
+                          <Badge tone="neutral" icon="pin">
+                            {b.laboratory_location}
+                          </Badge>
+                        )}
+                        <Badge tone={badge.tone} icon={badge.icon}>
+                          {badge.label}
                         </Badge>
-                      )}
-                      <Badge tone={badge.tone} icon={badge.icon}>
-                        {badge.label}
-                      </Badge>
-                    </div>
-
-                    <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-[var(--color-ink-secondary)]">
-                      <span>
-                        Người đăng ký:{" "}
-                        <strong className="text-[var(--color-ink)]">
-                          {b.creator_display_name || b.creator_username}
-                        </strong>
-                      </span>
-                    </div>
-
-                    <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-[var(--color-ink-muted)] tabular-nums">
-                      <span>
-                        Từ:{" "}
-                        <strong className="text-[var(--color-ink-secondary)]">
-                          {new Date(b.start_at).toLocaleString("vi-VN", {
-                            dateStyle: "short",
-                            timeStyle: "short",
-                          })}
-                        </strong>
-                      </span>
-                      <span>
-                        Đến:{" "}
-                        <strong className="text-[var(--color-ink-secondary)]">
-                          {new Date(b.end_at).toLocaleString("vi-VN", {
-                            dateStyle: "short",
-                            timeStyle: "short",
-                          })}
-                        </strong>
-                      </span>
-                      {b.started_at && (
-                        <span>
-                          Nhận phòng:{" "}
-                          {new Date(b.started_at).toLocaleString("vi-VN", {
-                            dateStyle: "short",
-                            timeStyle: "short",
-                          })}
-                        </span>
-                      )}
-                      {b.finished_at && (
-                        <span>
-                          Trả phòng:{" "}
-                          {new Date(b.finished_at).toLocaleString("vi-VN", {
-                            dateStyle: "short",
-                            timeStyle: "short",
-                          })}
-                        </span>
-                      )}
-                    </div>
-
-                    {b.status === "REJECTED" && b.reject_reason && (
-                      <div className="rounded-lg border border-[var(--color-danger-border)] bg-[var(--color-danger-bg)] px-3 py-1.5 text-xs text-[var(--color-danger-ink)]">
-                        Lý do từ chối: {b.reject_reason}
                       </div>
-                    )}
 
-                    {(b.status === "PENDING" || b.status === "APPROVED") &&
-                      isWindowExpired && (
-                        <div className="rounded-lg border border-[var(--color-warning-border)] bg-[var(--color-warning-bg)] px-3 py-1.5 text-xs text-[var(--color-warning-ink)]">
-                          Yêu cầu đã qua thời gian sử dụng dự kiến nên không thể phê duyệt hoặc nhận phòng.
+                      <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-ui-subhead text-ink-2">
+                        <span>
+                          Người đăng ký:{" "}
+                          <span className="font-medium text-ink">
+                            {b.creator_display_name || b.creator_username}
+                          </span>
+                        </span>
+                      </div>
+
+                      <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-ui-subhead tabular-nums text-ink-2">
+                        <span>
+                          Từ:{" "}
+                          <span className="font-medium text-ink">
+                            {new Date(b.start_at).toLocaleString("vi-VN", {
+                              dateStyle: "short",
+                              timeStyle: "short",
+                            })}
+                          </span>
+                        </span>
+                        <span>
+                          Đến:{" "}
+                          <span className="font-medium text-ink">
+                            {new Date(b.end_at).toLocaleString("vi-VN", {
+                              dateStyle: "short",
+                              timeStyle: "short",
+                            })}
+                          </span>
+                        </span>
+                        {b.started_at && (
+                          <span>
+                            Nhận phòng:{" "}
+                            {new Date(b.started_at).toLocaleString("vi-VN", {
+                              dateStyle: "short",
+                              timeStyle: "short",
+                            })}
+                          </span>
+                        )}
+                        {b.finished_at && (
+                          <span>
+                            Trả phòng:{" "}
+                            {new Date(b.finished_at).toLocaleString("vi-VN", {
+                              dateStyle: "short",
+                              timeStyle: "short",
+                            })}
+                          </span>
+                        )}
+                      </div>
+
+                      {b.status === "REJECTED" && b.reject_reason && (
+                        <div className="rounded-ui-control bg-danger/[0.12] px-3 py-1.5 text-ui-callout text-danger-text">
+                          Lý do từ chối: {b.reject_reason}
                         </div>
                       )}
-                  </div>
 
-                  {/* Action Buttons */}
-                  <div className="flex flex-wrap items-center gap-2 shrink-0">
-                    {canManage && b.status === "PENDING" && (
-                      <>
-                        <Button
-                          variant="outlined"
-                          size="sm"
-                          disabled={isActing}
-                          onClick={() => {
-                            setRejectTarget(b);
-                            setRejectReason("");
-                          }}
-                        >
-                          Từ chối
-                        </Button>
+                      {(b.status === "PENDING" || b.status === "APPROVED") &&
+                        isWindowExpired && (
+                          <div className="rounded-ui-control bg-warning/[0.14] px-3 py-1.5 text-ui-callout text-warning-text">
+                            Yêu cầu đã qua thời gian sử dụng dự kiến nên không thể phê duyệt hoặc nhận phòng.
+                          </div>
+                        )}
+                    </div>
+
+                    {/* Action Buttons */}
+                    <div className="flex shrink-0 flex-wrap items-center gap-2">
+                      {canManage && b.status === "PENDING" && (
+                        <>
+                          <Button
+                            variant="outlined"
+                            size="sm"
+                            disabled={isActing}
+                            onClick={() => {
+                              setRejectTarget(b);
+                              setRejectReason("");
+                            }}
+                          >
+                            Từ chối
+                          </Button>
+                          <Button
+                            variant="filled"
+                            size="sm"
+                            icon="check"
+                            loading={isActing}
+                            disabled={isActing || isWindowExpired}
+                            title={
+                              isWindowExpired
+                                ? "Yêu cầu đã qua thời gian dự kiến"
+                                : undefined
+                            }
+                            onClick={() =>
+                              runAction(
+                                b.id,
+                                () =>
+                                  LaboratoryBookingApi.approve(
+                                    organizationId,
+                                    b.id
+                                  ),
+                                "Đã phê duyệt yêu cầu mượn phòng!"
+                              )
+                            }
+                          >
+                            Phê duyệt
+                          </Button>
+                        </>
+                      )}
+
+                      {canManage && b.status === "APPROVED" && (
                         <Button
                           variant="filled"
                           size="sm"
-                          icon="check"
+                          icon="login"
                           loading={isActing}
                           disabled={isActing || isWindowExpired}
                           title={
                             isWindowExpired
-                              ? "Yêu cầu đã qua thời gian dự kiến"
+                              ? "Yêu cầu đã qua thời gian dự kiến, vui lòng hủy"
                               : undefined
                           }
                           onClick={() =>
                             runAction(
                               b.id,
                               () =>
-                                LaboratoryBookingApi.approve(
+                                LaboratoryBookingApi.checkIn(
                                   organizationId,
                                   b.id
                                 ),
-                              "Đã phê duyệt yêu cầu mượn phòng!"
+                              "Đã xác nhận nhận phòng!"
                             )
                           }
                         >
-                          Phê duyệt
+                          Nhận phòng
                         </Button>
-                      </>
-                    )}
+                      )}
 
-                    {canManage && b.status === "APPROVED" && (
-                      <Button
-                        variant="filled"
-                        size="sm"
-                        icon="login"
-                        loading={isActing}
-                        disabled={isActing || isWindowExpired}
-                        title={
-                          isWindowExpired
-                            ? "Yêu cầu đã qua thời gian dự kiến, vui lòng hủy"
-                            : undefined
-                        }
-                        onClick={() =>
-                          runAction(
-                            b.id,
-                            () =>
-                              LaboratoryBookingApi.checkIn(
-                                organizationId,
-                                b.id
-                              ),
-                            "Đã xác nhận nhận phòng!"
-                          )
-                        }
-                      >
-                        Nhận phòng
-                      </Button>
-                    )}
+                      {canManage && b.status === "IN_USE" && (
+                        <Button
+                          variant="filled"
+                          size="sm"
+                          icon="logout"
+                          loading={isActing}
+                          disabled={isActing}
+                          onClick={() =>
+                            runAction(
+                              b.id,
+                              () =>
+                                LaboratoryBookingApi.checkOut(
+                                  organizationId,
+                                  b.id
+                                ),
+                              "Đã xác nhận trả phòng!"
+                            )
+                          }
+                        >
+                          Trả phòng
+                        </Button>
+                      )}
 
-                    {canManage && b.status === "IN_USE" && (
-                      <Button
-                        variant="filled"
-                        size="sm"
-                        icon="logout"
-                        loading={isActing}
-                        disabled={isActing}
-                        onClick={() =>
-                          runAction(
-                            b.id,
-                            () =>
-                              LaboratoryBookingApi.checkOut(
-                                organizationId,
-                                b.id
-                              ),
-                            "Đã xác nhận trả phòng!"
-                          )
-                        }
-                      >
-                        Trả phòng
-                      </Button>
-                    )}
-
-                    {canCancel && (
-                      <Button
-                        variant="danger-text"
-                        size="sm"
-                        icon="close"
-                        loading={isActing}
-                        disabled={isActing}
-                        onClick={() =>
-                          runAction(
-                            b.id,
-                            () =>
-                              LaboratoryBookingApi.cancel(
-                                organizationId,
-                                b.id
-                              ),
-                            "Đã hủy yêu cầu mượn phòng."
-                          )
-                        }
-                      >
-                        Hủy
-                      </Button>
-                    )}
+                      {canCancel && (
+                        <Button
+                          variant="danger-text"
+                          size="sm"
+                          icon="close"
+                          loading={isActing}
+                          disabled={isActing}
+                          onClick={() =>
+                            runAction(
+                              b.id,
+                              () =>
+                                LaboratoryBookingApi.cancel(
+                                  organizationId,
+                                  b.id
+                                ),
+                              "Đã hủy yêu cầu mượn phòng."
+                            )
+                          }
+                        >
+                          Hủy
+                        </Button>
+                      )}
+                    </div>
                   </div>
                 </div>
-              </div>
-            );
-          })}
-        </div>
-      ) : (
-        <EmptyState
-          icon="calendar_today"
-          title="Chưa có yêu cầu mượn phòng nào"
-          description="Thành viên có thể đăng ký sử dụng phòng thí nghiệm theo khung giờ ngay tại đây hoặc trong tab Phòng thí nghiệm."
-          actions={
-            hasActiveLabs ? (
-              <Button
-                variant="filled"
-                size="sm"
-                icon="add"
-                onClick={() => setIsBookModalOpen(true)}
-              >
-                Đăng ký mượn phòng
-              </Button>
-            ) : undefined
-          }
-        />
-      )}
+              );
+            })}
+          </div>
+        ) : (
+          <EmptyState
+            icon="calendar_today"
+            title="Chưa có yêu cầu mượn phòng nào"
+            description="Thành viên có thể đăng ký sử dụng phòng thí nghiệm theo khung giờ ngay tại đây hoặc trong tab Phòng thí nghiệm."
+            actions={
+              hasActiveLabs ? (
+                <Button
+                  variant="filled"
+                  size="sm"
+                  icon="add"
+                  onClick={() => setIsBookModalOpen(true)}
+                >
+                  Đăng ký mượn phòng
+                </Button>
+              ) : undefined
+            }
+          />
+        )}
+      </UICard>
 
       {isBookModalOpen && (
         <BookLaboratoryModal

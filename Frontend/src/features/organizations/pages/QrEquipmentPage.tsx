@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { useNavigate, useParams } from "react-router";
+import { UICard, UICardHeader } from "@/components/lg";
+import { useTheme } from "../../../hooks/useTheme";
 import { EquipmentApi } from "../api/EquipmentApi";
 import { EquipmentBorrowApi } from "../api/EquipmentBorrowApi";
 import { EquipmentCategoryApi } from "../api/EquipmentCategoryApi";
@@ -23,6 +25,7 @@ import {
   Button,
   EmptyState,
   Icon,
+  IconButton,
   Select,
   Spinner,
   TextField,
@@ -51,6 +54,7 @@ function getStatusBadge(status: EquipmentStatus): {
 export function QrEquipmentPage() {
   const { qrCode } = useParams<{ qrCode: string }>();
   const navigate = useNavigate();
+  const { isDark, toggleTheme } = useTheme();
 
   const [equipment, setEquipment] = useState<EquipmentResponse | null>(null);
   const [categories, setCategories] = useState<EquipmentCategoryResponse[]>([]);
@@ -351,9 +355,12 @@ export function QrEquipmentPage() {
 
   if (loading) {
     return (
-      <div className="min-h-screen bg-[var(--color-canvas)] flex flex-col items-center justify-center gap-3 px-4">
-        <Spinner size="lg" className="text-[var(--color-brand)]" />
-        <p className="text-sm font-medium text-[var(--color-ink-secondary)]">
+      <div
+        className="lg-root flex min-h-dvh flex-col items-center justify-center gap-3 bg-canvas-subtle px-4 text-ink"
+        data-density="product"
+      >
+        <Spinner size="lg" className="text-accent-strong" />
+        <p className="text-ui-body font-medium text-ink-2">
           Đang tra cứu thiết bị từ mã QR…
         </p>
       </div>
@@ -362,8 +369,11 @@ export function QrEquipmentPage() {
 
   if (error || !equipment) {
     return (
-      <div className="min-h-screen bg-[var(--color-canvas)] flex items-center justify-center p-4">
-        <div className="max-w-md w-full">
+      <div
+        className="lg-root flex min-h-dvh items-center justify-center bg-canvas-subtle p-4 text-ink"
+        data-density="product"
+      >
+        <UICard className="w-full max-w-md">
           <EmptyState
             icon="qr_code"
             tone="danger"
@@ -382,7 +392,7 @@ export function QrEquipmentPage() {
               </Button>
             }
           />
-        </div>
+        </UICard>
       </div>
     );
   }
@@ -400,8 +410,11 @@ export function QrEquipmentPage() {
       equipment.borrowed_quantity >= equipment.quantity);
 
   return (
-    <div className="min-h-screen bg-[var(--color-canvas)] py-8 px-4">
-      <div className="mx-auto max-w-3xl space-y-5">
+    <div
+      className="lg-root min-h-dvh bg-canvas-subtle px-app py-6 text-ink"
+      data-density="product"
+    >
+      <div className="mx-auto max-w-content space-y-app-gap">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <Button
             variant="outlined"
@@ -413,18 +426,31 @@ export function QrEquipmentPage() {
           >
             Mở danh sách thiết bị tổ chức
           </Button>
-          <Button
-            variant="text"
-            size="sm"
-            icon="home"
-            onClick={() => navigate("/")}
-          >
-            Trang chủ
-          </Button>
+          <div className="flex items-center gap-2">
+            <IconButton
+              icon={isDark ? "sun" : "moon"}
+              size="sm"
+              variant="outlined"
+              onClick={toggleTheme}
+              ariaLabel={
+                isDark
+                  ? "Chuyển sang giao diện sáng"
+                  : "Chuyển sang giao diện tối"
+              }
+            />
+            <Button
+              variant="text"
+              size="sm"
+              icon="home"
+              onClick={() => navigate("/")}
+            >
+              Trang chủ
+            </Button>
+          </div>
         </div>
 
-        <div className="rounded-2xl border border-[var(--color-border)] bg-[var(--color-surface)] p-6 shadow-xs space-y-5">
-          <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-4">
+        <UICard className="space-y-6">
+          <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-start">
             <div className="space-y-2">
               <div className="flex flex-wrap items-center gap-2">
                 <Badge tone={statusMeta.tone} icon={statusMeta.icon}>
@@ -439,14 +465,12 @@ export function QrEquipmentPage() {
                   <Badge tone="info">{equipment.category_name}</Badge>
                 )}
               </div>
-              <h1 className="text-xl font-bold text-[var(--color-ink)]">
-                {equipment.name}
-              </h1>
-              <div className="flex items-center gap-1.5 text-xs text-[var(--color-ink-muted)]">
+              <h1 className="text-ui-title-1 text-ink">{equipment.name}</h1>
+              <div className="flex items-center gap-1.5 text-ui-subhead text-ink-2">
                 <Icon
                   name="science"
                   size={14}
-                  className="text-[var(--color-brand)]"
+                  className="text-accent-strong"
                 />
                 <span>{equipment.laboratory_name}</span>
                 {equipment.laboratory_status === "INACTIVE" && (
@@ -455,12 +479,12 @@ export function QrEquipmentPage() {
               </div>
             </div>
 
-            <div className="flex flex-col items-center rounded-xl border border-[var(--color-border)] bg-white p-2.5 shrink-0">
+            <div className="flex shrink-0 flex-col items-center gap-1 rounded-ui-card border border-hairline bg-canvas p-2.5">
               {qrDataUrl ? (
                 <img
                   src={qrDataUrl}
                   alt={`QR ${equipment.qr_code}`}
-                  className="h-24 w-24 object-contain"
+                  className="size-24 object-contain"
                 />
               ) : (
                 <Icon name="qr_code" size={40} />
@@ -475,56 +499,46 @@ export function QrEquipmentPage() {
             </div>
           </div>
 
-          <p className="text-sm text-[var(--color-ink-secondary)] leading-relaxed whitespace-pre-wrap">
+          <p className="whitespace-pre-wrap text-ui-body leading-relaxed text-ink-2">
             {equipment.description || "Chưa có mô tả chi tiết cho thiết bị này."}
           </p>
 
           <div
-            className={`grid gap-3 ${
+            className={`grid gap-app-gap border-y border-hairline py-4 ${
               equipment.tracking_type === "QUANTITY"
                 ? "grid-cols-2 sm:grid-cols-5"
                 : "grid-cols-3"
             }`}
           >
-            <div className="rounded-xl border border-[var(--color-border)] bg-[var(--color-canvas)] p-3 text-center">
-              <div className="text-xs text-[var(--color-ink-muted)]">
-                Tổng số
-              </div>
-              <div className="mt-1 text-xl font-bold tabular-nums text-[var(--color-ink)]">
+            <div className="text-center">
+              <div className="text-ui-subhead text-ink-2">Tổng số</div>
+              <div className="mt-1 text-ui-metric tabular-nums text-ink">
                 {equipment.quantity}
               </div>
             </div>
-            <div className="rounded-xl border border-[var(--color-border)] bg-[var(--color-canvas)] p-3 text-center">
-              <div className="text-xs text-[var(--color-ink-muted)]">
-                Sẵn sàng
-              </div>
-              <div className="mt-1 text-xl font-bold tabular-nums text-[var(--color-brand)]">
+            <div className="text-center">
+              <div className="text-ui-subhead text-ink-2">Sẵn sàng</div>
+              <div className="mt-1 text-ui-metric tabular-nums text-success-text">
                 {equipment.available_quantity}
               </div>
             </div>
-            <div className="rounded-xl border border-[var(--color-border)] bg-[var(--color-canvas)] p-3 text-center">
-              <div className="text-xs text-[var(--color-ink-muted)]">
-                Đang mượn
-              </div>
-              <div className="mt-1 text-xl font-bold tabular-nums text-[var(--color-warning-ink)]">
+            <div className="text-center">
+              <div className="text-ui-subhead text-ink-2">Đang mượn</div>
+              <div className="mt-1 text-ui-metric tabular-nums text-warning-text">
                 {equipment.borrowed_quantity}
               </div>
             </div>
             {equipment.tracking_type === "QUANTITY" && (
               <>
-                <div className="rounded-xl border border-[var(--color-border)] bg-[var(--color-canvas)] p-3 text-center">
-                  <div className="text-xs text-[var(--color-ink-muted)]">
-                    Bảo trì
-                  </div>
-                  <div className="mt-1 text-xl font-bold tabular-nums text-[var(--color-info-ink)]">
+                <div className="text-center">
+                  <div className="text-ui-subhead text-ink-2">Bảo trì</div>
+                  <div className="mt-1 text-ui-metric tabular-nums text-accent-strong">
                     {equipment.maintenance_quantity ?? 0}
                   </div>
                 </div>
-                <div className="rounded-xl border border-[var(--color-border)] bg-[var(--color-canvas)] p-3 text-center">
-                  <div className="text-xs text-[var(--color-ink-muted)]">
-                    Hư hỏng
-                  </div>
-                  <div className="mt-1 text-xl font-bold tabular-nums text-[var(--color-danger-ink)]">
+                <div className="text-center">
+                  <div className="text-ui-subhead text-ink-2">Hư hỏng</div>
+                  <div className="mt-1 text-ui-metric tabular-nums text-danger-text">
                     {equipment.broken_quantity ?? 0}
                   </div>
                 </div>
@@ -532,16 +546,28 @@ export function QrEquipmentPage() {
             )}
           </div>
 
-          <div className="flex flex-wrap items-center justify-between gap-3 pt-2 border-t border-[var(--color-border)]">
+          <div className="flex flex-wrap items-center justify-between gap-3">
             <div className="flex flex-wrap items-center gap-2">
-              <Button
-                variant="filled"
-                icon="swap_horiz"
-                disabled={!canBorrow}
-                onClick={() => setIsBorrowOpen(true)}
-              >
-                Đăng ký mượn thiết bị
-              </Button>
+              {equipment.can_manage && (
+                <>
+                  <Button
+                    variant="outlined"
+                    size="sm"
+                    icon="history"
+                    onClick={() => setIsHistoryOpen(true)}
+                  >
+                    Lịch sử
+                  </Button>
+                  <Button
+                    variant="outlined"
+                    size="sm"
+                    icon="edit"
+                    onClick={() => setIsEditOpen(true)}
+                  >
+                    Chỉnh sửa
+                  </Button>
+                </>
+              )}
               <Button
                 variant="outlined"
                 icon="qr_code"
@@ -551,244 +577,237 @@ export function QrEquipmentPage() {
               </Button>
             </div>
 
-            {equipment.can_manage && (
-              <div className="flex flex-wrap items-center gap-2">
-                <Button
-                  variant="outlined"
-                  size="sm"
-                  icon="history"
-                  onClick={() => setIsHistoryOpen(true)}
-                >
-                  Lịch sử
-                </Button>
-                <Button
-                  variant="outlined"
-                  size="sm"
-                  icon="edit"
-                  onClick={() => setIsEditOpen(true)}
-                >
-                  Chỉnh sửa
-                </Button>
-              </div>
-            )}
+            <Button
+              variant="filled"
+              icon="swap_horiz"
+              disabled={!canBorrow}
+              onClick={() => setIsBorrowOpen(true)}
+            >
+              Đăng ký mượn thiết bị
+            </Button>
           </div>
+        </UICard>
 
-          {equipment.can_manage && (
-            <div className="rounded-xl border border-[var(--color-border)] bg-[var(--color-surface-subtle)] p-4 space-y-3">
-              {equipment.tracking_type === "QUANTITY" ? (
-                <div className="space-y-2.5">
-                  <div className="text-xs font-semibold text-[var(--color-ink)]">
-                    Cập nhật nhanh trạng thái theo số lượng (Quản lý)
-                  </div>
-                  <div className="flex flex-wrap items-end gap-2.5">
-                    <div className="w-32">
-                      <TextField
-                        label="SL bảo trì"
-                        type="number"
-                        min={0}
-                        max={Math.max(
-                          0,
-                          equipment.quantity - equipment.borrowed_quantity
-                        )}
-                        disabled={statusBusy}
-                        value={quickMaintQty}
-                        onChange={(e) => setQuickMaintQty(e.target.value)}
-                      />
-                    </div>
-                    <div className="w-32">
-                      <TextField
-                        label="SL hư hỏng"
-                        type="number"
-                        min={0}
-                        max={Math.max(
-                          0,
-                          equipment.quantity - equipment.borrowed_quantity
-                        )}
-                        disabled={statusBusy}
-                        value={quickBrokenQty}
-                        onChange={(e) => setQuickBrokenQty(e.target.value)}
-                      />
-                    </div>
-                    <Button
-                      variant="filled"
-                      size="sm"
-                      icon="check"
-                      loading={statusBusy}
-                      onClick={() => void handleQuickStatusBreakdownSave()}
-                    >
-                      Lưu phân bổ
-                    </Button>
-                  </div>
+        {equipment.can_manage && (
+          <UICard className="space-y-5">
+            <UICardHeader
+              title="Quản lý nhanh thiết bị"
+              caption="Cập nhật trạng thái và xử lý bàn giao / hoàn trả"
+              className="mb-0"
+            />
+            {equipment.tracking_type === "QUANTITY" ? (
+              <div className="space-y-2.5">
+                <div className="text-ui-subhead text-ink">
+                  Cập nhật nhanh trạng thái theo số lượng
                 </div>
-              ) : (
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <span className="text-xs font-semibold text-[var(--color-ink)]">
-                    Cập nhật nhanh trạng thái (Quản lý)
-                  </span>
-                  <div className="w-56">
-                    <Select
-                      size="sm"
-                      disabled={statusBusy || individualHeld}
-                      value={equipment.status}
-                      onChange={(e) =>
-                        void handleQuickStatusChange(
-                          e.target.value as EquipmentStatus
-                        )
-                      }
-                      options={[
-                        ...(!allUnitsHeld
-                          ? [{ value: "AVAILABLE", label: "Sẵn sàng" }]
-                          : []),
-                        ...(equipment.status === "BORROWED"
-                          ? [{ value: "BORROWED", label: "Đang được mượn" }]
-                          : []),
-                        { value: "MAINTENANCE", label: "Đang bảo trì" },
-                        { value: "BROKEN", label: "Hư hỏng" },
-                      ]}
+                <div className="flex flex-wrap items-end gap-2.5">
+                  <div className="w-32">
+                    <TextField
+                      label="SL bảo trì"
+                      type="number"
+                      min={0}
+                      max={Math.max(
+                        0,
+                        equipment.quantity - equipment.borrowed_quantity
+                      )}
+                      disabled={statusBusy}
+                      value={quickMaintQty}
+                      onChange={(e) => setQuickMaintQty(e.target.value)}
                     />
                   </div>
+                  <div className="w-32">
+                    <TextField
+                      label="SL hư hỏng"
+                      type="number"
+                      min={0}
+                      max={Math.max(
+                        0,
+                        equipment.quantity - equipment.borrowed_quantity
+                      )}
+                      disabled={statusBusy}
+                      value={quickBrokenQty}
+                      onChange={(e) => setQuickBrokenQty(e.target.value)}
+                    />
+                  </div>
+                  <Button
+                    variant="primary"
+                    size="sm"
+                    icon="check"
+                    loading={statusBusy}
+                    onClick={() => void handleQuickStatusBreakdownSave()}
+                  >
+                    Lưu phân bổ
+                  </Button>
                 </div>
-              )}
+              </div>
+            ) : (
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span className="text-ui-subhead text-ink">
+                  Cập nhật nhanh trạng thái
+                </span>
+                <div className="w-56">
+                  <Select
+                    size="sm"
+                    disabled={statusBusy || individualHeld}
+                    value={equipment.status}
+                    onChange={(e) =>
+                      void handleQuickStatusChange(
+                        e.target.value as EquipmentStatus
+                      )
+                    }
+                    options={[
+                      ...(!allUnitsHeld
+                        ? [{ value: "AVAILABLE", label: "Sẵn sàng" }]
+                        : []),
+                      ...(equipment.status === "BORROWED"
+                        ? [{ value: "BORROWED", label: "Đang được mượn" }]
+                        : []),
+                      { value: "MAINTENANCE", label: "Đang bảo trì" },
+                      { value: "BROKEN", label: "Hư hỏng" },
+                    ]}
+                  />
+                </div>
+              </div>
+            )}
 
-              <div className="space-y-2 pt-2 border-t border-[var(--color-border)]">
-                <div className="text-xs font-semibold text-[var(--color-ink)]">
-                  Phiếu mượn đang chờ bàn giao / hoàn trả ({borrows.length})
-                </div>
-                {borrows.length === 0 ? (
-                  <p className="text-xs text-[var(--color-ink-muted)]">
-                    Không có phiếu mượn nào cần bàn giao hoặc hoàn trả.
-                  </p>
-                ) : (
-                  <div className="space-y-2">
-                    {borrows.map((borrow) => {
-                      const meta = getBorrowStatusMeta(borrow.status);
-                      const busy = actionBusyId === borrow.id;
-                      return (
-                        <div
-                          key={borrow.id}
-                          className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 rounded-xl border border-[var(--color-border)] bg-[var(--color-surface)] p-3 text-xs"
-                        >
-                          <div className="space-y-0.5">
-                            <div className="font-semibold text-[var(--color-ink)] flex items-center gap-2">
-                              <span>
-                                {borrow.creator_display_name ||
-                                  borrow.creator_username}
-                              </span>
-                              <Badge tone={meta.tone} icon={meta.icon}>
-                                {meta.label}
-                              </Badge>
-                            </div>
-                            <div className="text-[11px] text-[var(--color-ink-muted)]">
-                              Số lượng: {borrow.quantity} · Hạn trả:{" "}
-                              {new Date(borrow.end_at).toLocaleString("vi-VN")}
-                            </div>
+            <div className="space-y-2.5 border-t border-hairline pt-4">
+              <div className="text-ui-headline text-ink">
+                Phiếu mượn đang chờ bàn giao / hoàn trả ({borrows.length})
+              </div>
+              {borrows.length === 0 ? (
+                <p className="text-ui-callout text-ink-2">
+                  Không có phiếu mượn nào cần bàn giao hoặc hoàn trả.
+                </p>
+              ) : (
+                <div className="divide-y divide-hairline rounded-ui-control border border-hairline">
+                  {borrows.map((borrow) => {
+                    const meta = getBorrowStatusMeta(borrow.status);
+                    const busy = actionBusyId === borrow.id;
+                    return (
+                      <div
+                        key={borrow.id}
+                        className="flex flex-col justify-between gap-2 p-3 text-ui-callout sm:flex-row sm:items-center"
+                      >
+                        <div className="space-y-0.5">
+                          <div className="flex items-center gap-2 text-ui-headline text-ink">
+                            <span>
+                              {borrow.creator_display_name ||
+                                borrow.creator_username}
+                            </span>
+                            <Badge tone={meta.tone} icon={meta.icon}>
+                              {meta.label}
+                            </Badge>
                           </div>
+                          <div className="text-ui-subhead tabular-nums text-ink-2">
+                            Số lượng: {borrow.quantity} · Hạn trả:{" "}
+                            {new Date(borrow.end_at).toLocaleString("vi-VN")}
+                          </div>
+                        </div>
 
-                          <div className="flex flex-wrap items-center gap-2">
-                            {borrow.status === "APPROVED" && (
+                        <div className="flex flex-wrap items-center gap-2">
+                          {borrow.status === "APPROVED" && (
+                            <Button
+                              variant="filled"
+                              size="sm"
+                              icon="hand_over"
+                              loading={busy}
+                              onClick={() => void handleHandOver(borrow)}
+                            >
+                              Bàn giao
+                            </Button>
+                          )}
+                          {(borrow.status === "HANDED_OVER" ||
+                            borrow.status === "OVERDUE") && (
+                            <>
+                              {equipment.tracking_type === "QUANTITY" &&
+                              borrow.quantity > 1 ? (
+                                <div className="flex flex-wrap items-end gap-2">
+                                  <div className="w-24">
+                                    <TextField
+                                      label="SL bảo trì"
+                                      type="number"
+                                      min={0}
+                                      max={borrow.quantity}
+                                      value={
+                                        returnQtyMap[borrow.id]?.maint ?? "0"
+                                      }
+                                      onChange={(e) =>
+                                        setReturnQtyMap((prev) => ({
+                                          ...prev,
+                                          [borrow.id]: {
+                                            maint: e.target.value,
+                                            broken:
+                                              prev[borrow.id]?.broken ?? "0",
+                                          },
+                                        }))
+                                      }
+                                    />
+                                  </div>
+                                  <div className="w-24">
+                                    <TextField
+                                      label="SL hư hỏng"
+                                      type="number"
+                                      min={0}
+                                      max={borrow.quantity}
+                                      value={
+                                        returnQtyMap[borrow.id]?.broken ?? "0"
+                                      }
+                                      onChange={(e) =>
+                                        setReturnQtyMap((prev) => ({
+                                          ...prev,
+                                          [borrow.id]: {
+                                            maint:
+                                              prev[borrow.id]?.maint ?? "0",
+                                            broken: e.target.value,
+                                          },
+                                        }))
+                                      }
+                                    />
+                                  </div>
+                                </div>
+                              ) : (
+                                <Select
+                                  size="sm"
+                                  value={
+                                    returnStatusMap[borrow.id] ?? "AVAILABLE"
+                                  }
+                                  onChange={(e) =>
+                                    setReturnStatusMap((prev) => ({
+                                      ...prev,
+                                      [borrow.id]: e.target
+                                        .value as EquipmentStatus,
+                                    }))
+                                  }
+                                  options={[
+                                    { value: "AVAILABLE", label: "Sẵn sàng" },
+                                    {
+                                      value: "MAINTENANCE",
+                                      label: "Bảo trì",
+                                    },
+                                    { value: "BROKEN", label: "Hư hỏng" },
+                                  ]}
+                                />
+                              )}
                               <Button
                                 variant="filled"
                                 size="sm"
-                                icon="hand_over"
+                                icon="assignment_return"
                                 loading={busy}
-                                onClick={() => void handleHandOver(borrow)}
+                                onClick={() => void handleReturn(borrow)}
                               >
-                                Bàn giao
+                                Hoàn trả
                               </Button>
-                            )}
-                            {(borrow.status === "HANDED_OVER" ||
-                              borrow.status === "OVERDUE") && (
-                              <>
-                                {equipment.tracking_type === "QUANTITY" &&
-                                borrow.quantity > 1 ? (
-                                  <div className="flex flex-wrap items-end gap-2">
-                                    <div className="w-24">
-                                      <TextField
-                                        label="SL bảo trì"
-                                        type="number"
-                                        min={0}
-                                        max={borrow.quantity}
-                                        value={
-                                          returnQtyMap[borrow.id]?.maint ?? "0"
-                                        }
-                                        onChange={(e) =>
-                                          setReturnQtyMap((prev) => ({
-                                            ...prev,
-                                            [borrow.id]: {
-                                              maint: e.target.value,
-                                              broken:
-                                                prev[borrow.id]?.broken ?? "0",
-                                            },
-                                          }))
-                                        }
-                                      />
-                                    </div>
-                                    <div className="w-24">
-                                      <TextField
-                                        label="SL hư hỏng"
-                                        type="number"
-                                        min={0}
-                                        max={borrow.quantity}
-                                        value={
-                                          returnQtyMap[borrow.id]?.broken ?? "0"
-                                        }
-                                        onChange={(e) =>
-                                          setReturnQtyMap((prev) => ({
-                                            ...prev,
-                                            [borrow.id]: {
-                                              maint:
-                                                prev[borrow.id]?.maint ?? "0",
-                                              broken: e.target.value,
-                                            },
-                                          }))
-                                        }
-                                      />
-                                    </div>
-                                  </div>
-                                ) : (
-                                  <Select
-                                    size="sm"
-                                    value={
-                                      returnStatusMap[borrow.id] ?? "AVAILABLE"
-                                    }
-                                    onChange={(e) =>
-                                      setReturnStatusMap((prev) => ({
-                                        ...prev,
-                                        [borrow.id]: e.target
-                                          .value as EquipmentStatus,
-                                      }))
-                                    }
-                                    options={[
-                                      { value: "AVAILABLE", label: "Sẵn sàng" },
-                                      {
-                                        value: "MAINTENANCE",
-                                        label: "Bảo trì",
-                                      },
-                                      { value: "BROKEN", label: "Hư hỏng" },
-                                    ]}
-                                  />
-                                )}
-                                <Button
-                                  variant="filled"
-                                  size="sm"
-                                  icon="assignment_return"
-                                  loading={busy}
-                                  onClick={() => void handleReturn(borrow)}
-                                >
-                                  Hoàn trả
-                                </Button>
-                              </>
-                            )}
-                          </div>
+                            </>
+                          )}
                         </div>
-                      );
-                    })}
-                  </div>
-                )}
-              </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
             </div>
-          )}
-        </div>
+          </UICard>
+        )}
       </div>
 
       {isBorrowOpen && (

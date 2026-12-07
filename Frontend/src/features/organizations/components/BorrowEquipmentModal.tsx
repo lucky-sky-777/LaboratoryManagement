@@ -160,17 +160,17 @@ export function BorrowEquipmentModal({
         onSubmit={handleSubmit}
         className="space-y-4"
       >
-        <div className="rounded-xl border border-[var(--color-border)] bg-[var(--color-canvas)] p-3.5 space-y-1.5">
+        <div className="space-y-1.5 rounded-ui-control bg-canvas-subtle p-3.5">
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <span className="text-sm font-bold text-[var(--color-ink)]">
-              {equipment.name}
-            </span>
+            <span className="text-ui-headline text-ink">{equipment.name}</span>
             <Badge tone="info">
-              {isIndividual ? "Cá thể" : `Khả dụng: ${equipment.available_quantity}/${equipment.quantity}`}
+              {isIndividual
+                ? "Cá thể"
+                : `Khả dụng: ${equipment.available_quantity}/${equipment.quantity}`}
             </Badge>
           </div>
           {equipment.category_name && (
-            <div className="text-xs text-[var(--color-ink-muted)]">
+            <div className="text-ui-subhead text-ink-2">
               Danh mục: {equipment.category_name}
             </div>
           )}
@@ -191,10 +191,13 @@ export function BorrowEquipmentModal({
           }
         />
 
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
           <div>
-            <label className="block text-xs font-semibold text-[var(--color-ink)] mb-1.5">
-              Thời điểm bắt đầu mượn <span className="text-[var(--color-danger-ink)]">*</span>
+            <label className="mb-1.5 block text-ui-subhead text-ink">
+              Thời điểm bắt đầu mượn{" "}
+              <span className="text-danger-text" aria-hidden="true">
+                *
+              </span>
             </label>
             <input
               type="datetime-local"
@@ -202,13 +205,16 @@ export function BorrowEquipmentModal({
               disabled={loading}
               value={startAt}
               onChange={(e) => setStartAt(e.target.value)}
-              className="w-full h-10 rounded-lg border border-[var(--color-border)] bg-[var(--color-surface)] px-3 text-xs sm:text-sm text-[var(--color-ink)] focus:border-[var(--color-brand)] focus:outline-none focus:ring-2 focus:ring-[var(--color-brand)]/20"
+              className="lg-ui-input w-full cursor-pointer tabular-nums"
             />
           </div>
 
           <div>
-            <label className="block text-xs font-semibold text-[var(--color-ink)] mb-1.5">
-              Hạn trả thiết bị <span className="text-[var(--color-danger-ink)]">*</span>
+            <label className="mb-1.5 block text-ui-subhead text-ink">
+              Hạn trả thiết bị{" "}
+              <span className="text-danger-text" aria-hidden="true">
+                *
+              </span>
             </label>
             <input
               type="datetime-local"
@@ -216,7 +222,7 @@ export function BorrowEquipmentModal({
               disabled={loading}
               value={endAt}
               onChange={(e) => setEndAt(e.target.value)}
-              className="w-full h-10 rounded-lg border border-[var(--color-border)] bg-[var(--color-surface)] px-3 text-xs sm:text-sm text-[var(--color-ink)] focus:border-[var(--color-brand)] focus:outline-none focus:ring-2 focus:ring-[var(--color-brand)]/20"
+              className="lg-ui-input w-full cursor-pointer tabular-nums"
             />
           </div>
         </div>
@@ -224,7 +230,7 @@ export function BorrowEquipmentModal({
         {error && (
           <div
             role="alert"
-            className="flex items-center gap-2 rounded-xl border border-[var(--color-danger-border)] bg-[var(--color-danger-bg)] px-3.5 py-2.5 text-xs font-medium text-[var(--color-danger-ink)]"
+            className="flex items-center gap-2 rounded-ui-control bg-danger/[0.12] px-3.5 py-2.5 text-ui-callout font-medium text-danger-text"
           >
             <Icon name="error" size={16} className="shrink-0" />
             <span>{error}</span>

@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
+import { UICard } from "@/components/lg";
 import { EquipmentBorrowApi } from "../api/EquipmentBorrowApi";
 import {
   getBorrowStatusMeta,
@@ -81,13 +82,13 @@ export function MyBorrowsView({
   };
 
   return (
-    <div className="space-y-5">
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+    <div className="space-y-6">
+      <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
         <div>
-          <h1 className="text-xl sm:text-2xl font-bold tracking-tight text-[var(--color-ink)]">
+          <h1 className="text-ui-large-title text-ink">
             Phiếu mượn thiết bị của tôi
           </h1>
-          <p className="mt-1 text-sm text-[var(--color-ink-muted)]">
+          <p className="mt-1 text-ui-callout text-ink-2">
             Theo dõi toàn bộ yêu cầu mượn, bàn giao và hoàn trả thiết bị tại các tổ chức
           </p>
         </div>
@@ -96,7 +97,7 @@ export function MyBorrowsView({
         </Button>
       </div>
 
-      <div className="rounded-xl border border-[var(--color-border)] bg-[var(--color-surface)] p-5 sm:p-6 shadow-2xs space-y-5">
+      <div className="space-y-app-gap">
         <div className="flex flex-wrap items-center gap-2">
           {STATUS_FILTERS.map((f) => {
             const count =
@@ -114,98 +115,104 @@ export function MyBorrowsView({
           })}
         </div>
 
-        {isLoading ? (
-          <div className="flex flex-col items-center justify-center py-12 text-[var(--color-ink-muted)] space-y-2">
-            <Spinner size="md" className="text-[var(--color-brand)]" />
-            <span className="text-xs">Đang tải phiếu mượn thiết bị…</span>
-          </div>
-        ) : filteredBorrows.length > 0 ? (
-          <div className="space-y-3">
-            {filteredBorrows.map((b) => {
-              const badge = getBorrowStatusMeta(b.status);
-              const canCancel =
-                b.status === "PENDING" ||
-                (b.status === "APPROVED" &&
-                  new Date(b.start_at).getTime() > nowMs);
+        <UICard padded={false}>
+          {isLoading ? (
+            <div className="flex flex-col items-center justify-center space-y-2 py-12 text-ink-2">
+              <Spinner size="md" className="text-accent-strong" />
+              <span className="text-ui-callout">
+                Đang tải phiếu mượn thiết bị…
+              </span>
+            </div>
+          ) : filteredBorrows.length > 0 ? (
+            <div className="divide-y divide-hairline">
+              {filteredBorrows.map((b) => {
+                const badge = getBorrowStatusMeta(b.status);
+                const canCancel =
+                  b.status === "PENDING" ||
+                  (b.status === "APPROVED" &&
+                    new Date(b.start_at).getTime() > nowMs);
 
-              return (
-                <div
-                  key={b.id}
-                  className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 rounded-xl border border-[var(--color-border)] bg-[var(--color-canvas)] p-4"
-                >
-                  <div className="space-y-1 min-w-0 flex-1">
-                    <div className="flex flex-wrap items-center gap-2">
-                      <span className="text-sm font-bold text-[var(--color-ink)]">
-                        {b.equipment_name}
-                      </span>
-                      <Badge tone="neutral">SL: {b.quantity}</Badge>
-                      <Badge tone={badge.tone} icon={badge.icon}>
-                        {badge.label}
-                      </Badge>
+                return (
+                  <div
+                    key={b.id}
+                    className="flex flex-col justify-between gap-4 p-card-ui sm:flex-row sm:items-center"
+                  >
+                    <div className="min-w-0 flex-1 space-y-1">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="text-ui-headline text-ink">
+                          {b.equipment_name}
+                        </span>
+                        <Badge tone="neutral">SL: {b.quantity}</Badge>
+                        <Badge tone={badge.tone} icon={badge.icon}>
+                          {badge.label}
+                        </Badge>
+                      </div>
+                      <div className="text-ui-callout text-ink-2">
+                        Tổ chức:{" "}
+                        <button
+                          type="button"
+                          onClick={() => onOpenOrgBorrows(b.organization_id)}
+                          className="cursor-pointer font-medium text-accent-strong hover:underline"
+                        >
+                          {b.organization_name}
+                        </button>{" "}
+                        · Phòng:{" "}
+                        <span className="font-medium text-ink">
+                          {b.laboratory_name}
+                        </span>
+                      </div>
+                      <div className="text-ui-subhead tabular-nums text-ink-2">
+                        Từ:{" "}
+                        {new Date(b.start_at).toLocaleString("vi-VN", {
+                          dateStyle: "short",
+                          timeStyle: "short",
+                        })}{" "}
+                        · Hạn trả:{" "}
+                        {new Date(b.end_at).toLocaleString("vi-VN", {
+                          dateStyle: "short",
+                          timeStyle: "short",
+                        })}
+                      </div>
+                      {b.status === "REJECTED" && b.reject_reason && (
+                        <p className="text-ui-callout text-danger-text">
+                          Lý do từ chối: {b.reject_reason}
+                        </p>
+                      )}
                     </div>
-                    <div className="text-xs text-[var(--color-ink-secondary)]">
-                      Tổ chức:{" "}
-                      <button
-                        type="button"
-                        onClick={() => onOpenOrgBorrows(b.organization_id)}
-                        className="font-semibold text-[var(--color-brand)] hover:underline cursor-pointer"
-                      >
-                        {b.organization_name}
-                      </button>{" "}
-                      · Phòng: <strong>{b.laboratory_name}</strong>
-                    </div>
-                    <div className="text-[11px] text-[var(--color-ink-muted)] tabular-nums">
-                      Từ:{" "}
-                      {new Date(b.start_at).toLocaleString("vi-VN", {
-                        dateStyle: "short",
-                        timeStyle: "short",
-                      })}{" "}
-                      · Hạn trả:{" "}
-                      {new Date(b.end_at).toLocaleString("vi-VN", {
-                        dateStyle: "short",
-                        timeStyle: "short",
-                      })}
-                    </div>
-                    {b.status === "REJECTED" && b.reject_reason && (
-                      <p className="text-xs text-[var(--color-danger-ink)]">
-                        Lý do từ chối: {b.reject_reason}
-                      </p>
-                    )}
-                  </div>
 
-                  <div className="flex items-center gap-2 shrink-0 self-end sm:self-center">
-                    <Button
-                      variant="outlined"
-                      size="sm"
-                      onClick={() => onOpenOrgBorrows(b.organization_id)}
-                    >
-                      Mở tổ chức
-                    </Button>
-                    {canCancel && (
+                    <div className="flex shrink-0 items-center gap-2 self-end sm:self-center">
                       <Button
-                        variant="danger-text"
+                        variant="outlined"
                         size="sm"
-                        icon="close"
-                        loading={cancellingId === b.id}
-                        disabled={cancellingId === b.id}
-                        onClick={() => handleCancel(b)}
+                        onClick={() => onOpenOrgBorrows(b.organization_id)}
                       >
-                        Hủy
+                        Mở tổ chức
                       </Button>
-                    )}
+                      {canCancel && (
+                        <Button
+                          variant="danger-text"
+                          size="sm"
+                          icon="close"
+                          loading={cancellingId === b.id}
+                          disabled={cancellingId === b.id}
+                          onClick={() => handleCancel(b)}
+                        >
+                          Hủy
+                        </Button>
+                      )}
+                    </div>
                   </div>
-                </div>
-              );
-            })}
-          </div>
-        ) : (
-          <EmptyState
-            icon="swap_horiz"
-            title="Bạn chưa có phiếu mượn thiết bị nào"
-            description="Hãy chọn một tổ chức và đăng ký mượn thiết bị trong tab Thiết bị."
-            className="border-0 py-10"
-          />
-        )}
+                );
+              })}
+            </div>
+          ) : (
+            <EmptyState
+              icon="swap_horiz"
+              title="Bạn chưa có phiếu mượn thiết bị nào"
+              description="Hãy chọn một tổ chức và đăng ký mượn thiết bị trong tab Thiết bị."
+            />
+          )}
+        </UICard>
       </div>
     </div>
   );

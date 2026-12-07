@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { cn } from "@/lib/cn";
 import { LaboratoryApi } from "../api/LaboratoryApi";
 import type {
   LaboratoryResponse,
@@ -126,16 +127,17 @@ export function EditLaboratoryModal({
         />
 
         <div>
-          <span className="block text-xs font-semibold text-[var(--color-ink)] mb-2">
+          <span className="mb-2 block text-ui-subhead text-ink">
             Trạng thái hoạt động
           </span>
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+          <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
             <label
-              className={`flex items-start gap-3 rounded-xl border p-3 cursor-pointer transition-colors duration-150 select-none ${
+              className={cn(
+                "flex cursor-pointer select-none items-start gap-3 rounded-ui-control p-3 transition-colors duration-fast",
                 status === "ACTIVE"
-                  ? "border-[var(--color-brand)] bg-[var(--color-brand-soft)]/55 text-[var(--color-brand-ink)]"
-                  : "border-[var(--color-border)] hover:bg-[var(--color-surface-subtle)] text-[var(--color-ink)]"
-              }`}
+                  ? "bg-accent/[0.08] ring-1 ring-inset ring-accent-strong"
+                  : "bg-canvas-subtle hover:bg-ink/[0.05]"
+              )}
             >
               <input
                 type="radio"
@@ -144,29 +146,30 @@ export function EditLaboratoryModal({
                 checked={status === "ACTIVE"}
                 onChange={() => setStatus("ACTIVE")}
                 disabled={loading}
-                className="mt-0.5 h-4 w-4 accent-[var(--color-brand)] cursor-pointer"
+                className="mt-0.5 size-4 cursor-pointer accent-accent-fill"
               />
               <div>
-                <div className="text-xs font-semibold flex items-center gap-1.5">
+                <div className="flex items-center gap-1.5 text-ui-headline text-ink">
                   <Icon
                     name="check_circle"
                     size={15}
-                    className="text-[var(--color-brand)]"
+                    className="text-success-text"
                   />
                   <span>Đang hoạt động</span>
                 </div>
-                <div className="text-[11px] text-[var(--color-ink-muted)] mt-0.5">
+                <div className="mt-0.5 text-ui-subhead text-ink-2">
                   Sẵn sàng tiếp nhận đăng ký & thiết bị
                 </div>
               </div>
             </label>
 
             <label
-              className={`flex items-start gap-3 rounded-xl border p-3 cursor-pointer transition-colors duration-150 select-none ${
+              className={cn(
+                "flex cursor-pointer select-none items-start gap-3 rounded-ui-control p-3 transition-colors duration-fast",
                 status === "INACTIVE"
-                  ? "border-[var(--color-brand)] bg-[var(--color-brand-soft)]/55 text-[var(--color-brand-ink)]"
-                  : "border-[var(--color-border)] hover:bg-[var(--color-surface-subtle)] text-[var(--color-ink)]"
-              }`}
+                  ? "bg-accent/[0.08] ring-1 ring-inset ring-accent-strong"
+                  : "bg-canvas-subtle hover:bg-ink/[0.05]"
+              )}
             >
               <input
                 type="radio"
@@ -175,18 +178,18 @@ export function EditLaboratoryModal({
                 checked={status === "INACTIVE"}
                 onChange={() => setStatus("INACTIVE")}
                 disabled={loading}
-                className="mt-0.5 h-4 w-4 accent-[var(--color-brand)] cursor-pointer"
+                className="mt-0.5 size-4 cursor-pointer accent-accent-fill"
               />
               <div>
-                <div className="text-xs font-semibold flex items-center gap-1.5">
+                <div className="flex items-center gap-1.5 text-ui-headline text-ink">
                   <Icon
                     name="error"
                     size={15}
-                    className="text-[var(--color-warning-ink)]"
+                    className="text-warning-text"
                   />
                   <span>Tạm ngưng</span>
                 </div>
-                <div className="text-[11px] text-[var(--color-ink-muted)] mt-0.5">
+                <div className="mt-0.5 text-ui-subhead text-ink-2">
                   Tạm đóng để bảo trì hoặc kiểm kê
                 </div>
               </div>
@@ -197,7 +200,7 @@ export function EditLaboratoryModal({
         {error && (
           <div
             role="alert"
-            className="flex items-center gap-2 rounded-xl border border-[var(--color-danger-border)] bg-[var(--color-danger-bg)] px-3.5 py-2.5 text-xs font-medium text-[var(--color-danger-ink)]"
+            className="flex items-center gap-2 rounded-ui-control bg-danger/[0.12] px-3.5 py-2.5 text-ui-callout font-medium text-danger-text"
           >
             <Icon name="error" size={16} className="shrink-0" />
             <span>{error}</span>

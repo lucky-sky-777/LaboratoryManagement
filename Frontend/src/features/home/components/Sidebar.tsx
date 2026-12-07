@@ -1,7 +1,18 @@
 import { useEffect } from "react";
+import { Glass } from "@/components/lg";
+import { cn } from "@/lib/cn";
 import type { OrganizationItemDTO } from "../types/organization";
 import { isManagerRole, getRoleLabel } from "../types/organization";
-import { Icon, Divider } from "../../../components/ui";
+import { Icon, IconButton, Divider } from "../../../components/ui";
+
+type SidebarView =
+  | "all"
+  | "requests"
+  | "invites"
+  | "borrows"
+  | "bookings"
+  | "settings"
+  | "profile";
 
 interface SidebarProps {
   organizations: OrganizationItemDTO[];
@@ -9,47 +20,12 @@ interface SidebarProps {
   onCloseMobile: () => void;
   selectedOrgId: number | null;
   onSelectOrg: (id: number | null) => void;
-  activeView:
-    | "all"
-    | "requests"
-    | "invites"
-    | "borrows"
-    | "bookings"
-    | "settings"
-    | "profile";
-  onSelectView: (
-    view:
-      | "all"
-      | "requests"
-      | "invites"
-      | "borrows"
-      | "bookings"
-      | "settings"
-      | "profile"
-  ) => void;
+  activeView: SidebarView;
+  onSelectView: (view: SidebarView) => void;
   totalPendingRequests?: number;
   totalPendingInvites?: number;
   totalActiveBorrows?: number;
   totalActiveBookings?: number;
-}
-
-function getOrgAccentClass(theme?: OrganizationItemDTO["theme_color"]) {
-  switch (theme) {
-    case "emerald":
-      return "bg-[#0F6D3D]";
-    case "blue":
-      return "bg-[#0B5384]";
-    case "indigo":
-      return "bg-[#2C4B8B]";
-    case "purple":
-      return "bg-[#8C3B4A]";
-    case "amber":
-      return "bg-[#8A5300]";
-    case "teal":
-      return "bg-[#0B6666]";
-    default:
-      return "bg-[#435048]";
-  }
 }
 
 export function Sidebar({
@@ -109,47 +85,37 @@ export function Sidebar({
           })
         }
         title={`${org.name} (${org.code}) — ${getRoleLabel(org.user_role)}`}
-        className={`group flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-left transition-colors duration-150 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-brand)]/40 ${
-          isSelected
-            ? "bg-[var(--color-brand-soft)] text-[var(--color-brand-ink)] font-semibold"
-            : "text-[var(--color-ink-secondary)] hover:bg-[var(--color-surface-subtle)] hover:text-[var(--color-ink)]"
-        }`}
+        className={cn(
+          "lg-sidebar__item w-full cursor-pointer text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-strong",
+          isSelected && "bg-ink/[0.08]"
+        )}
       >
-        <div
-          className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-md text-[11px] font-bold text-white ${getOrgAccentClass(
-            org.theme_color
-          )}`}
+        <span
+          className={cn(
+            "flex size-7 shrink-0 items-center justify-center rounded-ui-control text-ui-caption font-medium",
+            isSelected
+              ? "bg-accent-fill text-accent-ink"
+              : "bg-surface-3 text-ink-2"
+          )}
         >
           {initials}
-        </div>
+        </span>
 
-        <div className="min-w-0 flex-1">
-          <div className="truncate text-sm leading-tight">{org.name}</div>
-          <div
-            className={`mt-0.5 flex items-center gap-1.5 text-[11px] ${
-              isSelected
-                ? "text-[var(--color-brand-ink)]/80"
-                : "text-[var(--color-ink-muted)]"
-            }`}
-          >
-            <span
-              className={`font-mono font-medium ${
-                isSelected
-                  ? "text-[var(--color-brand)]"
-                  : "text-[var(--color-ink-secondary)]"
-              }`}
-            >
-              {org.code}
-            </span>
+        <span className="min-w-0 flex-1">
+          <span className="block truncate text-ui-body font-medium leading-tight text-ink">
+            {org.name}
+          </span>
+          <span className="mt-0.5 flex items-center gap-1 truncate text-ui-caption text-ink-2">
+            <span className="font-mono">{org.code}</span>
             <span aria-hidden="true">·</span>
             <span className="truncate">{getRoleLabel(org.user_role)}</span>
-          </div>
-        </div>
+          </span>
+        </span>
 
         {org.pending_requests_count && org.pending_requests_count > 0 ? (
           <span
             title={`${org.pending_requests_count} yêu cầu tham gia chờ duyệt`}
-            className="flex h-5 min-w-5 shrink-0 items-center justify-center rounded-full bg-[var(--color-danger)] px-1.5 text-[10px] font-bold tabular-nums text-white"
+            className="shrink-0 text-ui-subhead tabular-nums text-ink-2"
           >
             {org.pending_requests_count}
           </span>
@@ -158,212 +124,155 @@ export function Sidebar({
     );
   };
 
+  const navItems: Array<{
+    view: SidebarView;
+    label: string;
+    shortLabel: string;
+    icon: string;
+    count?: number;
+    isActive: boolean;
+  }> = [
+    {
+      view: "all",
+      label: "Trang chủ",
+      shortLabel: "Trang chủ",
+      icon: "home",
+      isActive: activeView === "all" && selectedOrgId === null,
+    },
+    {
+      view: "requests",
+      label: "Yêu cầu gia nhập",
+      shortLabel: "Yêu cầu",
+      icon: "how_to_reg",
+      count: totalPendingRequests,
+      isActive: activeView === "requests",
+    },
+    {
+      view: "invites",
+      label: "Lời mời tham gia",
+      shortLabel: "Lời mời",
+      icon: "mail",
+      count: totalPendingInvites,
+      isActive: activeView === "invites",
+    },
+    {
+      view: "borrows",
+      label: "Phiếu mượn thiết bị",
+      shortLabel: "Thiết bị",
+      icon: "swap_horiz",
+      count: totalActiveBorrows,
+      isActive: activeView === "borrows",
+    },
+    {
+      view: "bookings",
+      label: "Phiếu mượn phòng",
+      shortLabel: "Đặt phòng",
+      icon: "calendar_today",
+      count: totalActiveBookings,
+      isActive: activeView === "bookings",
+    },
+  ];
+
   return (
     <>
-      {/* Mobile/Tablet Outside-Click Dismiss Layer */}
+      {/* Mobile/Tablet Scrim */}
       {isOpen && (
         <div
-          className="fixed inset-0 z-40 lg:hidden"
+          className="fixed inset-0 z-nav bg-scrim lg:hidden"
           onClick={onCloseMobile}
           aria-hidden="true"
         />
       )}
 
-      <aside
+      {/* Floating Thick-Glass Sidebar */}
+      <Glass
+        as="aside"
+        variant="thick"
+        shape="card"
         aria-label="Thanh điều hướng chính"
-        className={`drawer-panel fixed top-15 bottom-0 left-0 z-40 flex w-70 flex-col overflow-y-auto overscroll-contain border-r border-[var(--color-border)] bg-[var(--color-surface)] lg:sticky lg:top-15 lg:h-[calc(100vh-3.75rem)] lg:translate-x-0 ${
+        className={cn(
+          "fixed inset-y-app-inset left-app-inset z-nav flex w-sidebar flex-col overflow-hidden rounded-ui-panel transition-[transform,opacity] duration-slow ease-lg-out lg:sticky lg:top-app-inset lg:my-app-inset lg:ml-app-inset lg:h-[calc(100dvh-1rem)] lg:shrink-0 lg:translate-x-0 lg:opacity-100",
           isOpen
-            ? "translate-x-0 shadow-xl lg:shadow-none"
-            : "-translate-x-full lg:hidden"
-        }`}
+            ? "translate-x-0 opacity-100"
+            : "-translate-x-[calc(100%+1rem)] opacity-0 pointer-events-none lg:hidden"
+        )}
       >
-        <div className="flex flex-1 flex-col justify-between p-3">
-          <div className="space-y-4">
-            {/* Primary Navigation */}
-            <nav aria-label="Điều hướng hệ thống" className="space-y-1">
-              <button
-                type="button"
-                onClick={() =>
-                  handleNavigate(() => {
-                    onSelectOrg(null);
-                    onSelectView("all");
-                  })
-                }
-                className={`flex w-full items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium transition-colors duration-150 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-brand)]/40 ${
-                  activeView === "all" && selectedOrgId === null
-                    ? "bg-[var(--color-brand-soft)] text-[var(--color-brand-ink)] font-semibold"
-                    : "text-[var(--color-ink-secondary)] hover:bg-[var(--color-surface-subtle)] hover:text-[var(--color-ink)]"
-                }`}
-              >
-                <Icon
-                  name="home"
-                  size={18}
-                  className={
-                    activeView === "all" && selectedOrgId === null
-                      ? "text-[var(--color-brand)]"
-                      : "text-[var(--color-ink-muted)]"
+        {/* Brand Row */}
+        <div className="flex h-toolbar shrink-0 items-center justify-between gap-2 px-4">
+          <button
+            type="button"
+            onClick={() =>
+              handleNavigate(() => {
+                onSelectOrg(null);
+                onSelectView("all");
+              })
+            }
+            className="flex min-w-0 cursor-pointer items-center gap-2.5 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-strong rounded-ui-control"
+          >
+            <Icon name="science" size={20} className="shrink-0 text-accent-strong" />
+            <span className="truncate text-ui-title-3 text-ink" translate="no">
+              HikariLab
+            </span>
+          </button>
+
+          <div className="lg:hidden">
+            <IconButton
+              icon="close"
+              size="sm"
+              onClick={onCloseMobile}
+              ariaLabel="Đóng thanh điều hướng"
+            />
+          </div>
+        </div>
+
+        {/* Scrollable Navigation */}
+        <div className="flex flex-1 flex-col justify-between overflow-y-auto overscroll-contain px-2.5 pb-2.5">
+          <div className="space-y-3">
+            <nav aria-label="Điều hướng hệ thống" className="grid grid-cols-1 gap-0.5">
+              {navItems.map((item) => (
+                <button
+                  key={item.view}
+                  type="button"
+                  aria-current={item.isActive ? "page" : undefined}
+                  onClick={() =>
+                    handleNavigate(() => {
+                      if (item.view === "all") onSelectOrg(null);
+                      onSelectView(item.view);
+                    })
                   }
-                />
-                <span>Trang chủ</span>
-              </button>
-
-              <button
-                type="button"
-                onClick={() =>
-                  handleNavigate(() => {
-                    onSelectView("requests");
-                  })
-                }
-                className={`flex w-full items-center justify-between gap-2 rounded-lg px-3 py-2 text-sm font-medium transition-colors duration-150 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-brand)]/40 ${
-                  activeView === "requests"
-                    ? "bg-[var(--color-brand-soft)] text-[var(--color-brand-ink)] font-semibold"
-                    : "text-[var(--color-ink-secondary)] hover:bg-[var(--color-surface-subtle)] hover:text-[var(--color-ink)]"
-                }`}
-              >
-                <span className="flex items-center gap-3 min-w-0">
+                  className="lg-sidebar__item w-full cursor-pointer text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-strong"
+                >
                   <Icon
-                    name="how_to_reg"
-                    size={18}
-                    className={
-                      activeView === "requests"
-                        ? "text-[var(--color-brand)]"
-                        : "text-[var(--color-ink-muted)]"
-                    }
+                    name={item.icon}
+                    size={20}
+                    className={item.isActive ? "text-accent-strong" : "text-ink-2"}
                   />
-                  <span className="truncate">Yêu cầu gia nhập</span>
-                </span>
-                {totalPendingRequests > 0 && (
-                  <span
-                    title={`${totalPendingRequests} yêu cầu gia nhập chờ duyệt`}
-                    className="flex h-5 min-w-5 shrink-0 items-center justify-center rounded-full bg-[var(--color-danger)] px-1.5 text-[10px] font-bold tabular-nums text-white"
-                  >
-                    {totalPendingRequests}
-                  </span>
-                )}
-              </button>
-
-              <button
-                type="button"
-                onClick={() =>
-                  handleNavigate(() => {
-                    onSelectView("invites");
-                  })
-                }
-                className={`flex w-full items-center justify-between gap-2 rounded-lg px-3 py-2 text-sm font-medium transition-colors duration-150 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-brand)]/40 ${
-                  activeView === "invites"
-                    ? "bg-[var(--color-brand-soft)] text-[var(--color-brand-ink)] font-semibold"
-                    : "text-[var(--color-ink-secondary)] hover:bg-[var(--color-surface-subtle)] hover:text-[var(--color-ink)]"
-                }`}
-              >
-                <span className="flex items-center gap-3 min-w-0">
-                  <Icon
-                    name="mail"
-                    size={18}
-                    className={
-                      activeView === "invites"
-                        ? "text-[var(--color-brand)]"
-                        : "text-[var(--color-ink-muted)]"
-                    }
-                  />
-                  <span className="truncate">Lời mời tham gia</span>
-                </span>
-                {totalPendingInvites > 0 && (
-                  <span
-                    title={`${totalPendingInvites} lời mời đang chờ phản hồi`}
-                    className="flex h-5 min-w-5 shrink-0 items-center justify-center rounded-full bg-[var(--color-brand)] px-1.5 text-[10px] font-bold tabular-nums text-white"
-                  >
-                    {totalPendingInvites}
-                  </span>
-                )}
-              </button>
-
-              <button
-                type="button"
-                onClick={() =>
-                  handleNavigate(() => {
-                    onSelectView("borrows");
-                  })
-                }
-                className={`flex w-full items-center justify-between gap-2 rounded-lg px-3 py-2 text-sm font-medium transition-colors duration-150 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-brand)]/40 ${
-                  activeView === "borrows"
-                    ? "bg-[var(--color-brand-soft)] text-[var(--color-brand-ink)] font-semibold"
-                    : "text-[var(--color-ink-secondary)] hover:bg-[var(--color-surface-subtle)] hover:text-[var(--color-ink)]"
-                }`}
-              >
-                <span className="flex items-center gap-3 min-w-0">
-                  <Icon
-                    name="swap_horiz"
-                    size={18}
-                    className={
-                      activeView === "borrows"
-                        ? "text-[var(--color-brand)]"
-                        : "text-[var(--color-ink-muted)]"
-                    }
-                  />
-                  <span className="truncate">Phiếu mượn thiết bị của tôi</span>
-                </span>
-                {totalActiveBorrows > 0 && (
-                  <span
-                    title={`${totalActiveBorrows} phiếu mượn thiết bị đang hoạt động`}
-                    className="flex h-5 min-w-5 shrink-0 items-center justify-center rounded-full bg-[var(--color-warning-ink)] px-1.5 text-[10px] font-bold tabular-nums text-white"
-                  >
-                    {totalActiveBorrows}
-                  </span>
-                )}
-              </button>
-
-              <button
-                type="button"
-                onClick={() =>
-                  handleNavigate(() => {
-                    onSelectView("bookings");
-                  })
-                }
-                className={`flex w-full items-center justify-between gap-2 rounded-lg px-3 py-2 text-sm font-medium transition-colors duration-150 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-brand)]/40 ${
-                  activeView === "bookings"
-                    ? "bg-[var(--color-brand-soft)] text-[var(--color-brand-ink)] font-semibold"
-                    : "text-[var(--color-ink-secondary)] hover:bg-[var(--color-surface-subtle)] hover:text-[var(--color-ink)]"
-                }`}
-              >
-                <span className="flex items-center gap-3 min-w-0">
-                  <Icon
-                    name="calendar_today"
-                    size={18}
-                    className={
-                      activeView === "bookings"
-                        ? "text-[var(--color-brand)]"
-                        : "text-[var(--color-ink-muted)]"
-                    }
-                  />
-                  <span className="truncate">Phiếu mượn phòng của tôi</span>
-                </span>
-                {totalActiveBookings > 0 && (
-                  <span
-                    title={`${totalActiveBookings} phiếu mượn phòng đang hoạt động`}
-                    className="flex h-5 min-w-5 shrink-0 items-center justify-center rounded-full bg-[var(--color-info-ink)] px-1.5 text-[10px] font-bold tabular-nums text-white"
-                  >
-                    {totalActiveBookings}
-                  </span>
-                )}
-              </button>
+                  <span className="flex-1 truncate">{item.label}</span>
+                  {item.count !== undefined && item.count > 0 && (
+                    <span className="text-ui-subhead tabular-nums text-ink-2">
+                      {item.count}
+                    </span>
+                  )}
+                </button>
+              ))}
             </nav>
 
             <Divider />
 
             {/* Managed Orgs */}
-            <div>
-              <div className="flex items-center justify-between px-2.5 pb-1.5 text-[11px] font-semibold uppercase tracking-wider text-[var(--color-ink-muted)]">
+            <div role="group" aria-label="Đang quản lý">
+              <div className="lg-sidebar__section-title flex items-center justify-between">
                 <span>Đang quản lý</span>
-                <span className="rounded bg-[var(--color-surface-subtle)] px-1.5 py-0.5 text-[10px] font-bold tabular-nums text-[var(--color-ink-secondary)]">
+                <span className="tabular-nums text-ink-3">
                   {managedOrgs.length}
                 </span>
               </div>
 
-              <div className="space-y-0.5">
+              <div className="grid grid-cols-1 gap-0.5">
                 {managedOrgs.length > 0 ? (
                   managedOrgs.map(renderOrgItem)
                 ) : (
-                  <p className="px-2.5 py-1.5 text-xs text-[var(--color-ink-muted)]">
+                  <p className="px-2.5 py-1.5 text-ui-callout text-ink-3">
                     Chưa quản lý tổ chức nào
                   </p>
                 )}
@@ -373,80 +282,94 @@ export function Sidebar({
             <Divider />
 
             {/* Joined Orgs */}
-            <div>
-              <div className="flex items-center justify-between px-2.5 pb-1.5 text-[11px] font-semibold uppercase tracking-wider text-[var(--color-ink-muted)]">
+            <div role="group" aria-label="Đã tham gia">
+              <div className="lg-sidebar__section-title flex items-center justify-between">
                 <span>Đã tham gia</span>
-                <span className="rounded bg-[var(--color-surface-subtle)] px-1.5 py-0.5 text-[10px] font-bold tabular-nums text-[var(--color-ink-secondary)]">
+                <span className="tabular-nums text-ink-3">
                   {joinedOrgs.length}
                 </span>
               </div>
 
-              <div className="space-y-0.5">
+              <div className="grid grid-cols-1 gap-0.5">
                 {joinedOrgs.length > 0 ? (
                   joinedOrgs.map(renderOrgItem)
                 ) : (
-                  <p className="px-2.5 py-1.5 text-xs text-[var(--color-ink-muted)]">
+                  <p className="px-2.5 py-1.5 text-ui-callout text-ink-3">
                     Chưa tham gia tổ chức nào
                   </p>
                 )}
               </div>
             </div>
           </div>
-
-          {/* Bottom Account & Settings Links */}
-          <div className="mt-6 pt-3 border-t border-[var(--color-border)] space-y-1">
-            <button
-              type="button"
-              onClick={() =>
-                handleNavigate(() => {
-                  onSelectView("profile");
-                })
-              }
-              className={`flex w-full items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium transition-colors duration-150 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-brand)]/40 ${
-                activeView === "profile"
-                  ? "bg-[var(--color-brand-soft)] text-[var(--color-brand-ink)] font-semibold"
-                  : "text-[var(--color-ink-secondary)] hover:bg-[var(--color-surface-subtle)] hover:text-[var(--color-ink)]"
-              }`}
-            >
-              <Icon
-                name="person"
-                size={18}
-                className={
-                  activeView === "profile"
-                    ? "text-[var(--color-brand)]"
-                    : "text-[var(--color-ink-muted)]"
-                }
-              />
-              <span>Hồ sơ cá nhân</span>
-            </button>
-
-            <button
-              type="button"
-              onClick={() =>
-                handleNavigate(() => {
-                  onSelectView("settings");
-                })
-              }
-              className={`flex w-full items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium transition-colors duration-150 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-brand)]/40 ${
-                activeView === "settings"
-                  ? "bg-[var(--color-brand-soft)] text-[var(--color-brand-ink)] font-semibold"
-                  : "text-[var(--color-ink-secondary)] hover:bg-[var(--color-surface-subtle)] hover:text-[var(--color-ink)]"
-              }`}
-            >
-              <Icon
-                name="settings"
-                size={18}
-                className={
-                  activeView === "settings"
-                    ? "text-[var(--color-brand)]"
-                    : "text-[var(--color-ink-muted)]"
-                }
-              />
-              <span>Cài đặt hệ thống</span>
-            </button>
-          </div>
         </div>
-      </aside>
+
+        {/* Bottom Account & Settings Links */}
+        <div className="grid grid-cols-1 shrink-0 gap-0.5 border-t border-hairline p-2.5">
+          <button
+            type="button"
+            aria-current={activeView === "profile" ? "page" : undefined}
+            onClick={() =>
+              handleNavigate(() => {
+                onSelectView("profile");
+              })
+            }
+            className="lg-sidebar__item w-full cursor-pointer text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-strong"
+          >
+            <Icon
+              name="person"
+              size={20}
+              className={
+                activeView === "profile" ? "text-accent-strong" : "text-ink-2"
+              }
+            />
+            <span className="truncate">Hồ sơ cá nhân</span>
+          </button>
+
+          <button
+            type="button"
+            aria-current={activeView === "settings" ? "page" : undefined}
+            onClick={() =>
+              handleNavigate(() => {
+                onSelectView("settings");
+              })
+            }
+            className="lg-sidebar__item w-full cursor-pointer text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-strong"
+          >
+            <Icon
+              name="settings"
+              size={20}
+              className={
+                activeView === "settings" ? "text-accent-strong" : "text-ink-2"
+              }
+            />
+            <span className="truncate">Cài đặt hệ thống</span>
+          </button>
+        </div>
+      </Glass>
+
+      {/* Phone Floating Glass Tab Bar (< 768px) */}
+      <Glass
+        as="nav"
+        shape="pill"
+        className="lg-tabbar"
+        aria-label="Điều hướng nhanh"
+      >
+        {navItems.map((item) => (
+          <button
+            key={item.view}
+            type="button"
+            aria-current={item.isActive ? "page" : undefined}
+            onClick={() => {
+              if (item.view === "all") onSelectOrg(null);
+              onSelectView(item.view);
+            }}
+            className="lg-tabbar__tab lg-press cursor-pointer"
+          >
+            <Icon name={item.icon} size={22} />
+            <span>{item.shortLabel}</span>
+          </button>
+        ))}
+      </Glass>
     </>
   );
 }

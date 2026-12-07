@@ -1,5 +1,8 @@
 import { useState, useMemo, useEffect, useCallback } from "react";
 import { useNavigate, useParams, useLocation } from "react-router";
+import { SegmentedControl, Switch, UICard, UICardHeader } from "@/components/lg";
+import { cn } from "@/lib/cn";
+import { useTheme } from "../../../hooks/useTheme";
 import { useAuth } from "../../auth/context/AuthContext";
 import { Header } from "../components/Header";
 import { Sidebar } from "../components/Sidebar";
@@ -27,7 +30,6 @@ import {
   Badge,
   Button,
   EmptyState,
-  FilterChip,
   Select,
   Spinner,
   Toast,
@@ -76,9 +78,9 @@ type FilterTab = "all" | "managed" | "joined";
 type SortOption = "name" | "members" | "joined_at";
 
 const THEME_COLORS: Array<NonNullable<OrganizationItemDTO["theme_color"]>> = [
+  "indigo",
   "emerald",
   "blue",
-  "indigo",
   "purple",
   "amber",
   "teal",
@@ -92,6 +94,7 @@ function getThemeForOrg(
 
 export function HomePage() {
   const { user, signout } = useAuth();
+  const { isDark, setTheme } = useTheme();
   const navigate = useNavigate();
   const location = useLocation();
   const { id, tab } = useParams<{ id?: string; tab?: string }>();
@@ -729,63 +732,64 @@ export function HomePage() {
   };
 
   return (
-    <div className="min-h-screen bg-[var(--color-canvas)] text-[var(--color-ink)] flex flex-col antialiased">
-      {/* Top Navigation Header */}
-      <Header
-        user={user}
-        onLogout={handleLogout}
-        onToggleSidebar={() => setIsSidebarOpen((prev) => !prev)}
-        isSidebarOpen={isSidebarOpen}
-        searchQuery={searchQuery}
-        onSearchChange={setSearchQuery}
-        onOpenCreateModal={() => setIsCreateModalOpen(true)}
-        onOpenJoinModal={() => setIsJoinModalOpen(true)}
-        onNavigateHome={() => navigate("/")}
-        onNavigateSettings={() => navigate("/settings")}
-        onNavigateProfile={() => navigate("/profile")}
+    <div
+      className="lg-root lg-app min-h-dvh bg-canvas-subtle text-ink flex items-start"
+      data-density="product"
+    >
+      <Sidebar
+        organizations={organizations}
+        isOpen={isSidebarOpen}
+        onCloseMobile={() => setIsSidebarOpen(false)}
+        selectedOrgId={selectedOrgId}
+        onSelectOrg={(orgId) => {
+          if (orgId) {
+            navigate(`/laboratories/${orgId}`);
+          } else {
+            navigate("/");
+          }
+        }}
+        activeView={activeView}
+        onSelectView={(view) => {
+          if (view === "requests") {
+            navigate("/requests");
+          } else if (view === "invites") {
+            navigate("/invites");
+          } else if (view === "borrows") {
+            navigate("/borrows");
+          } else if (view === "bookings") {
+            navigate("/bookings");
+          } else if (view === "settings") {
+            navigate("/settings");
+          } else if (view === "profile") {
+            navigate("/profile");
+          } else {
+            navigate("/");
+          }
+        }}
+        totalPendingRequests={totalPendingRequests}
+        totalPendingInvites={totalPendingInvites}
+        totalActiveBorrows={totalActiveBorrows}
+        totalActiveBookings={totalActiveBookings}
       />
 
-      {/* Main Workspace Split */}
-      <div className="flex flex-1 items-start">
-        <Sidebar
-          organizations={organizations}
-          isOpen={isSidebarOpen}
-          onCloseMobile={() => setIsSidebarOpen(false)}
-          selectedOrgId={selectedOrgId}
-          onSelectOrg={(orgId) => {
-            if (orgId) {
-              navigate(`/laboratories/${orgId}`);
-            } else {
-              navigate("/");
-            }
-          }}
-          activeView={activeView}
-          onSelectView={(view) => {
-            if (view === "requests") {
-              navigate("/requests");
-            } else if (view === "invites") {
-              navigate("/invites");
-            } else if (view === "borrows") {
-              navigate("/borrows");
-            } else if (view === "bookings") {
-              navigate("/bookings");
-            } else if (view === "settings") {
-              navigate("/settings");
-            } else if (view === "profile") {
-              navigate("/profile");
-            } else {
-              navigate("/");
-            }
-          }}
-          totalPendingRequests={totalPendingRequests}
-          totalPendingInvites={totalPendingInvites}
-          totalActiveBorrows={totalActiveBorrows}
-          totalActiveBookings={totalActiveBookings}
+      {/* Main Content Column */}
+      <div className="flex min-h-dvh min-w-0 flex-1 flex-col">
+        <Header
+          user={user}
+          onLogout={handleLogout}
+          onToggleSidebar={() => setIsSidebarOpen((prev) => !prev)}
+          isSidebarOpen={isSidebarOpen}
+          searchQuery={searchQuery}
+          onSearchChange={setSearchQuery}
+          onOpenCreateModal={() => setIsCreateModalOpen(true)}
+          onOpenJoinModal={() => setIsJoinModalOpen(true)}
+          onNavigateHome={() => navigate("/")}
+          onNavigateSettings={() => navigate("/settings")}
+          onNavigateProfile={() => navigate("/profile")}
         />
 
-        {/* Right Main Content */}
-        <main className="flex-1 w-full min-w-0 px-4 py-6 sm:px-6 lg:px-8 lg:py-7">
-          <div className="mx-auto max-w-7xl">
+        <main id="main" className="w-full flex-1 px-app pt-3 pb-24 md:pb-10">
+          <div className="mx-auto w-full max-w-wide">
             {toast && (
               <Toast
                 message={toast.message}
@@ -796,13 +800,13 @@ export function HomePage() {
 
             {/* View: Join Requests Management */}
             {activeView === "requests" && (
-              <div className="space-y-5">
-                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div className="space-y-6">
+                <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
                   <div>
-                    <h1 className="text-xl sm:text-2xl font-bold tracking-tight text-[var(--color-ink)]">
+                    <h1 className="text-ui-large-title text-ink">
                       Quản lý yêu cầu gia nhập
                     </h1>
-                    <p className="mt-1 text-sm text-[var(--color-ink-muted)]">
+                    <p className="mt-1 text-ui-callout text-ink-2">
                       Phê duyệt hoặc từ chối người dùng xin tham gia các tổ chức mà bạn quản lý
                     </p>
                   </div>
@@ -816,9 +820,16 @@ export function HomePage() {
                   </Button>
                 </div>
 
-                <div className="rounded-xl border border-[var(--color-border)] bg-[var(--color-surface)] p-5 sm:p-6 shadow-2xs">
+                <UICard padded={false}>
+                  <div className="border-b border-hairline px-card-ui py-4">
+                    <UICardHeader
+                      title={`Yêu cầu chờ duyệt (${pendingJoinRequests.length})`}
+                      caption="Các yêu cầu gửi tới tổ chức bạn có quyền quản lý"
+                      className="mb-0"
+                    />
+                  </div>
                   {pendingJoinRequests.length > 0 ? (
-                    <div className="space-y-3">
+                    <div className="divide-y divide-hairline">
                       {pendingJoinRequests.map((req) => {
                         const org = organizations.find(
                           (o) => o.id === req.organization_id
@@ -830,25 +841,21 @@ export function HomePage() {
                         return (
                           <div
                             key={req.id}
-                            className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 rounded-xl border border-[var(--color-border)] bg-[var(--color-canvas)] p-4"
+                            className="flex flex-col justify-between gap-4 p-card-ui sm:flex-row sm:items-center"
                           >
-                            <div className="flex items-start gap-3 min-w-0 flex-1">
-                              <Avatar
-                                name={requesterName}
-                                size="md"
-                                bgClassName="bg-[#18211C] text-white"
-                              />
+                            <div className="flex min-w-0 flex-1 items-start gap-3">
+                              <Avatar name={requesterName} size="md" />
                               <div className="min-w-0 flex-1 space-y-1">
                                 <div className="flex flex-wrap items-center gap-2">
-                                  <span className="text-sm font-semibold text-[var(--color-ink)] break-words">
+                                  <span className="text-ui-headline text-ink break-words">
                                     {requesterName}
                                   </span>
-                                  <span className="text-xs text-[var(--color-ink-muted)] overflow-wrap-anywhere">
+                                  <span className="text-ui-subhead text-ink-2 overflow-wrap-anywhere">
                                     {req.creator_user_email}
                                   </span>
                                 </div>
-                                <div className="flex flex-wrap items-center gap-2 text-xs">
-                                  <span className="font-medium text-[var(--color-brand)]">
+                                <div className="flex flex-wrap items-center gap-2 text-ui-subhead">
+                                  <span className="font-medium text-accent-strong">
                                     {org?.name ||
                                       `Tổ chức #${req.organization_id}`}
                                   </span>
@@ -858,7 +865,7 @@ export function HomePage() {
                                     </Badge>
                                   )}
                                 </div>
-                                <p className="rounded-lg border border-[var(--color-border)] bg-[var(--color-surface)] px-3 py-2 text-xs text-[var(--color-ink-secondary)]">
+                                <p className="rounded-ui-control bg-canvas-subtle px-3 py-2 text-ui-callout text-ink-2">
                                   &ldquo;
                                   {req.message || "Không có lời nhắn đi kèm."}
                                   &rdquo;
@@ -866,7 +873,7 @@ export function HomePage() {
                               </div>
                             </div>
 
-                            <div className="flex items-center gap-2 shrink-0 self-end sm:self-center">
+                            <div className="flex shrink-0 items-center gap-2 self-end sm:self-center">
                               <Button
                                 variant="outlined"
                                 size="sm"
@@ -894,32 +901,30 @@ export function HomePage() {
                       icon="how_to_reg"
                       title="Không có yêu cầu gia nhập nào đang chờ duyệt"
                       description="Tất cả yêu cầu xin tham gia tổ chức bạn quản lý đã được xử lý."
-                      className="border-0 py-10"
                     />
                   )}
-                </div>
+                </UICard>
 
                 {/* My Sent Join Requests */}
-                <div className="rounded-xl border border-[var(--color-border)] bg-[var(--color-surface)] p-5 sm:p-6 shadow-2xs space-y-4">
-                  <div>
-                    <h2 className="text-base font-bold text-[var(--color-ink)]">
-                      Yêu cầu tham gia tôi đã gửi ({mySentJoinRequests.length})
-                    </h2>
-                    <p className="text-xs text-[var(--color-ink-muted)] mt-0.5">
-                      Theo dõi trạng thái hoặc hủy các yêu cầu đang chờ duyệt
-                    </p>
+                <UICard padded={false}>
+                  <div className="border-b border-hairline px-card-ui py-4">
+                    <UICardHeader
+                      title={`Yêu cầu tham gia tôi đã gửi (${mySentJoinRequests.length})`}
+                      caption="Theo dõi trạng thái hoặc hủy các yêu cầu đang chờ duyệt"
+                      className="mb-0"
+                    />
                   </div>
 
                   {mySentJoinRequests.length > 0 ? (
-                    <div className="space-y-3">
+                    <div className="divide-y divide-hairline">
                       {mySentJoinRequests.map((req) => (
                         <div
                           key={req.id}
-                          className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 rounded-xl border border-[var(--color-border)] bg-[var(--color-canvas)] p-4"
+                          className="flex flex-col justify-between gap-3 p-card-ui sm:flex-row sm:items-center"
                         >
                           <div className="min-w-0 flex-1 space-y-1">
                             <div className="flex flex-wrap items-center gap-2">
-                              <span className="text-sm font-bold text-[var(--color-ink)]">
+                              <span className="text-ui-headline text-ink">
                                 {req.organization_name}
                               </span>
                               <Badge tone="neutral" mono>
@@ -946,16 +951,16 @@ export function HomePage() {
                               </Badge>
                             </div>
                             {req.message && (
-                              <p className="text-xs text-[var(--color-ink-secondary)]">
+                              <p className="text-ui-callout text-ink-2">
                                 &ldquo;{req.message}&rdquo;
                               </p>
                             )}
                             {req.status === "REJECTED" && req.reject_reason && (
-                              <p className="text-xs text-[var(--color-danger-ink)]">
+                              <p className="text-ui-callout text-danger-text">
                                 Lý do từ chối: {req.reject_reason}
                               </p>
                             )}
-                            <div className="text-[11px] text-[var(--color-ink-muted)] tabular-nums">
+                            <div className="text-ui-subhead tabular-nums text-ink-2">
                               Gửi lúc:{" "}
                               {new Date(req.created_at).toLocaleString("vi-VN", {
                                 dateStyle: "short",
@@ -984,10 +989,9 @@ export function HomePage() {
                       icon="inbox"
                       title="Bạn chưa gửi yêu cầu gia nhập nào"
                       description="Sử dụng nút Tham gia bằng mã để gửi yêu cầu gia nhập một tổ chức."
-                      className="border-0 py-8"
                     />
                   )}
-                </div>
+                </UICard>
               </div>
             )}
 
@@ -1032,14 +1036,14 @@ export function HomePage() {
 
             {/* View: Settings */}
             {activeView === "settings" && (
-              <div className="space-y-5 max-w-3xl mx-auto">
-                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div className="mx-auto max-w-text space-y-6">
+                <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
                   <div>
-                    <h1 className="text-xl sm:text-2xl font-bold tracking-tight text-[var(--color-ink)]">
-                      Cài đặt hệ thống HikariLab
+                    <h1 className="text-ui-large-title text-ink">
+                      Cài đặt hệ thống
                     </h1>
-                    <p className="mt-1 text-sm text-[var(--color-ink-muted)]">
-                      Tùy chỉnh hiển thị huy hiệu và giao diện làm việc trên trình duyệt
+                    <p className="mt-1 text-ui-callout text-ink-2">
+                      Tùy chỉnh giao diện sáng/tối, huy hiệu và bố cục hiển thị trên trình duyệt
                     </p>
                   </div>
                   <Button
@@ -1052,47 +1056,36 @@ export function HomePage() {
                   </Button>
                 </div>
 
-                <div className="rounded-xl border border-[var(--color-border)] bg-[var(--color-surface)] divide-y divide-[var(--color-border)] shadow-2xs">
-                  <label className="flex items-start justify-between gap-4 p-5 cursor-pointer hover:bg-[var(--color-canvas)]/60 transition-colors">
-                    <div className="min-w-0">
-                      <div className="text-sm font-semibold text-[var(--color-ink)]">
-                        Hiển thị huy hiệu yêu cầu chờ duyệt
-                      </div>
-                      <p className="mt-0.5 text-xs text-[var(--color-ink-muted)] leading-relaxed">
-                        Hiển thị số lượng yêu cầu gia nhập chờ duyệt trên thanh điều hướng bên trái.
-                      </p>
-                    </div>
-                    <input
-                      type="checkbox"
+                <UICard padded={false} className="divide-y divide-hairline">
+                  <div className="p-card-ui">
+                    <Switch
+                      checked={isDark}
+                      onChange={(checked) => setTheme(checked ? "dark" : "light")}
+                      label="Giao diện tối (Dark Mode)"
+                      description="Chuyển đổi bảng màu nền tối tương phản cao cho môi trường ánh sáng yếu."
+                    />
+                  </div>
+                  <div className="p-card-ui">
+                    <Switch
                       checked={uiSettings.showPendingBadges}
-                      onChange={(e) =>
-                        updateUiSettings({
-                          showPendingBadges: e.target.checked,
-                        })
+                      onChange={(checked) =>
+                        updateUiSettings({ showPendingBadges: checked })
                       }
-                      className="mt-0.5 h-4.5 w-4.5 shrink-0 rounded accent-[var(--color-brand)] cursor-pointer"
+                      label="Hiển thị số lượng yêu cầu chờ duyệt"
+                      description="Hiển thị bộ đếm yêu cầu gia nhập chờ duyệt trên thanh điều hướng bên trái."
                     />
-                  </label>
-
-                  <label className="flex items-start justify-between gap-4 p-5 cursor-pointer hover:bg-[var(--color-canvas)]/60 transition-colors">
-                    <div className="min-w-0">
-                      <div className="text-sm font-semibold text-[var(--color-ink)]">
-                        Giao diện thẻ tổ chức thu gọn
-                      </div>
-                      <p className="mt-0.5 text-xs text-[var(--color-ink-muted)] leading-relaxed">
-                        Tăng số cột hiển thị danh sách tổ chức trên màn hình lớn.
-                      </p>
-                    </div>
-                    <input
-                      type="checkbox"
+                  </div>
+                  <div className="p-card-ui">
+                    <Switch
                       checked={uiSettings.compactCards}
-                      onChange={(e) =>
-                        updateUiSettings({ compactCards: e.target.checked })
+                      onChange={(checked) =>
+                        updateUiSettings({ compactCards: checked })
                       }
-                      className="mt-0.5 h-4.5 w-4.5 shrink-0 rounded accent-[var(--color-brand)] cursor-pointer"
+                      label="Hiển thị lưới tổ chức thu gọn"
+                      description="Tăng số cột hiển thị danh sách tổ chức trên màn hình lớn."
                     />
-                  </label>
-                </div>
+                  </div>
+                </UICard>
               </div>
             )}
 
@@ -1108,9 +1101,9 @@ export function HomePage() {
             {activeView === "all" &&
               (selectedOrgId !== null ? (
                 isLoading && !accessedOrg ? (
-                  <div className="flex flex-col items-center justify-center rounded-xl border border-[var(--color-border)] bg-[var(--color-surface)] py-20 text-[var(--color-ink-muted)] space-y-3">
-                    <Spinner size="lg" className="text-[var(--color-brand)]" />
-                    <p className="text-sm font-medium">
+                  <div className="flex flex-col items-center justify-center space-y-3 py-16 text-ink-2">
+                    <Spinner size="lg" className="text-accent-strong" />
+                    <p className="text-ui-body font-medium">
                       Đang tải thông tin tổ chức…
                     </p>
                   </div>
@@ -1139,36 +1132,38 @@ export function HomePage() {
                     }}
                   />
                 ) : (
-                  <EmptyState
-                    icon="error"
-                    tone="danger"
-                    title="Không tìm thấy tổ chức"
-                    description={`Tổ chức với mã số #${selectedOrgId} không tồn tại hoặc bạn chưa được thêm vào tổ chức này.`}
-                    actions={
-                      <Button
-                        variant="filled"
-                        icon="arrow_back"
-                        onClick={() => navigate("/")}
-                      >
-                        Quay lại danh sách tổ chức
-                      </Button>
-                    }
-                  />
+                  <UICard>
+                    <EmptyState
+                      icon="error"
+                      tone="danger"
+                      title="Không tìm thấy tổ chức"
+                      description={`Tổ chức với mã số #${selectedOrgId} không tồn tại hoặc bạn chưa được thêm vào tổ chức này.`}
+                      actions={
+                        <Button
+                          variant="filled"
+                          icon="arrow_back"
+                          onClick={() => navigate("/")}
+                        >
+                          Quay lại danh sách tổ chức
+                        </Button>
+                      }
+                    />
+                  </UICard>
                 )
               ) : (
                 <div className="space-y-6">
                   {/* Page Header & Primary Actions */}
                   <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
                     <div>
-                      <h1 className="text-xl sm:text-2xl font-bold tracking-tight text-[var(--color-ink)]">
+                      <h1 className="text-ui-large-title text-ink">
                         Tổ chức & Phòng thí nghiệm
                       </h1>
-                      <p className="mt-1 text-sm text-[var(--color-ink-muted)]">
-                        Truy cập nhanh các tổ chức nghiên cứu, theo dõi vai trò và yêu cầu chờ xử lý
+                      <p className="mt-1 text-ui-callout text-ink-2">
+                        Truy cập các tổ chức nghiên cứu, theo dõi vai trò và yêu cầu chờ xử lý
                       </p>
                     </div>
 
-                    <div className="flex flex-wrap items-center gap-2.5 shrink-0">
+                    <div className="flex shrink-0 flex-wrap items-center gap-2.5">
                       <Button
                         variant="outlined"
                         icon="group_add"
@@ -1186,66 +1181,64 @@ export function HomePage() {
                     </div>
                   </div>
 
-                  {/* Summary Metrics Strip */}
-                  <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
-                    <div className="rounded-xl border border-[var(--color-border)] bg-[var(--color-surface)] p-4">
-                      <div className="text-xs font-medium text-[var(--color-ink-muted)]">
-                        Tổng tổ chức
-                      </div>
-                      <div className="mt-1.5 text-2xl font-bold tabular-nums text-[var(--color-ink)]">
+                  {/* Summary Metrics Row */}
+                  <div className="grid grid-cols-2 gap-app-gap xl:grid-cols-4">
+                    <UICard className="flex flex-col gap-1">
+                      <p className="text-ui-callout text-ink-2">Tổng tổ chức</p>
+                      <p className="text-ui-metric tabular-nums text-ink">
                         {organizations.length}
-                      </div>
-                    </div>
-                    <div className="rounded-xl border border-[var(--color-border)] bg-[var(--color-surface)] p-4">
-                      <div className="text-xs font-medium text-[var(--color-ink-muted)]">
-                        Đang quản lý
-                      </div>
-                      <div className="mt-1.5 text-2xl font-bold tabular-nums text-[var(--color-brand)]">
+                      </p>
+                    </UICard>
+                    <UICard className="flex flex-col gap-1">
+                      <p className="text-ui-callout text-ink-2">Đang quản lý</p>
+                      <p className="text-ui-metric tabular-nums text-ink">
                         {managedCount}
-                      </div>
-                    </div>
-                    <div className="rounded-xl border border-[var(--color-border)] bg-[var(--color-surface)] p-4">
-                      <div className="text-xs font-medium text-[var(--color-ink-muted)]">
-                        Đã tham gia
-                      </div>
-                      <div className="mt-1.5 text-2xl font-bold tabular-nums text-[var(--color-ink)]">
+                      </p>
+                    </UICard>
+                    <UICard className="flex flex-col gap-1">
+                      <p className="text-ui-callout text-ink-2">Đã tham gia</p>
+                      <p className="text-ui-metric tabular-nums text-ink">
                         {joinedCount}
-                      </div>
-                    </div>
-                    <div className="rounded-xl border border-[var(--color-border)] bg-[var(--color-surface)] p-4">
-                      <div className="text-xs font-medium text-[var(--color-ink-muted)]">
+                      </p>
+                    </UICard>
+                    <UICard className="flex flex-col gap-1">
+                      <p className="text-ui-callout text-ink-2">
                         Chờ duyệt & Lời mời
-                      </div>
-                      <div className="mt-1.5 flex items-baseline gap-2">
-                        <span className="text-2xl font-bold tabular-nums text-[var(--color-warning-ink)]">
+                      </p>
+                      <div className="flex flex-wrap items-baseline gap-2">
+                        <span className="text-ui-metric tabular-nums text-ink">
                           {totalPendingRequests + totalPendingInvites}
                         </span>
-                        <span className="text-xs text-[var(--color-ink-muted)] tabular-nums">
-                          ({totalPendingRequests} yêu cầu · {totalPendingInvites} lời mời)
+                        <span className="text-ui-subhead tabular-nums text-ink-2">
+                          {totalPendingRequests} yêu cầu · {totalPendingInvites}{" "}
+                          lời mời
                         </span>
                       </div>
-                    </div>
+                    </UICard>
                   </div>
 
                   {/* Filter & Sort Toolbar */}
-                  <div className="flex flex-col gap-3 rounded-xl border border-[var(--color-border)] bg-[var(--color-surface)] p-3.5 sm:flex-row sm:items-center sm:justify-between">
-                    <div className="flex flex-wrap items-center gap-2">
-                      <FilterChip
-                        label={`Tất cả (${organizations.length})`}
-                        selected={filterTab === "all"}
-                        onClick={() => setFilterTab("all")}
-                      />
-                      <FilterChip
-                        label={`Đang quản lý (${managedCount})`}
-                        selected={filterTab === "managed"}
-                        onClick={() => setFilterTab("managed")}
-                      />
-                      <FilterChip
-                        label={`Đã tham gia (${joinedCount})`}
-                        selected={filterTab === "joined"}
-                        onClick={() => setFilterTab("joined")}
-                      />
-                    </div>
+                  <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                    <SegmentedControl<FilterTab>
+                      aria-label="Lọc tổ chức theo vai trò"
+                      size="sm"
+                      value={filterTab}
+                      onChange={setFilterTab}
+                      options={[
+                        {
+                          value: "all",
+                          label: `Tất cả (${organizations.length})`,
+                        },
+                        {
+                          value: "managed",
+                          label: `Đang quản lý (${managedCount})`,
+                        },
+                        {
+                          value: "joined",
+                          label: `Đã tham gia (${joinedCount})`,
+                        },
+                      ]}
+                    />
 
                     <div className="flex flex-wrap items-center gap-2">
                       <Select
@@ -1287,19 +1280,20 @@ export function HomePage() {
 
                   {/* Directory Grid / States */}
                   {isLoading ? (
-                    <div className="flex flex-col items-center justify-center rounded-xl border border-[var(--color-border)] bg-[var(--color-surface)] py-20 text-[var(--color-ink-muted)] space-y-3">
-                      <Spinner size="lg" className="text-[var(--color-brand)]" />
-                      <p className="text-sm font-medium">
+                    <div className="flex flex-col items-center justify-center space-y-3 py-16 text-ink-2">
+                      <Spinner size="lg" className="text-accent-strong" />
+                      <p className="text-ui-body font-medium">
                         Đang tải danh sách tổ chức…
                       </p>
                     </div>
                   ) : filteredOrganizations.length > 0 ? (
                     <div
-                      className={
+                      className={cn(
+                        "grid grid-cols-1 gap-app-gap sm:grid-cols-2",
                         uiSettings.compactCards
-                          ? "grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4"
-                          : "grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-5"
-                      }
+                          ? "lg:grid-cols-3 xl:grid-cols-4"
+                          : "xl:grid-cols-3"
+                      )}
                     >
                       {filteredOrganizations.map((org) => (
                         <OrganizationCard
@@ -1315,57 +1309,60 @@ export function HomePage() {
                       ))}
                     </div>
                   ) : organizations.length === 0 ? (
-                    <EmptyState
-                      icon="domain"
-                      tone="brand"
-                      title="Bạn chưa tham gia tổ chức nào"
-                      description="Bắt đầu bằng cách tạo tổ chức phòng thí nghiệm mới hoặc nhập mã mời từ người quản lý."
-                      actions={
-                        <>
-                          <Button
-                            variant="outlined"
-                            icon="group_add"
-                            onClick={() => setIsJoinModalOpen(true)}
-                          >
-                            Tham gia bằng mã
-                          </Button>
-                          <Button
-                            variant="filled"
-                            icon="add"
-                            onClick={() => setIsCreateModalOpen(true)}
-                          >
-                            Tạo tổ chức mới
-                          </Button>
-                        </>
-                      }
-                    />
+                    <UICard>
+                      <EmptyState
+                        icon="domain"
+                        title="Bạn chưa tham gia tổ chức nào"
+                        description="Bắt đầu bằng cách tạo tổ chức phòng thí nghiệm mới hoặc nhập mã mời từ người quản lý."
+                        actions={
+                          <>
+                            <Button
+                              variant="outlined"
+                              icon="group_add"
+                              onClick={() => setIsJoinModalOpen(true)}
+                            >
+                              Tham gia bằng mã
+                            </Button>
+                            <Button
+                              variant="filled"
+                              icon="add"
+                              onClick={() => setIsCreateModalOpen(true)}
+                            >
+                              Tạo tổ chức mới
+                            </Button>
+                          </>
+                        }
+                      />
+                    </UICard>
                   ) : (
-                    <EmptyState
-                      icon="search_off"
-                      title="Không tìm thấy tổ chức phù hợp"
-                      description="Không có tổ chức nào khớp với bộ lọc vai trò, phạm vi truy cập hoặc từ khóa tìm kiếm."
-                      actions={
-                        <>
-                          <Button
-                            variant="outlined"
-                            onClick={() => {
-                              setSearchQuery("");
-                              setFilterTab("all");
-                              setPrivacyFilter("ALL");
-                            }}
-                          >
-                            Xóa bộ lọc
-                          </Button>
-                          <Button
-                            variant="filled"
-                            icon="add"
-                            onClick={() => setIsCreateModalOpen(true)}
-                          >
-                            Tạo tổ chức mới
-                          </Button>
-                        </>
-                      }
-                    />
+                    <UICard>
+                      <EmptyState
+                        icon="search_off"
+                        title="Không tìm thấy tổ chức phù hợp"
+                        description="Không có tổ chức nào khớp với bộ lọc vai trò, phạm vi truy cập hoặc từ khóa tìm kiếm."
+                        actions={
+                          <>
+                            <Button
+                              variant="outlined"
+                              onClick={() => {
+                                setSearchQuery("");
+                                setFilterTab("all");
+                                setPrivacyFilter("ALL");
+                              }}
+                            >
+                              Xóa bộ lọc
+                            </Button>
+                            <Button
+                              variant="filled"
+                              icon="add"
+                              onClick={() => setIsCreateModalOpen(true)}
+                            >
+                              Tạo tổ chức mới
+                            </Button>
+                          </>
+                        }
+                      />
+                    </UICard>
                   )}
                 </div>
               ))}

@@ -1,11 +1,11 @@
 import { useState, type FormEvent } from "react";
+import { cn } from "@/lib/cn";
 import type {
   OrganizationItemDTO,
   OrganizationPrivacy,
 } from "../types/organization";
 import {
   Button,
-  FilterChip,
   Icon,
   Modal,
   TextField,
@@ -18,19 +18,6 @@ interface CreateOrgModalProps {
   currentUserId?: number;
 }
 
-const THEME_OPTIONS: {
-  value: OrganizationItemDTO["theme_color"];
-  label: string;
-  colorClass: string;
-}[] = [
-  { value: "emerald", label: "Xanh lục", colorClass: "bg-[#0F6D3D]" },
-  { value: "blue", label: "Xanh lam", colorClass: "bg-[#0B5384]" },
-  { value: "indigo", label: "Chàm", colorClass: "bg-[#2C4B8B]" },
-  { value: "purple", label: "Đỏ mận", colorClass: "bg-[#8C3B4A]" },
-  { value: "amber", label: "Hổ phách", colorClass: "bg-[#8A5300]" },
-  { value: "teal", label: "Xanh ngọc", colorClass: "bg-[#0B6666]" },
-];
-
 export function CreateOrgModal({
   isOpen,
   onClose,
@@ -40,8 +27,6 @@ export function CreateOrgModal({
   const [name, setName] = useState("");
   const [description, setDescription] = useState("");
   const [privacy, setPrivacy] = useState<OrganizationPrivacy>("PRIVATE");
-  const [themeColor, setThemeColor] =
-    useState<OrganizationItemDTO["theme_color"]>("emerald");
   const [nameError, setNameError] = useState("");
 
   const handleSubmit = (e: FormEvent) => {
@@ -64,7 +49,7 @@ export function CreateOrgModal({
       creator_display_name: "Bạn (Chủ sở hữu)",
       members_count: 1,
       pending_requests_count: 0,
-      theme_color: themeColor,
+      theme_color: "indigo",
       is_pinned: true,
     });
 
@@ -82,13 +67,17 @@ export function CreateOrgModal({
       title="Tạo tổ chức mới"
       subtitle="Thiết lập thông tin tổ chức phòng thí nghiệm"
       icon="add_business"
-      iconTone="brand"
       footer={
         <>
           <Button variant="text" onClick={onClose}>
             Hủy
           </Button>
-          <Button variant="filled" type="submit" form="create-org-form" icon="add">
+          <Button
+            variant="filled"
+            type="submit"
+            form="create-org-form"
+            icon="add"
+          >
             Tạo tổ chức
           </Button>
         </>
@@ -110,64 +99,60 @@ export function CreateOrgModal({
 
         {/* Privacy Selector */}
         <div>
-          <span className="block text-xs font-semibold text-[var(--color-ink)] mb-2">
+          <span className="mb-2 block text-ui-subhead text-ink">
             Phạm vi truy cập{" "}
-            <span className="text-[var(--color-danger-ink)]">*</span>
+            <span className="text-danger-text" aria-hidden="true">
+              *
+            </span>
           </span>
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+          <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
             <label
-              className={`flex items-start gap-3 rounded-xl border p-3 cursor-pointer transition-colors duration-150 select-none ${
+              className={cn(
+                "flex cursor-pointer select-none items-start gap-3 rounded-ui-control p-3 transition-colors duration-fast",
                 privacy === "PUBLIC"
-                  ? "border-[var(--color-brand)] bg-[var(--color-brand-soft)]/55 text-[var(--color-brand-ink)]"
-                  : "border-[var(--color-border)] hover:bg-[var(--color-surface-subtle)] text-[var(--color-ink)]"
-              }`}
+                  ? "bg-accent/[0.08] ring-1 ring-inset ring-accent-strong"
+                  : "bg-canvas-subtle hover:bg-ink/[0.05]"
+              )}
             >
               <input
                 type="radio"
                 name="privacy"
                 checked={privacy === "PUBLIC"}
                 onChange={() => setPrivacy("PUBLIC")}
-                className="mt-0.5 h-4 w-4 accent-[var(--color-brand)] cursor-pointer"
+                className="mt-0.5 size-4 cursor-pointer accent-accent-fill"
               />
               <div>
-                <div className="text-xs font-semibold flex items-center gap-1.5">
-                  <Icon
-                    name="public"
-                    size={15}
-                    className="text-[var(--color-brand)]"
-                  />
+                <div className="flex items-center gap-1.5 text-ui-headline text-ink">
+                  <Icon name="public" size={15} className="text-ink-2" />
                   <span>Công khai</span>
                 </div>
-                <div className="text-[11px] text-[var(--color-ink-muted)] mt-0.5 leading-snug">
+                <div className="mt-0.5 text-ui-subhead leading-snug text-ink-2">
                   Bất kỳ ai có mã đều có thể tham gia ngay.
                 </div>
               </div>
             </label>
 
             <label
-              className={`flex items-start gap-3 rounded-xl border p-3 cursor-pointer transition-colors duration-150 select-none ${
+              className={cn(
+                "flex cursor-pointer select-none items-start gap-3 rounded-ui-control p-3 transition-colors duration-fast",
                 privacy === "PRIVATE"
-                  ? "border-[var(--color-brand)] bg-[var(--color-brand-soft)]/55 text-[var(--color-brand-ink)]"
-                  : "border-[var(--color-border)] hover:bg-[var(--color-surface-subtle)] text-[var(--color-ink)]"
-              }`}
+                  ? "bg-accent/[0.08] ring-1 ring-inset ring-accent-strong"
+                  : "bg-canvas-subtle hover:bg-ink/[0.05]"
+              )}
             >
               <input
                 type="radio"
                 name="privacy"
                 checked={privacy === "PRIVATE"}
                 onChange={() => setPrivacy("PRIVATE")}
-                className="mt-0.5 h-4 w-4 accent-[var(--color-brand)] cursor-pointer"
+                className="mt-0.5 size-4 cursor-pointer accent-accent-fill"
               />
               <div>
-                <div className="text-xs font-semibold flex items-center gap-1.5">
-                  <Icon
-                    name="lock"
-                    size={15}
-                    className="text-[var(--color-warning-ink)]"
-                  />
+                <div className="flex items-center gap-1.5 text-ui-headline text-ink">
+                  <Icon name="lock" size={15} className="text-ink-2" />
                   <span>Riêng tư</span>
                 </div>
-                <div className="text-[11px] text-[var(--color-ink-muted)] mt-0.5 leading-snug">
+                <div className="mt-0.5 text-ui-subhead leading-snug text-ink-2">
                   Cần gửi yêu cầu và quản lý phê duyệt.
                 </div>
               </div>
@@ -184,24 +169,6 @@ export function CreateOrgModal({
           placeholder="Mô tả mục tiêu, nhiệm vụ và phòng thí nghiệm…"
           leadingIcon="description"
         />
-
-        {/* Theme Color Selector */}
-        <div>
-          <span className="block text-xs font-semibold text-[var(--color-ink)] mb-2">
-            Màu nhận diện thẻ
-          </span>
-          <div className="flex flex-wrap gap-2">
-            {THEME_OPTIONS.map((opt) => (
-              <FilterChip
-                key={opt.value}
-                label={opt.label}
-                leadingColorDot={opt.colorClass}
-                selected={themeColor === opt.value}
-                onClick={() => setThemeColor(opt.value)}
-              />
-            ))}
-          </div>
-        </div>
       </form>
     </Modal>
   );

@@ -115,14 +115,10 @@ export function CreateLaboratoryModal({
           disabled={loading}
         />
 
-        <div className="flex items-center gap-2 rounded-xl border border-[var(--color-border)] bg-[var(--color-surface-subtle)] px-3.5 py-2.5 text-xs text-[var(--color-ink-secondary)]">
-          <Icon
-            name="info"
-            size={15}
-            className="shrink-0 text-[var(--color-brand)]"
-          />
+        <div className="flex items-center gap-2 rounded-ui-control bg-canvas-subtle px-3.5 py-2.5 text-ui-callout text-ink-2">
+          <Icon name="info" size={15} className="shrink-0 text-accent-strong" />
           <span>
-            Trạng thái ban đầu là <strong>Đang hoạt động</strong>. Bạn có thể
+            Trạng thái ban đầu là <strong className="text-ink">Đang hoạt động</strong>. Bạn có thể
             chuyển sang Tạm ngưng trong phần chỉnh sửa sau khi tạo.
           </span>
         </div>
@@ -130,7 +126,7 @@ export function CreateLaboratoryModal({
         {error && (
           <div
             role="alert"
-            className="flex items-center gap-2 rounded-xl border border-[var(--color-danger-border)] bg-[var(--color-danger-bg)] px-3.5 py-2.5 text-xs font-medium text-[var(--color-danger-ink)]"
+            className="flex items-center gap-2 rounded-ui-control bg-danger/[0.12] px-3.5 py-2.5 text-ui-callout font-medium text-danger-text"
           >
             <Icon name="error" size={16} className="shrink-0" />
             <span>{error}</span>

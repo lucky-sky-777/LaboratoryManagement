@@ -1,4 +1,5 @@
 import { useMemo, useState } from "react";
+import { SearchField, SegmentedControl, UICard } from "@/components/lg";
 import { EquipmentApi } from "../api/EquipmentApi";
 import { CategoryManagerModal } from "./CategoryManagerModal";
 import { CreateEquipmentModal } from "./CreateEquipmentModal";
@@ -255,42 +256,27 @@ export function OrgEquipmentsTab({
   };
 
   return (
-    <div className="space-y-4">
+    <div className="space-y-app-gap">
       {/* Sub-view Switcher: Danh sách thiết bị | Mượn thiết bị */}
-      <div className="inline-flex rounded-xl border border-[var(--color-border)] bg-[var(--color-surface)] p-1 gap-1">
-        <button
-          type="button"
-          onClick={() => setSubView("list")}
-          className={`inline-flex items-center gap-1.5 rounded-lg px-3.5 py-1.5 text-xs sm:text-sm font-medium transition-colors cursor-pointer ${
-            activeSubView === "list"
-              ? "bg-[var(--color-brand-soft)] text-[var(--color-brand-ink)] font-semibold"
-              : "text-[var(--color-ink-muted)] hover:text-[var(--color-ink)]"
-          }`}
-        >
-          <Icon name="devices" size={15} />
-          <span>Danh sách thiết bị</span>
-          <span className="rounded-full bg-[var(--color-surface)]/80 px-1.5 py-0.5 text-[11px] font-semibold tabular-nums leading-none text-[var(--color-ink-secondary)]">
-            {equipments.length}
-          </span>
-        </button>
-        <button
-          type="button"
-          onClick={() => setSubView("borrows")}
-          className={`inline-flex items-center gap-1.5 rounded-lg px-3.5 py-1.5 text-xs sm:text-sm font-medium transition-colors cursor-pointer ${
-            activeSubView === "borrows"
-              ? "bg-[var(--color-brand-soft)] text-[var(--color-brand-ink)] font-semibold"
-              : "text-[var(--color-ink-muted)] hover:text-[var(--color-ink)]"
-          }`}
-        >
-          <Icon name="swap_horiz" size={15} />
-          <span>Mượn thiết bị</span>
-          {activeBorrowsCount > 0 && (
-            <span className="rounded-full bg-[var(--color-brand)] px-1.5 py-0.5 text-[11px] font-semibold tabular-nums leading-none text-white">
-              {activeBorrowsCount}
-            </span>
-          )}
-        </button>
-      </div>
+      <SegmentedControl<"list" | "borrows">
+        aria-label="Chế độ xem thiết bị"
+        size="sm"
+        value={activeSubView}
+        onChange={setSubView}
+        options={[
+          {
+            value: "list",
+            label: `Danh sách thiết bị (${equipments.length})`,
+          },
+          {
+            value: "borrows",
+            label:
+              activeBorrowsCount > 0
+                ? `Mượn thiết bị (${activeBorrowsCount})`
+                : "Mượn thiết bị",
+          },
+        ]}
+      />
 
       {activeSubView === "borrows" ? (
         <OrgBorrowsTab
@@ -305,369 +291,356 @@ export function OrgEquipmentsTab({
         />
       ) : (
         <>
-          {/* Stats Strip */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
-        <div className="rounded-xl border border-[var(--color-border)] bg-[var(--color-surface)] p-4">
-          <div className="text-xs font-medium text-[var(--color-ink-muted)]">
-            Tổng thiết bị
-          </div>
-          <div className="mt-1 text-2xl font-bold tabular-nums text-[var(--color-ink)]">
-            {stats.total}
-          </div>
-        </div>
-        <div className="rounded-xl border border-[var(--color-border)] bg-[var(--color-surface)] p-4">
-          <div className="text-xs font-medium text-[var(--color-ink-muted)]">
-            Sẵn sàng
-          </div>
-          <div className="mt-1 text-2xl font-bold tabular-nums text-[var(--color-brand)]">
-            {stats.available}
-          </div>
-        </div>
-        <div className="rounded-xl border border-[var(--color-border)] bg-[var(--color-surface)] p-4">
-          <div className="text-xs font-medium text-[var(--color-ink-muted)]">
-            Đang được mượn
-          </div>
-          <div className="mt-1 text-2xl font-bold tabular-nums text-[var(--color-warning-ink)]">
-            {stats.borrowed}
-          </div>
-        </div>
-        <div className="rounded-xl border border-[var(--color-border)] bg-[var(--color-surface)] p-4">
-          <div className="text-xs font-medium text-[var(--color-ink-muted)]">
-            Bảo trì / Hư hỏng
-          </div>
-          <div className="mt-1 text-2xl font-bold tabular-nums text-[var(--color-danger-ink)]">
-            {stats.unavailable}
-          </div>
-        </div>
-      </div>
-
-      {/* Toolbar */}
-      <div className="rounded-xl border border-[var(--color-border)] bg-[var(--color-surface)] p-3.5 space-y-3">
-        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
-          <div className="flex flex-1 flex-wrap items-center gap-2.5">
-            <div className="relative flex-1 min-w-[200px] max-w-sm">
-              <Icon
-                name="search"
-                size={17}
-                className="pointer-events-none absolute left-3 top-2.5 text-[var(--color-ink-muted)]"
-              />
-              <input
-                type="search"
-                value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder="Tìm tên thiết bị, mô tả, mã QR…"
-                aria-label="Tìm thiết bị"
-                className="w-full h-9 rounded-lg border border-[var(--color-border)] bg-[var(--color-surface-subtle)] pl-9.5 pr-4 text-xs sm:text-sm text-[var(--color-ink)] placeholder:text-[var(--color-ink-muted)] focus:border-[var(--color-brand)] focus:bg-[var(--color-surface)] focus:outline-none focus:ring-2 focus:ring-[var(--color-brand)]/20"
-              />
-            </div>
-
-            <Select
-              size="sm"
-              inlineLabel="Phòng:"
-              value={selectedLabIdFilter ? String(selectedLabIdFilter) : "ALL"}
-              onChange={(e) => {
-                const val = e.target.value;
-                onLabIdFilterChange(val === "ALL" ? null : Number(val));
-                setCategoryFilter("ALL");
-              }}
-              options={[
-                { value: "ALL", label: "Tất cả phòng" },
-                ...labs.map((l) => ({
-                  value: String(l.id),
-                  label: l.name,
-                })),
-              ]}
-            />
-
-            <Select
-              size="sm"
-              inlineLabel="Danh mục:"
-              value={categoryFilter}
-              onChange={(e) => setCategoryFilter(e.target.value)}
-              options={[
-                { value: "ALL", label: "Tất cả danh mục" },
-                ...availableCategories.map((c) => ({
-                  value: String(c.id),
-                  label: selectedLabIdFilter
-                    ? c.name
-                    : `${c.name} (${c.laboratory_name})`,
-                })),
-              ]}
-            />
+          {/* Stats Row */}
+          <div className="grid grid-cols-2 gap-app-gap xl:grid-cols-4">
+            <UICard className="flex flex-col gap-1">
+              <p className="text-ui-callout text-ink-2">Tổng thiết bị</p>
+              <p className="text-ui-metric tabular-nums text-ink">
+                {stats.total}
+              </p>
+            </UICard>
+            <UICard className="flex flex-col gap-1">
+              <p className="text-ui-callout text-ink-2">Sẵn sàng</p>
+              <p className="text-ui-metric tabular-nums text-ink">
+                {stats.available}
+              </p>
+            </UICard>
+            <UICard className="flex flex-col gap-1">
+              <p className="text-ui-callout text-ink-2">Đang được mượn</p>
+              <p className="text-ui-metric tabular-nums text-ink">
+                {stats.borrowed}
+              </p>
+            </UICard>
+            <UICard className="flex flex-col gap-1">
+              <p className="text-ui-callout text-ink-2">Bảo trì / Hư hỏng</p>
+              <p className="text-ui-metric tabular-nums text-ink">
+                {stats.unavailable}
+              </p>
+            </UICard>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2 shrink-0">
-            <Button
-              variant="outlined"
-              size="sm"
-              icon="qr_code"
-              onClick={() => setIsQrScannerOpen(true)}
-            >
-              Quét / Tra cứu QR
-            </Button>
-
-            {canManageAnyLab && (
-              <>
-                <Button
-                  variant="outlined"
-                  size="sm"
-                  icon="history"
-                  onClick={() => setIsOrgHistoryOpen(true)}
-                >
-                  Lịch sử
-                </Button>
-                <Button
-                  variant="outlined"
-                  size="sm"
-                  icon="category"
-                  onClick={() => setIsCategoryModalOpen(true)}
-                >
-                  Danh mục
-                </Button>
-                <Button
-                  variant="filled"
-                  size="sm"
-                  icon="add"
-                  onClick={() => setIsCreateOpen(true)}
-                >
-                  Thêm thiết bị
-                </Button>
-              </>
-            )}
-          </div>
-        </div>
-
-        <div className="flex flex-wrap items-center gap-2">
-          {(
-            [
-              { value: "ALL", label: "Tất cả" },
-              { value: "AVAILABLE", label: "Sẵn sàng" },
-              { value: "BORROWED", label: "Đang mượn" },
-              { value: "MAINTENANCE", label: "Bảo trì" },
-              { value: "BROKEN", label: "Hư hỏng" },
-            ] as Array<{ value: EquipmentStatus | "ALL"; label: string }>
-          ).map((f) => (
-            <FilterChip
-              key={f.value}
-              label={f.label}
-              selected={statusFilter === f.value}
-              onClick={() => setStatusFilter(f.value)}
-            />
-          ))}
-        </div>
-      </div>
-
-      {/* Equipment Grid */}
-      {loading ? (
-        <div className="flex flex-col items-center justify-center rounded-xl border border-[var(--color-border)] bg-[var(--color-surface)] py-16 text-[var(--color-ink-muted)] space-y-3">
-          <Spinner size="lg" className="text-[var(--color-brand)]" />
-          <p className="text-sm font-medium">Đang tải danh sách thiết bị…</p>
-        </div>
-      ) : error ? (
-        <EmptyState
-          icon="error"
-          tone="danger"
-          title="Không thể tải danh sách thiết bị"
-          description={error}
-          actions={
-            <Button variant="outlined" size="sm" onClick={() => onRefresh()}>
-              Thử lại
-            </Button>
-          }
-        />
-      ) : filteredEquipments.length > 0 ? (
-        <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
-          {filteredEquipments.map((eq) => {
-            const statusMeta = getStatusBadge(eq.status);
-            const borrowCheck = getBorrowEligibility(eq);
-
-            return (
-              <article
-                key={eq.id}
-                className="flex flex-col justify-between rounded-xl border border-[var(--color-border)] bg-[var(--color-surface)] p-5 shadow-2xs transition-colors duration-150 hover:border-[var(--color-border-strong)]"
-              >
-                <div className="space-y-3">
-                  <div className="flex items-start justify-between gap-2">
-                    <div className="min-w-0 flex-1">
-                      <div className="flex flex-wrap items-center gap-1.5 mb-1">
-                        <Badge tone="neutral">
-                          {eq.tracking_type === "INDIVIDUAL"
-                            ? "Cá thể"
-                            : "Số lượng"}
-                        </Badge>
-                        {eq.category_name && (
-                          <Badge tone="info">{eq.category_name}</Badge>
-                        )}
-                      </div>
-                      <h3 className="text-sm font-bold text-[var(--color-ink)] leading-snug break-words">
-                        <button
-                          type="button"
-                          onClick={() => setDetailEquipment(eq)}
-                          className="text-left hover:text-[var(--color-brand)] transition-colors cursor-pointer"
-                        >
-                          {eq.name}
-                        </button>
-                      </h3>
-                      <div className="mt-1 flex items-center gap-1 text-xs text-[var(--color-ink-muted)]">
-                        <Icon
-                          name="science"
-                          size={13}
-                          className="text-[var(--color-brand)] shrink-0"
-                        />
-                        <span className="truncate">{eq.laboratory_name}</span>
-                        {eq.laboratory_status === "INACTIVE" && (
-                          <Badge tone="neutral">Phòng tạm ngưng</Badge>
-                        )}
-                      </div>
-                    </div>
-
-                    <Badge tone={statusMeta.tone} icon={statusMeta.icon}>
-                      {statusMeta.label}
-                    </Badge>
-                  </div>
-
-                  <p className="text-xs text-[var(--color-ink-secondary)] leading-relaxed line-clamp-2 min-h-[2.25rem]">
-                    {eq.description || "Chưa có mô tả chi tiết cho thiết bị này."}
-                  </p>
-
-                  <div className="space-y-1.5 rounded-lg border border-[var(--color-border)] bg-[var(--color-canvas)] px-3 py-2 text-xs">
-                    <div className="flex items-center justify-between">
-                      <span className="text-[var(--color-ink-muted)]">
-                        Khả dụng / Tổng số:
-                      </span>
-                      <span className="font-bold tabular-nums text-[var(--color-ink)]">
-                        {eq.available_quantity} / {eq.quantity}
-                      </span>
-                    </div>
-                    {eq.tracking_type === "QUANTITY" &&
-                      (eq.borrowed_quantity > 0 ||
-                        eq.maintenance_quantity > 0 ||
-                        eq.broken_quantity > 0) && (
-                        <div className="flex flex-wrap items-center gap-1 pt-1 border-t border-[var(--color-border)] text-[11px]">
-                          {eq.borrowed_quantity > 0 && (
-                            <Badge tone="warning">
-                              Mượn: {eq.borrowed_quantity}
-                            </Badge>
-                          )}
-                          {eq.maintenance_quantity > 0 && (
-                            <Badge tone="info">
-                              Bảo trì: {eq.maintenance_quantity}
-                            </Badge>
-                          )}
-                          {eq.broken_quantity > 0 && (
-                            <Badge tone="danger">
-                              Hư hỏng: {eq.broken_quantity}
-                            </Badge>
-                          )}
-                        </div>
-                      )}
-                  </div>
+          {/* Toolbar */}
+          <div className="space-y-3">
+            <div className="flex flex-col justify-between gap-3 lg:flex-row lg:items-center">
+              <div className="flex flex-1 flex-wrap items-center gap-2.5">
+                <div className="min-w-[200px] flex-1 max-w-sm">
+                  <SearchField
+                    value={searchQuery}
+                    onChange={setSearchQuery}
+                    placeholder="Tìm tên thiết bị, mô tả, mã QR…"
+                  />
                 </div>
 
-                <div className="mt-4 pt-3 border-t border-[var(--color-border)] flex flex-wrap items-center justify-between gap-2">
-                  <div className="flex items-center gap-1.5">
+                <Select
+                  size="sm"
+                  inlineLabel="Phòng:"
+                  value={
+                    selectedLabIdFilter ? String(selectedLabIdFilter) : "ALL"
+                  }
+                  onChange={(e) => {
+                    const val = e.target.value;
+                    onLabIdFilterChange(val === "ALL" ? null : Number(val));
+                    setCategoryFilter("ALL");
+                  }}
+                  options={[
+                    { value: "ALL", label: "Tất cả phòng" },
+                    ...labs.map((l) => ({
+                      value: String(l.id),
+                      label: l.name,
+                    })),
+                  ]}
+                />
+
+                <Select
+                  size="sm"
+                  inlineLabel="Danh mục:"
+                  value={categoryFilter}
+                  onChange={(e) => setCategoryFilter(e.target.value)}
+                  options={[
+                    { value: "ALL", label: "Tất cả danh mục" },
+                    ...availableCategories.map((c) => ({
+                      value: String(c.id),
+                      label: selectedLabIdFilter
+                        ? c.name
+                        : `${c.name} (${c.laboratory_name})`,
+                    })),
+                  ]}
+                />
+              </div>
+
+              <div className="flex shrink-0 flex-wrap items-center gap-2">
+                <Button
+                  variant="outlined"
+                  size="sm"
+                  icon="qr_code"
+                  onClick={() => setIsQrScannerOpen(true)}
+                >
+                  Quét / Tra cứu QR
+                </Button>
+
+                {canManageAnyLab && (
+                  <>
+                    <Button
+                      variant="outlined"
+                      size="sm"
+                      icon="history"
+                      onClick={() => setIsOrgHistoryOpen(true)}
+                    >
+                      Lịch sử
+                    </Button>
+                    <Button
+                      variant="outlined"
+                      size="sm"
+                      icon="category"
+                      onClick={() => setIsCategoryModalOpen(true)}
+                    >
+                      Danh mục
+                    </Button>
                     <Button
                       variant="filled"
                       size="sm"
-                      icon="swap_horiz"
-                      disabled={!borrowCheck.canBorrow}
-                      title={borrowCheck.reason}
-                      onClick={() => setBorrowEquipment(eq)}
+                      icon="add"
+                      onClick={() => setIsCreateOpen(true)}
                     >
-                      Mượn thiết bị
+                      Thêm thiết bị
                     </Button>
-                    <IconButton
-                      icon="qr_code"
-                      size="sm"
-                      onClick={() => setQrEquipment(eq)}
-                      ariaLabel={`Mã QR của ${eq.name}`}
-                      title="Xem & in mã QR"
-                    />
-                    <IconButton
-                      icon="visibility"
-                      size="sm"
-                      onClick={() => setDetailEquipment(eq)}
-                      ariaLabel={`Chi tiết ${eq.name}`}
-                      title="Xem chi tiết"
-                    />
-                  </div>
+                  </>
+                )}
+              </div>
+            </div>
 
-                  {eq.can_manage && (
-                    <div className="flex items-center gap-0.5">
-                      <IconButton
-                        icon="history"
-                        size="sm"
-                        onClick={() => setHistoryEquipment(eq)}
-                        ariaLabel={`Lịch sử ${eq.name}`}
-                        title="Lịch sử thiết bị"
-                      />
-                      <IconButton
-                        icon="edit"
-                        size="sm"
-                        onClick={() => setEditingEquipment(eq)}
-                        ariaLabel={`Sửa ${eq.name}`}
-                        title="Chỉnh sửa thiết bị"
-                      />
-                      <IconButton
-                        icon="delete"
-                        size="sm"
-                        onClick={() => setEquipmentToDelete(eq)}
-                        ariaLabel={`Xóa ${eq.name}`}
-                        title="Xóa thiết bị"
-                        className="text-[var(--color-danger-ink)] hover:bg-[var(--color-danger-bg)]"
-                      />
-                    </div>
-                  )}
-                </div>
-              </article>
-            );
-          })}
-        </div>
-      ) : (
-        <EmptyState
-          icon={equipments.length === 0 ? "devices" : "search_off"}
-          tone={equipments.length === 0 ? "brand" : "neutral"}
-          title={
-            equipments.length === 0
-              ? "Chưa có thiết bị nào"
-              : "Không tìm thấy thiết bị phù hợp"
-          }
-          description={
-            equipments.length === 0
-              ? canManageAnyLab
-                ? "Hãy thêm thiết bị đầu tiên vào phòng thí nghiệm để bắt đầu quản lý và cho mượn."
-                : "Tổ chức chưa khai báo thiết bị nào."
-              : "Thử thay đổi bộ lọc phòng, danh mục, trạng thái hoặc từ khóa tìm kiếm."
-          }
-          actions={
-            equipments.length > 0 ? (
-              <Button
-                variant="outlined"
-                size="sm"
-                onClick={() => {
-                  setSearchQuery("");
-                  onLabIdFilterChange(null);
-                  setCategoryFilter("ALL");
-                  setStatusFilter("ALL");
-                }}
-              >
-                Xóa bộ lọc
-              </Button>
-            ) : canManageAnyLab ? (
-              <Button
-                variant="filled"
-                size="sm"
-                icon="add"
-                onClick={() => setIsCreateOpen(true)}
-              >
-                Thêm thiết bị đầu tiên
-              </Button>
-            ) : null
-          }
-        />
-      )}
+            <div className="flex flex-wrap items-center gap-2">
+              {(
+                [
+                  { value: "ALL", label: "Tất cả" },
+                  { value: "AVAILABLE", label: "Sẵn sàng" },
+                  { value: "BORROWED", label: "Đang mượn" },
+                  { value: "MAINTENANCE", label: "Bảo trì" },
+                  { value: "BROKEN", label: "Hư hỏng" },
+                ] as Array<{ value: EquipmentStatus | "ALL"; label: string }>
+              ).map((f) => (
+                <FilterChip
+                  key={f.value}
+                  label={f.label}
+                  selected={statusFilter === f.value}
+                  onClick={() => setStatusFilter(f.value)}
+                />
+              ))}
+            </div>
+          </div>
 
-      {/* Modals */}
+          {/* Equipment List */}
+          <UICard padded={false}>
+            {loading ? (
+              <div className="flex flex-col items-center justify-center space-y-3 py-16 text-ink-2">
+                <Spinner size="lg" className="text-accent-strong" />
+                <p className="text-ui-body font-medium">
+                  Đang tải danh sách thiết bị…
+                </p>
+              </div>
+            ) : error ? (
+              <EmptyState
+                icon="error"
+                tone="danger"
+                title="Không thể tải danh sách thiết bị"
+                description={error}
+                actions={
+                  <Button
+                    variant="outlined"
+                    size="sm"
+                    onClick={() => onRefresh()}
+                  >
+                    Thử lại
+                  </Button>
+                }
+              />
+            ) : filteredEquipments.length > 0 ? (
+              <div className="divide-y divide-hairline">
+                {filteredEquipments.map((eq) => {
+                  const statusMeta = getStatusBadge(eq.status);
+                  const borrowCheck = getBorrowEligibility(eq);
+
+                  return (
+                    <article
+                      key={eq.id}
+                      className="flex flex-col justify-between gap-4 p-card-ui lg:flex-row lg:items-center"
+                    >
+                      <div className="min-w-0 flex-1 space-y-1.5">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <h3 className="text-ui-title-3 leading-snug text-ink break-words">
+                            <button
+                              type="button"
+                              onClick={() => setDetailEquipment(eq)}
+                              className="cursor-pointer text-left transition-colors hover:text-accent-strong"
+                            >
+                              {eq.name}
+                            </button>
+                          </h3>
+                          <Badge tone={statusMeta.tone} icon={statusMeta.icon}>
+                            {statusMeta.label}
+                          </Badge>
+                          <Badge tone="neutral">
+                            {eq.tracking_type === "INDIVIDUAL"
+                              ? "Cá thể"
+                              : "Số lượng"}
+                          </Badge>
+                          {eq.category_name && (
+                            <Badge tone="info">{eq.category_name}</Badge>
+                          )}
+                        </div>
+
+                        {eq.description && (
+                          <p className="line-clamp-2 text-ui-callout leading-relaxed text-ink-2">
+                            {eq.description}
+                          </p>
+                        )}
+
+                        <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5 text-ui-subhead text-ink-2">
+                          <span className="inline-flex items-center gap-1">
+                            <Icon
+                              name="science"
+                              size={13}
+                              className="shrink-0 text-ink-3"
+                            />
+                            <span className="truncate">{eq.laboratory_name}</span>
+                            {eq.laboratory_status === "INACTIVE" && (
+                              <Badge tone="neutral">Phòng tạm ngưng</Badge>
+                            )}
+                          </span>
+
+                          <span className="tabular-nums">
+                            Khả dụng:{" "}
+                            <span className="font-medium text-ink">
+                              {eq.available_quantity} / {eq.quantity}
+                            </span>
+                          </span>
+
+                          {eq.tracking_type === "QUANTITY" &&
+                            (eq.borrowed_quantity > 0 ||
+                              eq.maintenance_quantity > 0 ||
+                              eq.broken_quantity > 0) && (
+                              <span className="inline-flex flex-wrap items-center gap-1">
+                                {eq.borrowed_quantity > 0 && (
+                                  <Badge tone="warning">
+                                    Mượn: {eq.borrowed_quantity}
+                                  </Badge>
+                                )}
+                                {eq.maintenance_quantity > 0 && (
+                                  <Badge tone="info">
+                                    Bảo trì: {eq.maintenance_quantity}
+                                  </Badge>
+                                )}
+                                {eq.broken_quantity > 0 && (
+                                  <Badge tone="danger">
+                                    Hư hỏng: {eq.broken_quantity}
+                                  </Badge>
+                                )}
+                              </span>
+                            )}
+                        </div>
+                      </div>
+
+                      <div className="flex shrink-0 flex-wrap items-center gap-1.5">
+                        <Button
+                          variant="filled"
+                          size="sm"
+                          icon="swap_horiz"
+                          disabled={!borrowCheck.canBorrow}
+                          title={borrowCheck.reason}
+                          onClick={() => setBorrowEquipment(eq)}
+                        >
+                          Mượn thiết bị
+                        </Button>
+                        <IconButton
+                          icon="qr_code"
+                          size="sm"
+                          onClick={() => setQrEquipment(eq)}
+                          ariaLabel={`Mã QR của ${eq.name}`}
+                          title="Xem & in mã QR"
+                        />
+                        <IconButton
+                          icon="visibility"
+                          size="sm"
+                          onClick={() => setDetailEquipment(eq)}
+                          ariaLabel={`Chi tiết ${eq.name}`}
+                          title="Xem chi tiết"
+                        />
+                        {eq.can_manage && (
+                          <>
+                            <IconButton
+                              icon="history"
+                              size="sm"
+                              onClick={() => setHistoryEquipment(eq)}
+                              ariaLabel={`Lịch sử ${eq.name}`}
+                              title="Lịch sử thiết bị"
+                            />
+                            <IconButton
+                              icon="edit"
+                              size="sm"
+                              onClick={() => setEditingEquipment(eq)}
+                              ariaLabel={`Sửa ${eq.name}`}
+                              title="Chỉnh sửa thiết bị"
+                            />
+                            <IconButton
+                              icon="delete"
+                              size="sm"
+                              onClick={() => setEquipmentToDelete(eq)}
+                              ariaLabel={`Xóa ${eq.name}`}
+                              title="Xóa thiết bị"
+                              className="text-danger-text hover:bg-danger/[0.12]"
+                            />
+                          </>
+                        )}
+                      </div>
+                    </article>
+                  );
+                })}
+              </div>
+            ) : (
+              <EmptyState
+                icon={equipments.length === 0 ? "devices" : "search_off"}
+                title={
+                  equipments.length === 0
+                    ? "Chưa có thiết bị nào"
+                    : "Không tìm thấy thiết bị phù hợp"
+                }
+                description={
+                  equipments.length === 0
+                    ? canManageAnyLab
+                      ? "Hãy thêm thiết bị đầu tiên vào phòng thí nghiệm để bắt đầu quản lý và cho mượn."
+                      : "Tổ chức chưa khai báo thiết bị nào."
+                    : "Thử thay đổi bộ lọc phòng, danh mục, trạng thái hoặc từ khóa tìm kiếm."
+                }
+                actions={
+                  equipments.length > 0 ? (
+                    <Button
+                      variant="outlined"
+                      size="sm"
+                      onClick={() => {
+                        setSearchQuery("");
+                        onLabIdFilterChange(null);
+                        setCategoryFilter("ALL");
+                        setStatusFilter("ALL");
+                      }}
+                    >
+                      Xóa bộ lọc
+                    </Button>
+                  ) : canManageAnyLab ? (
+                    <Button
+                      variant="filled"
+                      size="sm"
+                      icon="add"
+                      onClick={() => setIsCreateOpen(true)}
+                    >
+                      Thêm thiết bị đầu tiên
+                    </Button>
+                  ) : null
+                }
+              />
+            )}
+          </UICard>
+
+          {/* Modals */}
       {isCategoryModalOpen && (
         <CategoryManagerModal
           isOpen={isCategoryModalOpen}

@@ -47,7 +47,7 @@ export function ConfirmDialog({
         </>
       }
     >
-      <p className="text-sm text-[var(--color-ink-secondary)] leading-relaxed whitespace-pre-line">
+      <p className="text-ui-body leading-relaxed whitespace-pre-line text-ink-2">
         {description}
       </p>
     </Modal>

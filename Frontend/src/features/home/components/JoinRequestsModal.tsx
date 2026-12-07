@@ -77,35 +77,31 @@ export function JoinRequestsModal({
             return (
               <div
                 key={req.id}
-                className="rounded-xl border border-[var(--color-border)] bg-[var(--color-canvas)] p-4"
+                className="rounded-ui-card border border-hairline bg-canvas-subtle p-4"
               >
                 <div className="flex flex-wrap items-start justify-between gap-3">
-                  <div className="flex items-start gap-3 min-w-0 flex-1">
-                    <Avatar
-                      name={creatorName}
-                      size="md"
-                      bgClassName="bg-[#18211C] text-white"
-                    />
+                  <div className="flex min-w-0 flex-1 items-start gap-3">
+                    <Avatar name={creatorName} size="md" />
                     <div className="min-w-0 flex-1">
-                      <div className="text-sm font-semibold text-[var(--color-ink)] break-words">
+                      <div className="text-ui-headline text-ink break-words">
                         {creatorName}
                       </div>
-                      <div className="text-xs text-[var(--color-ink-muted)] overflow-wrap-anywhere">
+                      <div className="text-ui-subhead text-ink-2 overflow-wrap-anywhere">
                         {req.creator_user_email}
                       </div>
                     </div>
                   </div>
-                  <span className="text-[11px] font-medium text-[var(--color-ink-muted)] tabular-nums shrink-0">
+                  <span className="shrink-0 text-ui-caption tabular-nums text-ink-2">
                     {formattedDate}
                   </span>
                 </div>
 
-                <div className="mt-3 rounded-lg border border-[var(--color-border)] bg-[var(--color-surface)] p-3 text-xs text-[var(--color-ink-secondary)] leading-relaxed">
+                <div className="mt-3 rounded-ui-control bg-surface p-3 text-ui-callout leading-relaxed text-ink-2">
                   &ldquo;{req.message || "Không có lời nhắn đi kèm."}&rdquo;
                 </div>
 
                 {rejectingId === req.id ? (
-                  <div className="mt-3 pt-3 border-t border-[var(--color-border)] space-y-3">
+                  <div className="mt-3 space-y-3 border-t border-hairline pt-3">
                     <TextField
                       label="Lý do từ chối"
                       value={rejectReason}

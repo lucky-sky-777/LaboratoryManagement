@@ -271,9 +271,7 @@ function renderFieldValue(
 ): ReactNode {
   if (key === "category_id") {
     if (isEmptyValue(value)) {
-      return (
-        <span className="text-[var(--color-ink-muted)]">Không phân loại</span>
-      );
+      return <span className="text-ink-2">Không phân loại</span>;
     }
     const catId = Number(value);
     const cat = Number.isFinite(catId) ? categoryMap.get(catId) : undefined;
@@ -282,9 +280,7 @@ function renderFieldValue(
 
   if (key === "equipment_id") {
     if (isEmptyValue(value)) {
-      return (
-        <span className="italic text-[var(--color-ink-muted)]">Không có</span>
-      );
+      return <span className="italic text-ink-2">Không có</span>;
     }
     const eqId = Number(value);
     const eq = Number.isFinite(eqId) ? equipmentMap.get(eqId) : undefined;
@@ -292,9 +288,7 @@ function renderFieldValue(
   }
 
   if (isEmptyValue(value)) {
-    return (
-      <span className="italic text-[var(--color-ink-muted)]">Không có</span>
-    );
+    return <span className="italic text-ink-2">Không có</span>;
   }
 
   if (key === "status" && typeof value === "string") {
@@ -407,7 +401,7 @@ function AuditLogDetails({
     return (
       <div className="space-y-1.5 pt-1">
         {changedKeys.length > 0 ? (
-          <div className="rounded-lg border border-[var(--color-border)] bg-[var(--color-surface)] divide-y divide-[var(--color-border)] text-xs">
+          <div className="divide-y divide-hairline rounded-ui-control border border-hairline bg-surface text-ui-callout">
             {changedKeys.map((key) => {
               const label = FIELD_LABELS[key] || key.replace(/_/g, " ");
               const showOnlyNew =
@@ -420,11 +414,9 @@ function AuditLogDetails({
                   key={key}
                   className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 px-2.5 py-2"
                 >
-                  <span className="text-[11px] font-medium text-[var(--color-ink-muted)]">
-                    {label}
-                  </span>
+                  <span className="text-ui-caption text-ink-2">{label}</span>
                   {showOnlyNew ? (
-                    <div className="text-[var(--color-danger-ink)] font-medium text-right">
+                    <div className="text-right font-medium text-danger-text">
                       {renderFieldValue(
                         key,
                         newVal[key],
@@ -434,8 +426,8 @@ function AuditLogDetails({
                       )}
                     </div>
                   ) : (
-                    <div className="flex flex-wrap items-center gap-1.5 text-[var(--color-ink)]">
-                      <span className="text-[var(--color-ink-secondary)]">
+                    <div className="flex flex-wrap items-center gap-1.5 text-ink">
+                      <span className="text-ink-2">
                         {renderFieldValue(
                           key,
                           oldVal[key],
@@ -447,9 +439,9 @@ function AuditLogDetails({
                       <Icon
                         name="arrow_forward"
                         size={12}
-                        className="text-[var(--color-ink-muted)] shrink-0"
+                        className="shrink-0 text-ink-3"
                       />
-                      <span className="font-medium text-[var(--color-ink)]">
+                      <span className="font-medium text-ink">
                         {renderFieldValue(
                           key,
                           newVal[key],
@@ -465,19 +457,16 @@ function AuditLogDetails({
             })}
           </div>
         ) : (
-          <div className="rounded-lg border border-[var(--color-border)] bg-[var(--color-surface)] px-2.5 py-2 text-[11px] text-[var(--color-ink-muted)]">
+          <div className="rounded-ui-control border border-hairline bg-surface px-2.5 py-2 text-ui-caption text-ink-2">
             Cập nhật thông tin chi tiết thiết bị
           </div>
         )}
 
         {showTimeContext && (
-          <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-[var(--color-ink-muted)] px-0.5 tabular-nums">
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-1 px-0.5 text-ui-caption tabular-nums text-ink-2">
             {newVal.quantity !== undefined && (
               <span>
-                SL:{" "}
-                <strong className="text-[var(--color-ink-secondary)]">
-                  {String(newVal.quantity)}
-                </strong>
+                SL: <strong className="text-ink">{String(newVal.quantity)}</strong>
               </span>
             )}
             {Boolean(newVal.start_at) && Boolean(newVal.end_at) && (
@@ -508,19 +497,19 @@ function AuditLogDetails({
 
   return (
     <div className="pt-1">
-      <div className="rounded-lg border border-[var(--color-border)] bg-[var(--color-surface)] p-2.5 space-y-2">
+      <div className="space-y-2 rounded-ui-control border border-hairline bg-surface p-2.5">
         {isDeleted && (
-          <div className="text-[11px] font-semibold text-[var(--color-danger-ink)]">
+          <div className="text-ui-caption text-danger-text">
             Thông tin trước khi xóa
           </div>
         )}
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-4 gap-y-1.5 text-xs">
+        <div className="grid grid-cols-1 gap-x-4 gap-y-1.5 text-ui-callout sm:grid-cols-2">
           {displayKeys.map((key) => (
             <div key={key} className="flex items-center justify-between gap-2">
-              <span className="text-[11px] text-[var(--color-ink-muted)] shrink-0">
+              <span className="shrink-0 text-ui-caption text-ink-2">
                 {FIELD_LABELS[key] || key.replace(/_/g, " ")}:
               </span>
-              <div className="text-right text-[var(--color-ink)] font-medium min-w-0">
+              <div className="min-w-0 text-right font-medium text-ink">
                 {renderFieldValue(
                   key,
                   snapshot[key],
@@ -638,12 +627,12 @@ export function AuditHistoryModal({
       }
     >
       {loading ? (
-        <div className="flex flex-col items-center justify-center py-10 text-xs text-[var(--color-ink-muted)] gap-2">
-          <Spinner size="md" className="text-[var(--color-brand)]" />
+        <div className="flex flex-col items-center justify-center gap-2 py-10 text-ui-callout text-ink-2">
+          <Spinner size="md" className="text-accent-strong" />
           <span>Đang tải lịch sử hoạt động…</span>
         </div>
       ) : error ? (
-        <div className="rounded-xl border border-[var(--color-danger-border)] bg-[var(--color-danger-bg)] p-4 text-xs text-[var(--color-danger-ink)]">
+        <div className="rounded-ui-control bg-danger/[0.12] p-4 text-ui-callout text-danger-text">
           {error}
         </div>
       ) : logs.length === 0 ? (
@@ -651,10 +640,10 @@ export function AuditHistoryModal({
           icon="history"
           title="Chưa có lịch sử hoạt động"
           description="Các thao tác tạo, sửa, mượn và trả thiết bị sẽ được ghi nhận tại đây."
-          className="border-0 py-8"
+          className="py-8"
         />
       ) : (
-        <div className="space-y-2.5 max-h-[60vh] overflow-y-auto pr-1">
+        <div className="max-h-[60dvh] space-y-2.5 overflow-y-auto pr-1">
           {logs.map((log) => {
             const actionMeta = ACTION_META[log.action] ?? {
               label: log.action,
@@ -673,7 +662,7 @@ export function AuditHistoryModal({
             return (
               <div
                 key={log.id}
-                className="rounded-xl border border-[var(--color-border)] bg-[var(--color-canvas)] p-3.5 space-y-2"
+                className="space-y-2 rounded-ui-control bg-canvas-subtle p-3.5"
               >
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div className="flex flex-wrap items-center gap-2">
@@ -684,7 +673,7 @@ export function AuditHistoryModal({
                       <Badge tone="neutral">{log.laboratory_name}</Badge>
                     )}
                   </div>
-                  <span className="text-[11px] text-[var(--color-ink-muted)] tabular-nums">
+                  <span className="text-ui-caption tabular-nums text-ink-2">
                     {new Date(log.created_at).toLocaleString("vi-VN", {
                       dateStyle: "short",
                       timeStyle: "short",
@@ -692,15 +681,15 @@ export function AuditHistoryModal({
                   </span>
                 </div>
 
-                <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 text-xs text-[var(--color-ink-secondary)]">
+                <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 text-ui-callout text-ink-2">
                   {subjectLabel && (
-                    <span className="font-semibold text-[var(--color-ink)]">
+                    <span className="font-medium text-ink">
                       {subjectLabel}
                     </span>
                   )}
                   <span>
                     Người thực hiện:{" "}
-                    <strong className="text-[var(--color-ink)]">
+                    <strong className="text-ink">
                       {log.actor_display_name ||
                         log.actor_username ||
                         "Hệ thống (tự động)"}

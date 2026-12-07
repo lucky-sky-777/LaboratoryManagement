@@ -42,7 +42,7 @@ export async function generateQrDataUrl(
     margin: 2,
     width,
     color: {
-      dark: "#111814",
+      dark: "#111322",
       light: "#FFFFFF",
     },
   });
@@ -110,7 +110,7 @@ export async function buildQrStickerDataUrl(
     margin: 2,
     width: qrSize,
     color: {
-      dark: "#111814",
+      dark: "#111322",
       light: "#FFFFFF",
     },
   });
@@ -128,12 +128,12 @@ export async function buildQrStickerDataUrl(
   // White card background + crisp border
   ctx.fillStyle = "#FFFFFF";
   ctx.fillRect(0, 0, width, height);
-  ctx.strokeStyle = "#D4DDD7";
+  ctx.strokeStyle = "#DCE0EE";
   ctx.lineWidth = 4;
   ctx.strokeRect(10, 10, width - 20, height - 20);
 
   // Header label
-  ctx.fillStyle = "#0F6D3D";
+  ctx.fillStyle = "#0071E3";
   ctx.font = "bold 16px system-ui, -apple-system, sans-serif";
   ctx.textAlign = "center";
   ctx.fillText("TEM THIẾT BỊ PHÒNG THÍ NGHIỆM", width / 2, topPadding + 10);
@@ -144,7 +144,7 @@ export async function buildQrStickerDataUrl(
   ctx.drawImage(qrCanvas, qrX, qrY, qrSize, qrSize);
 
   // Equipment name
-  ctx.fillStyle = "#111814";
+  ctx.fillStyle = "#111322";
   ctx.font = "bold 22px system-ui, -apple-system, sans-serif";
   const afterNameY = drawWrappedText(
     ctx,
@@ -157,7 +157,7 @@ export async function buildQrStickerDataUrl(
   );
 
   // Laboratory name
-  ctx.fillStyle = "#4A5A50";
+  ctx.fillStyle = "#434861";
   ctx.font = "600 16px system-ui, -apple-system, sans-serif";
   ctx.fillText(
     equipment.laboratory_name,
@@ -166,7 +166,7 @@ export async function buildQrStickerDataUrl(
   );
 
   // UUID code
-  ctx.fillStyle = "#5E6E64";
+  ctx.fillStyle = "#656B85";
   ctx.font = "500 13px ui-monospace, SFMono-Regular, Menlo, monospace";
   ctx.fillText(equipment.qr_code, width / 2, height - 30);
 
