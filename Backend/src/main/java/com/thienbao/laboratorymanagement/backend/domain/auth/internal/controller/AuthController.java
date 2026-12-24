@@ -15,7 +15,6 @@ import com.thienbao.laboratorymanagement.backend.domain.auth.internal.entity.Use
 import com.thienbao.laboratorymanagement.backend.domain.auth.internal.mapper.UserMapper;
 import com.thienbao.laboratorymanagement.backend.domain.auth.internal.service.AuthService;
 import com.thienbao.laboratorymanagement.backend.domain.auth.internal.service.EmailVerificationService;
-import com.thienbao.laboratorymanagement.backend.domain.auth.internal.service.JwtService;
 import com.thienbao.laboratorymanagement.backend.domain.auth.internal.service.UserService;
 import lombok.AccessLevel;
 import lombok.RequiredArgsConstructor;
@@ -38,7 +37,6 @@ public class AuthController {
 
 	AuthService authService;
 	UserService userService;
-	JwtService jwtService;
 	UserMapper userMapper;
 	EmailVerificationService emailVerificationService;
 
@@ -73,7 +71,7 @@ public class AuthController {
 	public ResponseDTO<SignOutResponseDto> signOut(
 			@RequestHeader(value = "X-Refresh-Token", required = false) String refreshToken
 	) {
-		Authentication authentication = authService.getAuthentication();
+		Authentication authentication = authService.getAuthenticatedAuthentication();
 		SignOutResponseDto signOutResponseDto = authService.signOut(authentication, refreshToken);
 
 		return ResponseDTO.<SignOutResponseDto>builder()
@@ -86,7 +84,7 @@ public class AuthController {
 	@PreAuthorize("@TokenSecurity.isValid()")
 	@GetMapping("/user")
 	public ResponseDTO<UserResponseDto> current() {
-		Authentication authentication = authService.getAuthentication();
+		Authentication authentication = authService.getAuthenticatedAuthentication();
 		UserResponseDto response = authService.getCurrentUser(authentication);
 
 		return ResponseDTO.<UserResponseDto>builder()
@@ -123,8 +121,7 @@ public class AuthController {
 	public ResponseDTO<UserResponseDto> updateProfile(
 			@RequestBody UpdateProfileRequestDto request
 	) {
-		Authentication authentication = authService.getAuthentication();
-		Long userId = jwtService.extractUserIdFromAuthentication(authentication);
+		Long userId = authService.getAuthenticatedUserId();
 		User updatedUser = userService.updateProfile(userId, request);
 		UserResponseDto response = userMapper.toUserResponseDto(updatedUser);
 
@@ -140,7 +137,7 @@ public class AuthController {
 	public ResponseDTO<Void> changePassword(
 			@RequestBody ChangePasswordRequestDto request
 	) {
-		Authentication authentication = authService.getAuthentication();
+		Authentication authentication = authService.getAuthenticatedAuthentication();
 		authService.changePassword(authentication, request);
 
 		return ResponseDTO.<Void>builder()
@@ -151,15 +148,14 @@ public class AuthController {
 
 	@PreAuthorize("@TokenSecurity.isValid()")
 	@PostMapping("/email/send-verification")
-	public ResponseDTO<String> sendEmailVerification(
+	public ResponseDTO<Void> sendEmailVerification(
 			@RequestBody(required = false) SendVerificationCodeRequestDto request
 	) {
-		Authentication authentication = authService.getAuthentication();
-		Long userId = jwtService.extractUserIdFromAuthentication(authentication);
+		Long userId = authService.getAuthenticatedUserId();
 		String targetEmail = request != null ? request.getEmail() : null;
 		emailVerificationService.sendVerificationCode(userId, targetEmail);
 
-		return ResponseDTO.<String>builder()
+		return ResponseDTO.<Void>builder()
 				.success(true)
 				.message("Mã xác thực đã được gửi tới email của bạn")
 				.build();
@@ -170,8 +166,7 @@ public class AuthController {
 	public ResponseDTO<UserResponseDto> verifyEmail(
 			@RequestBody VerifyEmailRequestDto request
 	) {
-		Authentication authentication = authService.getAuthentication();
-		Long userId = jwtService.extractUserIdFromAuthentication(authentication);
+		Long userId = authService.getAuthenticatedUserId();
 		User verifiedUser = emailVerificationService.verifyEmail(userId, request.getCode());
 		UserResponseDto response = userMapper.toUserResponseDto(verifiedUser);
 

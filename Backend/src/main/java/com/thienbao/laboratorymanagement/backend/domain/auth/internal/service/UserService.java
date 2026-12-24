@@ -110,7 +110,7 @@ public class UserService {
 				);
 	}
 
-	@Transactional
+	@Transactional(readOnly = true)
 	public User findByUsernameOrThrow(String username) {
 		return userRepository
 				.findByUsername(username)
@@ -151,18 +151,19 @@ public class UserService {
 				);
 	}
 
+	@Transactional(readOnly = true)
 	public boolean existsById(Long id) {
 		return userRepository.existsById(id);
 	}
 
-	@Transactional
+	@Transactional(readOnly = true)
 	public boolean existsByUsername(String username) {
 		return userRepository.existsByUsername(username);
 	}
 
-	@Transactional
+	@Transactional(readOnly = true)
 	public void throwIfExistsByUsername(String username) {
-		if (existsByUsername(username)) {
+		if (userRepository.existsByUsername(username)) {
 			throw new GlobalException(GlobalException.Type.ALREADY_EXISTS, "User exists");
 		}
 	}
@@ -181,21 +182,23 @@ public class UserService {
 		return userRepository.existsByProviderId(providerId);
 	}
 
-	@Transactional
+	@Transactional(readOnly = true)
 	public void throwIfNotExistsByUsername(String username) {
-		if (!existsByUsername(username)) {
+		if (!userRepository.existsByUsername(username)) {
 			throw new GlobalException(GlobalException.Type.NOT_FOUND, "User not found");
 		}
 	}
 
+	@Transactional(readOnly = true)
 	public void throwIfExistsById(Long id) {
-		if (existsById(id)) {
+		if (userRepository.existsById(id)) {
 			throw new GlobalException(GlobalException.Type.ALREADY_EXISTS, "User exists");
 		}
 	}
 
+	@Transactional(readOnly = true)
 	public void throwIfNotExistsById(Long id) {
-		if (!existsById(id)) {
+		if (!userRepository.existsById(id)) {
 			throw new GlobalException(GlobalException.Type.NOT_FOUND, "User not found");
 		}
 	}

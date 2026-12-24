@@ -2,7 +2,6 @@ package com.thienbao.laboratorymanagement.backend.domain.org_join_request.contro
 
 import com.thienbao.laboratorymanagement.backend.domain.auth.internal.dto.ResponseDTO;
 import com.thienbao.laboratorymanagement.backend.domain.auth.internal.service.AuthService;
-import com.thienbao.laboratorymanagement.backend.domain.auth.internal.service.JwtService;
 import com.thienbao.laboratorymanagement.backend.domain.org_join_request.dto.CreateJoinRequestDto;
 import com.thienbao.laboratorymanagement.backend.domain.org_join_request.dto.JoinRequestResponseDto;
 import com.thienbao.laboratorymanagement.backend.domain.org_join_request.dto.JoinResultResponseDto;
@@ -13,7 +12,6 @@ import lombok.AccessLevel;
 import lombok.RequiredArgsConstructor;
 import lombok.experimental.FieldDefaults;
 import org.springframework.security.access.prepost.PreAuthorize;
-import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -33,11 +31,9 @@ public class OrganizationJoinRequestController {
 
 	OrganizationJoinRequestService organizationJoinRequestService;
 	AuthService authService;
-	JwtService jwtService;
 
 	private Long getCurrentUserId() {
-		Authentication authentication = authService.getAuthentication();
-		return jwtService.extractUserIdFromAuthentication(authentication);
+		return authService.getAuthenticatedUserId();
 	}
 
 	@PostMapping("/join")

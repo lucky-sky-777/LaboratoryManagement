@@ -120,6 +120,12 @@ public class EquipmentBorrowResponseDto {
 	@JsonProperty("reject_reason")
 	String rejectReason;
 
+	@JsonProperty("cancel_reason")
+	String cancelReason;
+
+	@JsonProperty("allowed_actions")
+	java.util.List<String> allowedActions;
+
 	@JsonProperty("handed_over_at")
 	Instant handedOverAt;
 

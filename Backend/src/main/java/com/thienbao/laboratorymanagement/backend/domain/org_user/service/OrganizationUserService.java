@@ -1,11 +1,14 @@
 package com.thienbao.laboratorymanagement.backend.domain.org_user.service;
 
+import com.thienbao.laboratorymanagement.backend.domain.workflow.WorkflowGuard;
 import com.thienbao.laboratorymanagement.backend.common.exception.entity.GlobalException;
 import com.thienbao.laboratorymanagement.backend.domain.auth.internal.entity.User;
 import com.thienbao.laboratorymanagement.backend.domain.auth.internal.service.UserService;
 import com.thienbao.laboratorymanagement.backend.domain.laboratory_manager.repository.LaboratoryManagerRepository;
 import com.thienbao.laboratorymanagement.backend.domain.org.entity.Organization;
 import com.thienbao.laboratorymanagement.backend.domain.org.service.OrganizationService;
+import com.thienbao.laboratorymanagement.backend.domain.org_join_request.entity.OrganizationJoinRequest;
+import com.thienbao.laboratorymanagement.backend.domain.org_join_request.repository.OrganizationJoinRequestRepository;
 import com.thienbao.laboratorymanagement.backend.domain.org_user.dto.AddMemberRequestDto;
 import com.thienbao.laboratorymanagement.backend.domain.org_user.dto.OrganizationUserResponseDto;
 import com.thienbao.laboratorymanagement.backend.domain.org_user.entity.OrganizationUser;
@@ -17,14 +20,21 @@ import lombok.experimental.FieldDefaults;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
+import java.util.Optional;
 
 @FieldDefaults(level = AccessLevel.PRIVATE, makeFinal = true)
 @RequiredArgsConstructor
 @Service
 public class OrganizationUserService {
 
+	WorkflowGuard workflow;
+
 	OrganizationUserRepository organizationUserRepository;
+	OrganizationJoinRequestRepository organizationJoinRequestRepository;
 	LaboratoryManagerRepository laboratoryManagerRepository;
 	OrganizationService organizationService;
 	UserService userService;
@@ -33,6 +43,11 @@ public class OrganizationUserService {
 	@Transactional(readOnly = true)
 	public boolean isUserInOrganization(Long orgId, Long userId) {
 		return organizationUserRepository.existsByOrganizationIdAndUserId(orgId, userId);
+	}
+
+	@Transactional(readOnly = true)
+	public Optional<OrganizationUser> findMember(Long orgId, Long userId) {
+		return organizationUserRepository.findByOrganizationIdAndUserId(orgId, userId);
 	}
 
 	@Transactional(readOnly = true)
@@ -61,14 +76,21 @@ public class OrganizationUserService {
 				.orElse(false);
 	}
 
+	@Transactional(readOnly = true)
 	public void requireManager(Long orgId, Long userId) {
-		if (!isManager(orgId, userId)) {
+		OrganizationUser member = organizationUserRepository.findByOrganizationIdAndUserId(orgId, userId).orElse(null);
+		boolean allowed = member != null
+				&& (OrganizationUser.Role.OWNER.equals(member.getRole())
+				|| OrganizationUser.Role.ORGANIZATION_MANAGER.equals(member.getRole()));
+		if (!allowed) {
 			throw new GlobalException(GlobalException.Type.FORBIDDEN, "You do not have management permissions for this organization");
 		}
 	}
 
+	@Transactional(readOnly = true)
 	public void requireOwner(Long orgId, Long userId) {
-		if (!isOwner(orgId, userId)) {
+		OrganizationUser member = organizationUserRepository.findByOrganizationIdAndUserId(orgId, userId).orElse(null);
+		if (member == null || !OrganizationUser.Role.OWNER.equals(member.getRole())) {
 			throw new GlobalException(GlobalException.Type.FORBIDDEN, "Only the organization owner can perform this action");
 		}
 	}
@@ -76,7 +98,7 @@ public class OrganizationUserService {
 	@Transactional(readOnly = true)
 	public List<OrganizationUserResponseDto> getOrganizationMembers(Long orgId, Long currentUserId) {
 		organizationService.throwIfNotExistsById(orgId);
-		if (!isUserInOrganization(orgId, currentUserId)) {
+		if (!organizationUserRepository.existsByOrganizationIdAndUserId(orgId, currentUserId)) {
 			throw new GlobalException(GlobalException.Type.FORBIDDEN, "You must be a member of this organization to view its members");
 		}
 
@@ -87,7 +109,59 @@ public class OrganizationUserService {
 	@Transactional(readOnly = true)
 	public List<OrganizationUserResponseDto> getMyOrganizations(Long currentUserId) {
 		List<OrganizationUser> memberships = organizationUserRepository.findAllByUserId(currentUserId);
-		return organizationUserMapper.toDtoList(memberships);
+		if (memberships.isEmpty()) {
+			return List.of();
+		}
+
+		List<Long> orgIds = new ArrayList<>(memberships.size());
+		List<Long> managedOrgIds = new ArrayList<>();
+		for (OrganizationUser membership : memberships) {
+			Long orgId = membership.getOrganization().getId();
+			orgIds.add(orgId);
+			if (OrganizationUser.Role.OWNER.equals(membership.getRole())
+					|| OrganizationUser.Role.ORGANIZATION_MANAGER.equals(membership.getRole())) {
+				managedOrgIds.add(orgId);
+			}
+		}
+
+		Map<Long, Long> memberCounts = new HashMap<>();
+		for (Object[] row : organizationUserRepository.countMembersByOrganizationIds(orgIds)) {
+			memberCounts.put((Long) row[0], ((Number) row[1]).longValue());
+		}
+
+		Map<Long, Long> pendingRequestCounts = new HashMap<>();
+		if (!managedOrgIds.isEmpty()) {
+			for (Object[] row : organizationJoinRequestRepository.countByOrganizationIdsAndStatus(
+					managedOrgIds,
+					OrganizationJoinRequest.Status.PENDING
+			)) {
+				pendingRequestCounts.put((Long) row[0], ((Number) row[1]).longValue());
+			}
+		}
+
+		List<OrganizationUserResponseDto> result = new ArrayList<>(memberships.size());
+		for (OrganizationUser membership : memberships) {
+			OrganizationUserResponseDto dto = organizationUserMapper.toDto(membership);
+			Organization org = membership.getOrganization();
+			Long orgId = org.getId();
+			User creator = org.getCreator();
+
+			dto.setOrganizationDescription(org.getDescription());
+			dto.setOrganizationPrivacy(org.getPrivacy());
+			dto.setOrganizationCreatedAt(org.getCreatedAt());
+			if (creator != null) {
+				dto.setOrganizationCreatorId(creator.getId());
+				dto.setOrganizationCreatorDisplayName(creator.getDisplayName());
+				dto.setOrganizationCreatorAvatarUrl(creator.getAvatarUrl());
+			}
+			dto.setMemberCount(memberCounts.getOrDefault(orgId, 1L));
+			boolean isOrgManager = OrganizationUser.Role.OWNER.equals(membership.getRole())
+					|| OrganizationUser.Role.ORGANIZATION_MANAGER.equals(membership.getRole());
+			dto.setPendingJoinRequestCount(isOrgManager ? pendingRequestCounts.getOrDefault(orgId, 0L) : 0L);
+
+			result.add(dto);
+		}
+		return result;
 	}
 
 	@Transactional
@@ -108,7 +182,14 @@ public class OrganizationUserService {
 	@Transactional
 	public OrganizationUserResponseDto addMember(Long orgId, AddMemberRequestDto request, Long currentUserId) {
 		Organization organization = organizationService.findByIdOrThrow(orgId);
-		requireManager(orgId, currentUserId);
+		OrganizationUser callerMember = organizationUserRepository.findByOrganizationIdAndUserId(orgId, currentUserId)
+				.orElse(null);
+		boolean isCurrentOwner = callerMember != null && OrganizationUser.Role.OWNER.equals(callerMember.getRole());
+		boolean isCurrentManager = isCurrentOwner
+				|| (callerMember != null && OrganizationUser.Role.ORGANIZATION_MANAGER.equals(callerMember.getRole()));
+		if (!isCurrentManager) {
+			throw new GlobalException(GlobalException.Type.FORBIDDEN, "You do not have management permissions for this organization");
+		}
 
 		OrganizationUser.Role role = request.getRole() != null ? request.getRole() : OrganizationUser.Role.MEMBER;
 
@@ -116,7 +197,7 @@ public class OrganizationUserService {
 			throw new GlobalException(GlobalException.Type.INVALID_REQUEST, "Cannot add a member as OWNER. Use transfer ownership instead.");
 		}
 
-		if (OrganizationUser.Role.ORGANIZATION_MANAGER.equals(role) && !isOwner(orgId, currentUserId)) {
+		if (OrganizationUser.Role.ORGANIZATION_MANAGER.equals(role) && !isCurrentOwner) {
 			throw new GlobalException(GlobalException.Type.FORBIDDEN, "Only the OWNER can appoint an Organization Manager.");
 		}
 
@@ -155,8 +236,11 @@ public class OrganizationUserService {
 			throw new GlobalException(GlobalException.Type.INVALID_REQUEST, "Cannot assign OWNER role directly. Use transfer ownership instead.");
 		}
 
-		boolean isCurrentOwner = isOwner(orgId, currentUserId);
-		boolean isCurrentManager = isManager(orgId, currentUserId);
+		OrganizationUser callerMember = organizationUserRepository.findByOrganizationIdAndUserId(orgId, currentUserId)
+				.orElse(null);
+		boolean isCurrentOwner = callerMember != null && OrganizationUser.Role.OWNER.equals(callerMember.getRole());
+		boolean isCurrentManager = isCurrentOwner
+				|| (callerMember != null && OrganizationUser.Role.ORGANIZATION_MANAGER.equals(callerMember.getRole()));
 
 		if (!isCurrentManager) {
 			throw new GlobalException(GlobalException.Type.FORBIDDEN, "You do not have permission to update member roles");
@@ -190,6 +274,7 @@ public class OrganizationUserService {
 
 	@Transactional
 	public void removeMember(Long orgId, Long targetUserId, Long currentUserId) {
+		workflow.organization(orgId);
 		organizationService.throwIfNotExistsById(orgId);
 		OrganizationUser targetMember = getMemberOrThrow(orgId, targetUserId);
 
@@ -197,8 +282,11 @@ public class OrganizationUserService {
 			throw new GlobalException(GlobalException.Type.INVALID_REQUEST, "Cannot remove the owner of the organization");
 		}
 
-		boolean isCurrentOwner = isOwner(orgId, currentUserId);
-		boolean isCurrentManager = isManager(orgId, currentUserId);
+		OrganizationUser callerMember = organizationUserRepository.findByOrganizationIdAndUserId(orgId, currentUserId)
+				.orElse(null);
+		boolean isCurrentOwner = callerMember != null && OrganizationUser.Role.OWNER.equals(callerMember.getRole());
+		boolean isCurrentManager = isCurrentOwner
+				|| (callerMember != null && OrganizationUser.Role.ORGANIZATION_MANAGER.equals(callerMember.getRole()));
 
 		if (!isCurrentManager) {
 			throw new GlobalException(GlobalException.Type.FORBIDDEN, "You do not have permission to remove members from this organization");
@@ -208,11 +296,13 @@ public class OrganizationUserService {
 			throw new GlobalException(GlobalException.Type.FORBIDDEN, "Organization Manager cannot remove another Organization Manager");
 		}
 
+		workflow.leaving(orgId, targetUserId, currentUserId);
 		organizationUserRepository.delete(targetMember);
 	}
 
 	@Transactional
 	public void leaveOrganization(Long orgId, Long currentUserId) {
+		workflow.organization(orgId);
 		organizationService.throwIfNotExistsById(orgId);
 		OrganizationUser currentMember = getMemberOrThrow(orgId, currentUserId);
 
@@ -220,19 +310,23 @@ public class OrganizationUserService {
 			throw new GlobalException(GlobalException.Type.INVALID_REQUEST, "Owner cannot leave the organization without transferring ownership");
 		}
 
+		workflow.leaving(orgId, currentUserId, currentUserId);
 		organizationUserRepository.delete(currentMember);
 	}
 
 	@Transactional
 	public OrganizationUserResponseDto transferOwnership(Long orgId, Long newOwnerUserId, Long currentUserId) {
 		Organization organization = organizationService.findByIdOrThrow(orgId);
-		requireOwner(orgId, currentUserId);
+		OrganizationUser currentOwnerMember = organizationUserRepository.findByOrganizationIdAndUserId(orgId, currentUserId)
+				.orElse(null);
+		if (currentOwnerMember == null || !OrganizationUser.Role.OWNER.equals(currentOwnerMember.getRole())) {
+			throw new GlobalException(GlobalException.Type.FORBIDDEN, "Only the organization owner can perform this action");
+		}
 
 		if (currentUserId.equals(newOwnerUserId)) {
 			throw new GlobalException(GlobalException.Type.INVALID_REQUEST, "You are already the owner of this organization");
 		}
 
-		OrganizationUser currentOwnerMember = getMemberOrThrow(orgId, currentUserId);
 		OrganizationUser newOwnerMember = getMemberOrThrow(orgId, newOwnerUserId);
 
 		// Transfer

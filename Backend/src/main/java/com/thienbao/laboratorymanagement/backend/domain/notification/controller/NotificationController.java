@@ -2,14 +2,14 @@ package com.thienbao.laboratorymanagement.backend.domain.notification.controller
 
 import com.thienbao.laboratorymanagement.backend.domain.auth.internal.dto.ResponseDTO;
 import com.thienbao.laboratorymanagement.backend.domain.auth.internal.service.AuthService;
-import com.thienbao.laboratorymanagement.backend.domain.auth.internal.service.JwtService;
+import com.thienbao.laboratorymanagement.backend.domain.notification.dto.MarkReadCountResponseDto;
 import com.thienbao.laboratorymanagement.backend.domain.notification.dto.NotificationResponseDto;
+import com.thienbao.laboratorymanagement.backend.domain.notification.dto.UnreadCountResponseDto;
 import com.thienbao.laboratorymanagement.backend.domain.notification.service.NotificationService;
 import lombok.AccessLevel;
 import lombok.RequiredArgsConstructor;
 import lombok.experimental.FieldDefaults;
 import org.springframework.security.access.prepost.PreAuthorize;
-import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -18,7 +18,6 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 import java.util.List;
-import java.util.Map;
 
 @FieldDefaults(level = AccessLevel.PRIVATE, makeFinal = true)
 @RequiredArgsConstructor
@@ -29,11 +28,9 @@ public class NotificationController {
 
 	NotificationService notificationService;
 	AuthService authService;
-	JwtService jwtService;
 
 	private Long getCurrentUserId() {
-		Authentication authentication = authService.getAuthentication();
-		return jwtService.extractUserIdFromAuthentication(authentication);
+		return authService.getAuthenticatedUserId();
 	}
 
 	@GetMapping
@@ -45,9 +42,12 @@ public class NotificationController {
 	}
 
 	@GetMapping("/unread-count")
-	public ResponseDTO<Map<String, Long>> getUnreadCount() {
+	public ResponseDTO<UnreadCountResponseDto> getUnreadCount() {
 		long count = notificationService.getUnreadCount(getCurrentUserId());
-		return ResponseDTO.ok("Get unread notification count successful", Map.of("unread_count", count));
+		return ResponseDTO.ok(
+				"Get unread notification count successful",
+				UnreadCountResponseDto.builder().unreadCount(count).build()
+		);
 	}
 
 	@PatchMapping("/{id}/read")
@@ -57,9 +57,12 @@ public class NotificationController {
 	}
 
 	@PatchMapping("/read-all")
-	public ResponseDTO<Map<String, Integer>> markAllAsRead() {
+	public ResponseDTO<MarkReadCountResponseDto> markAllAsRead() {
 		int updated = notificationService.markAllAsRead(getCurrentUserId());
-		return ResponseDTO.ok("All notifications marked as read", Map.of("updated_count", updated));
+		return ResponseDTO.ok(
+				"All notifications marked as read",
+				MarkReadCountResponseDto.builder().updatedCount(updated).build()
+		);
 	}
 
 }

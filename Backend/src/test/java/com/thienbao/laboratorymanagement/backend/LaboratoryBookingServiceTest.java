@@ -78,6 +78,8 @@ class LaboratoryBookingServiceTest {
 	void setUp() {
 		laboratoryBookingMapper = Mappers.getMapper(LaboratoryBookingMapper.class);
 		laboratoryBookingService = new LaboratoryBookingService(
+				org.mockito.Mockito.mock(com.thienbao.laboratorymanagement.backend.domain.workflow.WorkflowGuard.class),
+				java.time.Clock.systemUTC(),
 				laboratoryBookingRepository,
 				laboratoryService,
 				organizationService,
@@ -183,7 +185,7 @@ class LaboratoryBookingServiceTest {
 				CreateLaboratoryBookingRequestDto.builder().startAt(start).endAt(end).build(),
 				2L
 		));
-		assertEquals(400, ex.getCode());
+		assertEquals(409, ex.getCode());
 	}
 
 	@Test
@@ -208,7 +210,6 @@ class LaboratoryBookingServiceTest {
 				.thenReturn(0L);
 		when(userService.findByIdOrThrow(1L)).thenReturn(labManagerUser);
 		when(laboratoryBookingRepository.save(any(LaboratoryBooking.class))).thenAnswer(inv -> inv.getArgument(0));
-		when(laboratoryManagerService.isLabOrOrgManager(10L, 100L, 1L)).thenReturn(true);
 
 		LaboratoryBookingResponseDto approved = laboratoryBookingService.approveBooking(10L, 600L, 1L);
 		assertEquals(LaboratoryBooking.Status.APPROVED, approved.getStatus());
@@ -240,7 +241,7 @@ class LaboratoryBookingServiceTest {
 
 		GlobalException ex = assertThrows(GlobalException.class,
 				() -> laboratoryBookingService.checkInBooking(10L, 601L, 1L));
-		assertEquals(400, ex.getCode());
+		assertEquals(409, ex.getCode());
 	}
 
 	@Test
@@ -278,7 +279,6 @@ class LaboratoryBookingServiceTest {
 				.thenReturn(Optional.of(booking));
 		when(userService.findByIdOrThrow(1L)).thenReturn(labManagerUser);
 		when(laboratoryBookingRepository.save(any(LaboratoryBooking.class))).thenAnswer(inv -> inv.getArgument(0));
-		when(laboratoryManagerService.isLabOrOrgManager(10L, 100L, 1L)).thenReturn(true);
 
 		LaboratoryBookingResponseDto rejected = laboratoryBookingService.rejectBooking(
 				10L,

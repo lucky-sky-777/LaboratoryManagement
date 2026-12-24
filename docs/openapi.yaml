@@ -1,0 +1,3098 @@
+openapi: 3.1.0
+info:
+  title: HikariLab - Laboratory & Equipment Management API
+  version: 1.1.0
+  description: >
+    Authoritative REST API contract for the HikariLab Spring Boot backend and React TypeScript frontend.
+    All JSON responses use the standard ResponseDTO envelope.
+servers:
+  - url: http://localhost:8080
+    description: Local development server
+security:
+  - bearerAuth: []
+
+tags:
+  - name: Auth
+  - name: OAuth2
+  - name: Organizations
+  - name: Organization Members
+  - name: Organization Invites
+  - name: Organization Join Requests
+  - name: Laboratories
+  - name: Laboratory Managers
+  - name: Laboratory Bookings
+  - name: Equipments
+  - name: Equipment Categories
+  - name: Equipment Borrows
+  - name: Notifications
+  - name: Audit Logs
+
+paths:
+  /api/auth/signin:
+    post:
+      tags: [Auth]
+      security: []
+      summary: Sign in with username and password
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SignInRequestDto'
+      responses:
+        '200':
+          description: Sign in successful
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ResponseDtoSignIn'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+
+  /api/auth/signup:
+    post:
+      tags: [Auth]
+      security: []
+      summary: Register an internal account
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SignUpRequestDto'
+      responses:
+        '200':
+          description: Sign up successful
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ResponseDtoSignUp'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '409':
+          $ref: '#/components/responses/Conflict'
+
+  /api/auth/signout:
+    post:
+      tags: [Auth]
+      summary: Sign out and revoke access/refresh tokens
+      parameters:
+        - name: X-Refresh-Token
+          in: header
+          required: false
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Sign out successful
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ResponseDtoSignOut'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+
+  /api/auth/user:
+    get:
+      tags: [Auth]
+      summary: Get current authenticated user profile
+      responses:
+        '200':
+          description: Current user retrieved
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ResponseDtoUser'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+
+  /api/auth/validate:
+    post:
+      tags: [Auth]
+      summary: Validate current access token
+      responses:
+        '200':
+          $ref: '#/components/responses/VoidSuccess'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+
+  /api/auth/refresh:
+    post:
+      tags: [Auth]
+      security: []
+      summary: Rotate refresh token and issue a new access/refresh token pair
+      parameters:
+        - name: X-Refresh-Token
+          in: header
+          required: false
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Tokens refreshed
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ResponseDtoSignIn'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+
+  /api/auth/profile:
+    put:
+      tags: [Auth]
+      summary: Update current user profile
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateProfileRequestDto'
+      responses:
+        '200':
+          description: Profile updated
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ResponseDtoUser'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+
+  /api/auth/change-password:
+    post:
+      tags: [Auth]
+      summary: Change password for internal account
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ChangePasswordRequestDto'
+      responses:
+        '200':
+          $ref: '#/components/responses/VoidSuccess'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+
+  /api/auth/email/send-verification:
+    post:
+      tags: [Auth]
+      summary: Send email verification OTP
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SendVerificationCodeRequestDto'
+      responses:
+        '200':
+          $ref: '#/components/responses/VoidSuccess'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+
+  /api/auth/email/verify:
+    post:
+      tags: [Auth]
+      summary: Verify email using OTP code
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/VerifyEmailRequestDto'
+      responses:
+        '200':
+          description: Email verified
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ResponseDtoUser'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+
+  /api/auth/{provider}/signin:
+    post:
+      tags: [OAuth2]
+      security: []
+      summary: Redirect to OAuth2 provider login page
+      parameters:
+        - name: provider
+          in: path
+          required: true
+          schema:
+            type: string
+            enum: [google, mezon]
+      responses:
+        '302':
+          description: Redirect to OAuth provider
+
+  /api/auth/{provider}/callback:
+    get:
+      tags: [OAuth2]
+      security: []
+      summary: Handle OAuth2 callback and redirect back to allowlisted frontend origin
+      parameters:
+        - name: provider
+          in: path
+          required: true
+          schema:
+            type: string
+            enum: [google, mezon]
+        - name: code
+          in: query
+          required: true
+          schema:
+            type: string
+        - name: state
+          in: query
+          required: false
+          schema:
+            type: string
+      responses:
+        '302':
+          description: Redirect to frontend with authorization-code or error-message
+
+  /api/auth/{provider}/exchange:
+    post:
+      tags: [OAuth2]
+      security: []
+      summary: Exchange one-time OAuth authorization code for JWT pair
+      parameters:
+        - name: provider
+          in: path
+          required: true
+          schema:
+            type: string
+            enum: [google, mezon]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ExchangeOAuthAuthorizationCodeRequest'
+      responses:
+        '200':
+          description: Exchange successful
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ResponseDtoSignIn'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+
+  /api/organizations:
+    get:
+      tags: [Organizations]
+      summary: List public organizations (paginated)
+      parameters:
+        - $ref: '#/components/parameters/PageParam'
+        - $ref: '#/components/parameters/SizeParam'
+        - $ref: '#/components/parameters/SortParam'
+      responses:
+        '200':
+          description: Public organizations page
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ResponseDtoOrganizationPage'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+    post:
+      tags: [Organizations]
+      summary: Create a new organization
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateOrganizationRequestDto'
+      responses:
+        '200':
+          description: Organization created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ResponseDtoOrganization'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+
+  /api/organizations/public:
+    get:
+      tags: [Organizations]
+      security: []
+      summary: Publicly list PUBLIC organizations (paginated)
+      parameters:
+        - $ref: '#/components/parameters/PageParam'
+        - $ref: '#/components/parameters/SizeParam'
+        - $ref: '#/components/parameters/SortParam'
+      responses:
+        '200':
+          description: Public organizations page
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ResponseDtoOrganizationPage'
+
+  /api/organizations/my:
+    get:
+      tags: [Organizations]
+      summary: List organizations created by current user (paginated)
+      parameters:
+        - $ref: '#/components/parameters/PageParam'
+        - $ref: '#/components/parameters/SizeParam'
+        - $ref: '#/components/parameters/SortParam'
+      responses:
+        '200':
+          description: Created organizations page
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ResponseDtoOrganizationPage'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+
+  /api/organizations/{id}:
+    get:
+      tags: [Organizations]
+      summary: Get organization by ID (PRIVATE organizations require membership)
+      parameters:
+        - $ref: '#/components/parameters/OrgIdPath'
+      responses:
+        '200':
+          description: Organization details
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ResponseDtoOrganization'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+    put:
+      tags: [Organizations]
+      summary: Update organization (OWNER or ORGANIZATION_MANAGER)
+      parameters:
+        - $ref: '#/components/parameters/OrgIdPath'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateOrganizationRequestDto'
+      responses:
+        '200':
+          description: Organization updated
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ResponseDtoOrganization'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+    delete:
+      tags: [Organizations]
+      summary: Delete organization (OWNER only)
+      parameters:
+        - $ref: '#/components/parameters/OrgIdPath'
+      responses:
+        '200':
+          $ref: '#/components/responses/VoidSuccess'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  /api/organizations/{id}/summary:
+    get:
+      tags: [Organizations]
+      summary: Get aggregated role-scoped counts for an organization overview
+      parameters:
+        - $ref: '#/components/parameters/OrgIdPath'
+      responses:
+        '200':
+          description: Organization summary counts
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ResponseDtoOrganizationSummary'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+
+  /api/organizations/code/{code}:
+    get:
+      tags: [Organizations]
+      summary: Lookup organization by code
+      parameters:
+        - name: code
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Organization found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ResponseDtoOrganization'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  /api/organizations/joined:
+    get:
+      tags: [Organization Members]
+      summary: List organizations joined by current user with enriched metadata and batch counts
+      responses:
+        '200':
+          description: Joined organizations list
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ResponseDtoOrganizationUserList'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+
+  /api/organizations/{orgId}/members:
+    get:
+      tags: [Organization Members]
+      summary: List organization members
+      parameters:
+        - $ref: '#/components/parameters/OrgIdParam'
+      responses:
+        '200':
+          description: Organization members
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ResponseDtoOrganizationUserList'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+    post:
+      tags: [Organization Members]
+      summary: Directly add a member to an organization
+      parameters:
+        - $ref: '#/components/parameters/OrgIdParam'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AddMemberRequestDto'
+      responses:
+        '200':
+          description: Member added
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ResponseDtoOrganizationUser'
+
+  /api/organizations/{orgId}/members/{userId}/role:
+    patch:
+      tags: [Organization Members]
+      summary: Update a member's organization role
+      parameters:
+        - $ref: '#/components/parameters/OrgIdParam'
+        - name: userId
+          in: path
+          required: true
+          schema:
+            type: integer
+            format: int64
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateMemberRoleRequestDto'
+      responses:
+        '200':
+          description: Member role updated
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ResponseDtoOrganizationUser'
+
+  /api/organizations/{orgId}/members/{userId}:
+    delete:
+      tags: [Organization Members]
+      summary: Remove a member from an organization
+      parameters:
+        - $ref: '#/components/parameters/OrgIdParam'
+        - name: userId
+          in: path
+          required: true
+          schema:
+            type: integer
+            format: int64
+      responses:
+        '200':
+          $ref: '#/components/responses/VoidSuccess'
+
+  /api/organizations/{orgId}/leave:
+    post:
+      tags: [Organization Members]
+      summary: Leave an organization
+      parameters:
+        - $ref: '#/components/parameters/OrgIdParam'
+      responses:
+        '200':
+          $ref: '#/components/responses/VoidSuccess'
+
+  /api/organizations/{orgId}/transfer-ownership:
+    post:
+      tags: [Organization Members]
+      summary: Transfer organization ownership to another member
+      parameters:
+        - $ref: '#/components/parameters/OrgIdParam'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/TransferOwnershipRequestDto'
+      responses:
+        '200':
+          description: Ownership transferred
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ResponseDtoOrganizationUser'
+
+  /api/organizations/{orgId}/invites:
+    get:
+      tags: [Organization Invites]
+      summary: List invites for an organization
+      parameters:
+        - $ref: '#/components/parameters/OrgIdParam'
+        - name: status
+          in: query
+          required: false
+          schema:
+            $ref: '#/components/schemas/InviteStatus'
+      responses:
+        '200':
+          description: Organization invites
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ResponseDtoInviteList'
+    post:
+      tags: [Organization Invites]
+      summary: Send an organization invite
+      parameters:
+        - $ref: '#/components/parameters/OrgIdParam'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateInviteRequestDto'
+      responses:
+        '200':
+          description: Invite sent
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ResponseDtoInvite'
+
+  /api/organizations/invites/my:
+    get:
+      tags: [Organization Invites]
+      summary: List invites received by current user
+      parameters:
+        - name: status
+          in: query
+          required: false
+          schema:
+            $ref: '#/components/schemas/InviteStatus'
+      responses:
+        '200':
+          description: My invites
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ResponseDtoInviteList'
+
+  /api/organizations/invites/{inviteId}/approve:
+    post:
+      tags: [Organization Invites]
+      summary: Approve a received invite
+      parameters:
+        - name: inviteId
+          in: path
+          required: true
+          schema:
+            type: integer
+            format: int64
+      responses:
+        '200':
+          description: Invite approved
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ResponseDtoInvite'
+
+  /api/organizations/invites/{inviteId}/reject:
+    post:
+      tags: [Organization Invites]
+      summary: Reject a received invite
+      parameters:
+        - name: inviteId
+          in: path
+          required: true
+          schema:
+            type: integer
+            format: int64
+      responses:
+        '200':
+          description: Invite rejected
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ResponseDtoInvite'
+
+  /api/organizations/invites/{inviteId}/cancel:
+    post:
+      tags: [Organization Invites]
+      summary: Cancel a sent invite
+      parameters:
+        - name: inviteId
+          in: path
+          required: true
+          schema:
+            type: integer
+            format: int64
+      responses:
+        '200':
+          description: Invite cancelled
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ResponseDtoInvite'
+
+  /api/organizations/join:
+    post:
+      tags: [Organization Join Requests]
+      summary: Join a PUBLIC organization or submit a join request for a PRIVATE organization
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateJoinRequestDto'
+      responses:
+        '200':
+          description: Join result
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ResponseDtoJoinResult'
+
+  /api/organizations/{orgId}/join-requests:
+    get:
+      tags: [Organization Join Requests]
+      summary: List join requests for an organization
+      parameters:
+        - $ref: '#/components/parameters/OrgIdParam'
+        - name: status
+          in: query
+          required: false
+          schema:
+            $ref: '#/components/schemas/JoinRequestStatus'
+      responses:
+        '200':
+          description: Organization join requests
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ResponseDtoJoinRequestList'
+
+  /api/organizations/join-requests/my:
+    get:
+      tags: [Organization Join Requests]
+      summary: List join requests created by current user
+      parameters:
+        - name: status
+          in: query
+          required: false
+          schema:
+            $ref: '#/components/schemas/JoinRequestStatus'
+      responses:
+        '200':
+          description: My join requests
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ResponseDtoJoinRequestList'
+
+  /api/organizations/join-requests/{requestId}/approve:
+    post:
+      tags: [Organization Join Requests]
+      summary: Approve a join request
+      parameters:
+        - name: requestId
+          in: path
+          required: true
+          schema:
+            type: integer
+            format: int64
+      responses:
+        '200':
+          description: Join request approved
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ResponseDtoJoinRequest'
+
+  /api/organizations/join-requests/{requestId}/reject:
+    post:
+      tags: [Organization Join Requests]
+      summary: Reject a join request
+      parameters:
+        - name: requestId
+          in: path
+          required: true
+          schema:
+            type: integer
+            format: int64
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RejectReasonRequestDto'
+      responses:
+        '200':
+          description: Join request rejected
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ResponseDtoJoinRequest'
+
+  /api/organizations/join-requests/{requestId}/cancel:
+    post:
+      tags: [Organization Join Requests]
+      summary: Cancel own pending join request
+      parameters:
+        - name: requestId
+          in: path
+          required: true
+          schema:
+            type: integer
+            format: int64
+      responses:
+        '200':
+          description: Join request cancelled
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ResponseDtoJoinRequest'
+
+  /api/organizations/{orgId}/laboratories:
+    get:
+      tags: [Laboratories]
+      summary: List laboratories in an organization
+      parameters:
+        - $ref: '#/components/parameters/OrgIdParam'
+        - name: status
+          in: query
+          required: false
+          schema:
+            $ref: '#/components/schemas/LaboratoryStatus'
+      responses:
+        '200':
+          description: Laboratories list
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ResponseDtoLaboratoryList'
+    post:
+      tags: [Laboratories]
+      summary: Create a laboratory
+      parameters:
+        - $ref: '#/components/parameters/OrgIdParam'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateLaboratoryRequestDto'
+      responses:
+        '200':
+          description: Laboratory created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ResponseDtoLaboratory'
+
+  /api/organizations/{orgId}/laboratories/{labId}:
+    get:
+      tags: [Laboratories]
+      summary: Get laboratory by ID
+      parameters:
+        - $ref: '#/components/parameters/OrgIdParam'
+        - $ref: '#/components/parameters/LabIdParam'
+      responses:
+        '200':
+          description: Laboratory detail
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ResponseDtoLaboratory'
+    put:
+      tags: [Laboratories]
+      summary: Update laboratory details
+      parameters:
+        - $ref: '#/components/parameters/OrgIdParam'
+        - $ref: '#/components/parameters/LabIdParam'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateLaboratoryRequestDto'
+      responses:
+        '200':
+          description: Laboratory updated
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ResponseDtoLaboratory'
+    delete:
+      tags: [Laboratories]
+      summary: Delete a laboratory
+      parameters:
+        - $ref: '#/components/parameters/OrgIdParam'
+        - $ref: '#/components/parameters/LabIdParam'
+      responses:
+        '200':
+          $ref: '#/components/responses/VoidSuccess'
+
+  /api/organizations/{orgId}/laboratories/{labId}/status:
+    patch:
+      tags: [Laboratories]
+      summary: Update laboratory status
+      parameters:
+        - $ref: '#/components/parameters/OrgIdParam'
+        - $ref: '#/components/parameters/LabIdParam'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateLaboratoryStatusRequestDto'
+      responses:
+        '200':
+          description: Laboratory status updated
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ResponseDtoLaboratory'
+
+  /api/organizations/{orgId}/laboratories/{labId}/managers:
+    get:
+      tags: [Laboratory Managers]
+      summary: List managers assigned to a laboratory
+      parameters:
+        - $ref: '#/components/parameters/OrgIdParam'
+        - $ref: '#/components/parameters/LabIdParam'
+      responses:
+        '200':
+          description: Laboratory managers list
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ResponseDtoLabManagerList'
+    post:
+      tags: [Laboratory Managers]
+      summary: Assign a LABORATORY_MANAGER to a laboratory
+      parameters:
+        - $ref: '#/components/parameters/OrgIdParam'
+        - $ref: '#/components/parameters/LabIdParam'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AssignLaboratoryManagerRequestDto'
+      responses:
+        '200':
+          description: Manager assigned
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ResponseDtoLabManager'
+
+  /api/organizations/{orgId}/laboratories/{labId}/managers/{userId}:
+    delete:
+      tags: [Laboratory Managers]
+      summary: Remove a laboratory manager assignment
+      parameters:
+        - $ref: '#/components/parameters/OrgIdParam'
+        - $ref: '#/components/parameters/LabIdParam'
+        - name: userId
+          in: path
+          required: true
+          schema:
+            type: integer
+            format: int64
+      responses:
+        '200':
+          $ref: '#/components/responses/VoidSuccess'
+
+  /api/bookings/my:
+    get:
+      tags: [Laboratory Bookings]
+      summary: List bookings created by current user across all organizations
+      parameters:
+        - name: status
+          in: query
+          required: false
+          schema:
+            $ref: '#/components/schemas/BookingStatus'
+      responses:
+        '200':
+          description: My bookings
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ResponseDtoBookingList'
+
+  /api/organizations/{orgId}/bookings:
+    get:
+      tags: [Laboratory Bookings]
+      summary: List bookings in an organization scoped by caller role
+      parameters:
+        - $ref: '#/components/parameters/OrgIdParam'
+        - name: lab_id
+          in: query
+          required: false
+          schema:
+            type: integer
+            format: int64
+        - name: status
+          in: query
+          required: false
+          schema:
+            $ref: '#/components/schemas/BookingStatus'
+        - name: mine_only
+          in: query
+          required: false
+          schema:
+            type: boolean
+      responses:
+        '200':
+          description: Organization bookings
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ResponseDtoBookingList'
+
+  /api/organizations/{orgId}/laboratories/{labId}/bookings:
+    post:
+      tags: [Laboratory Bookings]
+      summary: Create a laboratory booking
+      parameters:
+        - $ref: '#/components/parameters/OrgIdParam'
+        - $ref: '#/components/parameters/LabIdParam'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateLaboratoryBookingRequestDto'
+      responses:
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '200':
+          description: Booking created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ResponseDtoBooking'
+
+  /api/organizations/{orgId}/laboratories/{labId}/bookings/schedule:
+    get:
+      tags: [Laboratory Bookings]
+      summary: Get active/upcoming reserving bookings for a laboratory
+      parameters:
+        - $ref: '#/components/parameters/OrgIdParam'
+        - $ref: '#/components/parameters/LabIdParam'
+      responses:
+        '200':
+          description: Laboratory schedule
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ResponseDtoBookingList'
+
+  /api/organizations/{orgId}/bookings/{bookingId}:
+    get:
+      tags: [Laboratory Bookings]
+      summary: Get booking detail
+      parameters:
+        - $ref: '#/components/parameters/OrgIdParam'
+        - $ref: '#/components/parameters/BookingIdParam'
+      responses:
+        '200':
+          description: Booking detail
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ResponseDtoBooking'
+
+  /api/organizations/{orgId}/bookings/{bookingId}/approve:
+    post:
+      tags: [Laboratory Bookings]
+      summary: Approve a pending booking
+      parameters:
+        - $ref: '#/components/parameters/OrgIdParam'
+        - $ref: '#/components/parameters/BookingIdParam'
+      responses:
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '200':
+          description: Booking approved
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ResponseDtoBooking'
+
+  /api/organizations/{orgId}/bookings/{bookingId}/reject:
+    post:
+      tags: [Laboratory Bookings]
+      summary: Reject a pending booking
+      parameters:
+        - $ref: '#/components/parameters/OrgIdParam'
+        - $ref: '#/components/parameters/BookingIdParam'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RejectWorkflowRequestDto'
+      responses:
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '200':
+          description: Booking rejected
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ResponseDtoBooking'
+
+  /api/organizations/{orgId}/bookings/{bookingId}/cancel:
+    post:
+      tags: [Laboratory Bookings]
+      summary: Cancel a pending or approved booking
+      parameters:
+        - $ref: '#/components/parameters/OrgIdParam'
+        - $ref: '#/components/parameters/BookingIdParam'
+      responses:
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '200':
+          description: Booking cancelled
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ResponseDtoBooking'
+
+  /api/organizations/{orgId}/bookings/{bookingId}/check-in:
+    post:
+      tags: [Laboratory Bookings]
+      summary: Check in an approved booking
+      parameters:
+        - $ref: '#/components/parameters/OrgIdParam'
+        - $ref: '#/components/parameters/BookingIdParam'
+      responses:
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '200':
+          description: Booking checked in
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ResponseDtoBooking'
+
+  /api/organizations/{orgId}/bookings/{bookingId}/check-out:
+    post:
+      tags: [Laboratory Bookings]
+      summary: Check out an in-use booking
+      parameters:
+        - $ref: '#/components/parameters/OrgIdParam'
+        - $ref: '#/components/parameters/BookingIdParam'
+      responses:
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '200':
+          description: Booking checked out
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ResponseDtoBooking'
+
+  /api/organizations/{orgId}/equipments:
+    get:
+      tags: [Equipments]
+      summary: List equipments in an organization with optional filters
+      parameters:
+        - $ref: '#/components/parameters/OrgIdParam'
+        - name: lab_id
+          in: query
+          required: false
+          schema:
+            type: integer
+            format: int64
+        - name: category_id
+          in: query
+          required: false
+          schema:
+            type: integer
+            format: int64
+        - name: status
+          in: query
+          required: false
+          schema:
+            $ref: '#/components/schemas/EquipmentStatus'
+        - name: keyword
+          in: query
+          required: false
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Equipments list
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ResponseDtoEquipmentList'
+
+  /api/organizations/{orgId}/equipments/{equipmentId}:
+    get:
+      tags: [Equipments]
+      summary: Get equipment by ID
+      parameters:
+        - $ref: '#/components/parameters/OrgIdParam'
+        - $ref: '#/components/parameters/EquipmentIdParam'
+      responses:
+        '200':
+          description: Equipment detail
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ResponseDtoEquipment'
+
+  /api/organizations/{orgId}/equipments/qr/{qrCode}:
+    get:
+      tags: [Equipments]
+      summary: Lookup equipment by QR code within organization
+      parameters:
+        - $ref: '#/components/parameters/OrgIdParam'
+        - name: qrCode
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Equipment found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ResponseDtoEquipment'
+
+  /api/equipments/qr/{qrCode}:
+    get:
+      tags: [Equipments]
+      summary: Lookup equipment globally by QR code (checks organization membership)
+      parameters:
+        - name: qrCode
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Equipment found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ResponseDtoEquipment'
+
+  /api/organizations/{orgId}/laboratories/{labId}/equipments:
+    get:
+      tags: [Equipments]
+      summary: List equipments in a laboratory
+      parameters:
+        - $ref: '#/components/parameters/OrgIdParam'
+        - $ref: '#/components/parameters/LabIdParam'
+        - name: category_id
+          in: query
+          required: false
+          schema:
+            type: integer
+            format: int64
+        - name: status
+          in: query
+          required: false
+          schema:
+            $ref: '#/components/schemas/EquipmentStatus'
+        - name: keyword
+          in: query
+          required: false
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Lab equipments list
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ResponseDtoEquipmentList'
+    post:
+      tags: [Equipments]
+      summary: Create equipment in a laboratory
+      parameters:
+        - $ref: '#/components/parameters/OrgIdParam'
+        - $ref: '#/components/parameters/LabIdParam'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateEquipmentRequestDto'
+      responses:
+        '200':
+          description: Equipment created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ResponseDtoEquipment'
+
+  /api/organizations/{orgId}/laboratories/{labId}/equipments/{equipmentId}:
+    put:
+      tags: [Equipments]
+      summary: Update equipment details
+      parameters:
+        - $ref: '#/components/parameters/OrgIdParam'
+        - $ref: '#/components/parameters/LabIdParam'
+        - $ref: '#/components/parameters/EquipmentIdParam'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateEquipmentRequestDto'
+      responses:
+        '200':
+          description: Equipment updated
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ResponseDtoEquipment'
+    delete:
+      tags: [Equipments]
+      summary: Delete equipment
+      parameters:
+        - $ref: '#/components/parameters/OrgIdParam'
+        - $ref: '#/components/parameters/LabIdParam'
+        - $ref: '#/components/parameters/EquipmentIdParam'
+      responses:
+        '200':
+          $ref: '#/components/responses/VoidSuccess'
+
+  /api/organizations/{orgId}/laboratories/{labId}/equipments/{equipmentId}/status:
+    patch:
+      tags: [Equipments]
+      summary: Update equipment status or maintenance/broken quantity breakdown
+      parameters:
+        - $ref: '#/components/parameters/OrgIdParam'
+        - $ref: '#/components/parameters/LabIdParam'
+        - $ref: '#/components/parameters/EquipmentIdParam'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateEquipmentStatusRequestDto'
+      responses:
+        '200':
+          description: Equipment status updated
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ResponseDtoEquipment'
+
+  /api/organizations/{orgId}/laboratories/{labId}/equipments/{equipmentId}/qr/regenerate:
+    post:
+      tags: [Equipments]
+      summary: Regenerate equipment QR code
+      parameters:
+        - $ref: '#/components/parameters/OrgIdParam'
+        - $ref: '#/components/parameters/LabIdParam'
+        - $ref: '#/components/parameters/EquipmentIdParam'
+      responses:
+        '200':
+          description: QR code regenerated
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ResponseDtoEquipment'
+
+  /api/organizations/{orgId}/categories:
+    get:
+      tags: [Equipment Categories]
+      summary: List equipment categories in an organization
+      parameters:
+        - $ref: '#/components/parameters/OrgIdParam'
+      responses:
+        '200':
+          description: Categories list
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ResponseDtoCategoryList'
+
+  /api/organizations/{orgId}/laboratories/{labId}/categories:
+    get:
+      tags: [Equipment Categories]
+      summary: List equipment categories in a laboratory
+      parameters:
+        - $ref: '#/components/parameters/OrgIdParam'
+        - $ref: '#/components/parameters/LabIdParam'
+      responses:
+        '200':
+          description: Lab categories list
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ResponseDtoCategoryList'
+    post:
+      tags: [Equipment Categories]
+      summary: Create an equipment category in a laboratory
+      parameters:
+        - $ref: '#/components/parameters/OrgIdParam'
+        - $ref: '#/components/parameters/LabIdParam'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/EquipmentCategoryRequestDto'
+      responses:
+        '200':
+          description: Category created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ResponseDtoCategory'
+
+  /api/organizations/{orgId}/laboratories/{labId}/categories/{categoryId}:
+    put:
+      tags: [Equipment Categories]
+      summary: Update an equipment category
+      parameters:
+        - $ref: '#/components/parameters/OrgIdParam'
+        - $ref: '#/components/parameters/LabIdParam'
+        - name: categoryId
+          in: path
+          required: true
+          schema:
+            type: integer
+            format: int64
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/EquipmentCategoryRequestDto'
+      responses:
+        '200':
+          description: Category updated
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ResponseDtoCategory'
+    delete:
+      tags: [Equipment Categories]
+      summary: Delete an equipment category
+      parameters:
+        - $ref: '#/components/parameters/OrgIdParam'
+        - $ref: '#/components/parameters/LabIdParam'
+        - name: categoryId
+          in: path
+          required: true
+          schema:
+            type: integer
+            format: int64
+      responses:
+        '200':
+          $ref: '#/components/responses/VoidSuccess'
+
+  /api/borrows/my:
+    get:
+      tags: [Equipment Borrows]
+      summary: List equipment borrows created by current user across all organizations
+      parameters:
+        - name: status
+          in: query
+          required: false
+          schema:
+            $ref: '#/components/schemas/BorrowStatus'
+      responses:
+        '200':
+          description: My borrows
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ResponseDtoBorrowList'
+
+  /api/organizations/{orgId}/borrows:
+    get:
+      tags: [Equipment Borrows]
+      summary: List equipment borrows in an organization scoped by caller role
+      parameters:
+        - $ref: '#/components/parameters/OrgIdParam'
+        - name: lab_id
+          in: query
+          required: false
+          schema:
+            type: integer
+            format: int64
+        - name: equipment_id
+          in: query
+          required: false
+          schema:
+            type: integer
+            format: int64
+        - name: status
+          in: query
+          required: false
+          schema:
+            $ref: '#/components/schemas/BorrowStatus'
+        - name: mine_only
+          in: query
+          required: false
+          schema:
+            type: boolean
+      responses:
+        '200':
+          description: Organization borrows
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ResponseDtoBorrowList'
+
+  /api/organizations/{orgId}/equipments/{equipmentId}/availability:
+    get:
+      tags: [Equipment Borrows]
+      summary: Get physical stock and availability throughout a requested interval
+      parameters:
+        - $ref: '#/components/parameters/OrgIdParam'
+        - $ref: '#/components/parameters/EquipmentIdParam'
+        - name: start_at
+          in: query
+          required: true
+          schema: { type: string, format: date-time }
+        - name: end_at
+          in: query
+          required: true
+          schema: { type: string, format: date-time }
+      responses:
+        '200':
+          description: Availability snapshot. Submission checks the interval again under lock.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/ResponseDtoBase'
+                  - type: object
+                    properties:
+                      data:
+                        type: object
+                        required: [total_quantity, usable_quantity, available_now, available_in_window, can_request]
+                        properties:
+                          total_quantity: { type: integer, minimum: 0 }
+                          usable_quantity: { type: integer, minimum: 0 }
+                          available_now: { type: integer, minimum: 0 }
+                          available_in_window: { type: integer, minimum: 0 }
+                          can_request: { type: boolean }
+
+  /api/organizations/{orgId}/equipments/{equipmentId}/borrows:
+    post:
+      tags: [Equipment Borrows]
+      summary: Create an equipment borrow request
+      parameters:
+        - $ref: '#/components/parameters/OrgIdParam'
+        - $ref: '#/components/parameters/EquipmentIdParam'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateEquipmentBorrowRequestDto'
+      responses:
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '200':
+          description: Borrow request created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ResponseDtoBorrow'
+
+  /api/organizations/{orgId}/borrows/{borrowId}:
+    get:
+      tags: [Equipment Borrows]
+      summary: Get borrow request detail
+      parameters:
+        - $ref: '#/components/parameters/OrgIdParam'
+        - $ref: '#/components/parameters/BorrowIdParam'
+      responses:
+        '200':
+          description: Borrow detail
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ResponseDtoBorrow'
+
+  /api/organizations/{orgId}/borrows/{borrowId}/approve:
+    post:
+      tags: [Equipment Borrows]
+      summary: Approve a pending borrow request
+      parameters:
+        - $ref: '#/components/parameters/OrgIdParam'
+        - $ref: '#/components/parameters/BorrowIdParam'
+      responses:
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '200':
+          description: Borrow approved
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ResponseDtoBorrow'
+
+  /api/organizations/{orgId}/borrows/{borrowId}/reject:
+    post:
+      tags: [Equipment Borrows]
+      summary: Reject a pending borrow request
+      parameters:
+        - $ref: '#/components/parameters/OrgIdParam'
+        - $ref: '#/components/parameters/BorrowIdParam'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RejectWorkflowRequestDto'
+      responses:
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '200':
+          description: Borrow rejected
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ResponseDtoBorrow'
+
+  /api/organizations/{orgId}/borrows/{borrowId}/cancel:
+    post:
+      tags: [Equipment Borrows]
+      summary: Cancel a pending or approved borrow request
+      parameters:
+        - $ref: '#/components/parameters/OrgIdParam'
+        - $ref: '#/components/parameters/BorrowIdParam'
+      responses:
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '200':
+          description: Borrow cancelled
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ResponseDtoBorrow'
+
+  /api/organizations/{orgId}/borrows/{borrowId}/hand-over:
+    post:
+      tags: [Equipment Borrows]
+      summary: Hand over approved equipment borrow
+      parameters:
+        - $ref: '#/components/parameters/OrgIdParam'
+        - $ref: '#/components/parameters/BorrowIdParam'
+      responses:
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '200':
+          description: Borrow handed over
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ResponseDtoBorrow'
+
+  /api/organizations/{orgId}/borrows/{borrowId}/return:
+    post:
+      tags: [Equipment Borrows]
+      summary: Mark equipment borrow as returned
+      parameters:
+        - $ref: '#/components/parameters/OrgIdParam'
+        - $ref: '#/components/parameters/BorrowIdParam'
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ReturnEquipmentBorrowRequestDto'
+      responses:
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '200':
+          description: Borrow returned
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ResponseDtoBorrow'
+
+  /api/notifications:
+    get:
+      tags: [Notifications]
+      summary: List notifications for current user
+      parameters:
+        - name: unread_only
+          in: query
+          required: false
+          schema:
+            type: boolean
+      responses:
+        '200':
+          description: Notifications list
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ResponseDtoNotificationList'
+
+  /api/notifications/unread-count:
+    get:
+      tags: [Notifications]
+      summary: Get unread notification count for current user
+      responses:
+        '200':
+          description: Unread notification count
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ResponseDtoUnreadCount'
+
+  /api/notifications/{id}/read:
+    patch:
+      tags: [Notifications]
+      summary: Mark a notification as read
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+            format: int64
+      responses:
+        '200':
+          description: Notification marked as read
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ResponseDtoNotification'
+
+  /api/notifications/read-all:
+    patch:
+      tags: [Notifications]
+      summary: Mark all notifications as read for current user
+      responses:
+        '200':
+          description: All notifications marked as read
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ResponseDtoMarkReadCount'
+
+  /api/organizations/{orgId}/audit-logs:
+    get:
+      tags: [Audit Logs]
+      summary: List audit logs for an organization (managers only, top 50/100)
+      parameters:
+        - $ref: '#/components/parameters/OrgIdParam'
+        - name: lab_id
+          in: query
+          required: false
+          schema:
+            type: integer
+            format: int64
+        - name: entity_type
+          in: query
+          required: false
+          schema:
+            type: string
+        - name: entity_id
+          in: query
+          required: false
+          schema:
+            type: integer
+            format: int64
+      responses:
+        '200':
+          description: Audit logs list
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ResponseDtoAuditLogList'
+
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+
+  parameters:
+    OrgIdPath:
+      name: id
+      in: path
+      required: true
+      schema:
+        type: integer
+        format: int64
+    OrgIdParam:
+      name: orgId
+      in: path
+      required: true
+      schema:
+        type: integer
+        format: int64
+    LabIdParam:
+      name: labId
+      in: path
+      required: true
+      schema:
+        type: integer
+        format: int64
+    EquipmentIdParam:
+      name: equipmentId
+      in: path
+      required: true
+      schema:
+        type: integer
+        format: int64
+    BookingIdParam:
+      name: bookingId
+      in: path
+      required: true
+      schema:
+        type: integer
+        format: int64
+    BorrowIdParam:
+      name: borrowId
+      in: path
+      required: true
+      schema:
+        type: integer
+        format: int64
+    PageParam:
+      name: page
+      in: query
+      required: false
+      schema:
+        type: integer
+        default: 0
+    SizeParam:
+      name: size
+      in: query
+      required: false
+      schema:
+        type: integer
+        default: 10
+    SortParam:
+      name: sort
+      in: query
+      required: false
+      schema:
+        type: string
+        default: createdAt,DESC
+
+  responses:
+    VoidSuccess:
+      description: Operation succeeded
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ResponseDtoBase'
+    BadRequest:
+      description: Invalid request or validation error
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponseDto'
+    Unauthorized:
+      description: Missing, invalid, expired, or revoked authentication
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponseDto'
+    Forbidden:
+      description: Authenticated user lacks required role or resource access
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponseDto'
+    NotFound:
+      description: Requested resource not found
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponseDto'
+    Conflict:
+      description: Duplicate or conflicting resource state
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponseDto'
+
+  schemas:
+    OrganizationPrivacy:
+      type: string
+      enum: [PUBLIC, PRIVATE]
+    OrganizationRole:
+      type: string
+      enum: [OWNER, ORGANIZATION_MANAGER, LABORATORY_MANAGER, MEMBER]
+    InviteStatus:
+      type: string
+      enum: [PENDING, APPROVED, REJECTED, CANCELLED]
+    JoinRequestStatus:
+      type: string
+      enum: [PENDING, APPROVED, REJECTED, CANCELLED]
+    LaboratoryStatus:
+      type: string
+      enum: [ACTIVE, INACTIVE]
+    BookingStatus:
+      type: string
+      enum: [PENDING, APPROVED, REJECTED, CANCELLED, IN_USE, COMPLETED, EXPIRED]
+    EquipmentTrackingType:
+      type: string
+      enum: [INDIVIDUAL, QUANTITY]
+    EquipmentStatus:
+      type: string
+      enum: [AVAILABLE, IN_USE, MAINTENANCE, BROKEN]
+    BorrowStatus:
+      type: string
+      enum: [PENDING, APPROVED, REJECTED, CANCELLED, HANDED_OVER, RETURNED, OVERDUE, EXPIRED]
+    UserProvider:
+      type: string
+      enum: [GOOGLE, MEZON, INTERNAL]
+
+    ResponseDtoBase:
+      type: object
+      required: [success, code, time]
+      properties:
+        success:
+          type: boolean
+        code:
+          type: integer
+        message:
+          type: string
+        time:
+          type: string
+          description: Timestamp formatted as HH:mm, dd/MM/yyyy (Asia/Ho_Chi_Minh)
+
+    ErrorResponseDto:
+      allOf:
+        - $ref: '#/components/schemas/ResponseDtoBase'
+        - type: object
+          properties:
+            success:
+              type: boolean
+              enum: [false]
+
+    SignInRequestDto:
+      type: object
+      required: [username, password]
+      properties:
+        username:
+          type: string
+        password:
+          type: string
+
+    SignInResponseDto:
+      type: object
+      required: [access_token, refresh_token]
+      properties:
+        access_token:
+          type: string
+        refresh_token:
+          type: string
+
+    SignUpRequestDto:
+      type: object
+      required: [username, password]
+      properties:
+        username:
+          type: string
+        password:
+          type: string
+        display_name:
+          type: string
+        email:
+          type: string
+        avatar_url:
+          type: string
+
+    SignUpResponseDto:
+      type: object
+      required: [user_id, username]
+      properties:
+        user_id:
+          type: integer
+          format: int64
+        username:
+          type: string
+
+    SignOutResponseDto:
+      type: object
+      properties:
+        signed_out_access_token:
+          type: string
+        signed_out_refresh_token:
+          type: string
+
+    UpdateProfileRequestDto:
+      type: object
+      properties:
+        display_name:
+          type: string
+        email:
+          type: string
+
+    ChangePasswordRequestDto:
+      type: object
+      required: [old_password, new_password]
+      properties:
+        old_password:
+          type: string
+        new_password:
+          type: string
+
+    SendVerificationCodeRequestDto:
+      type: object
+      properties:
+        email:
+          type: string
+
+    VerifyEmailRequestDto:
+      type: object
+      required: [code]
+      properties:
+        code:
+          type: string
+
+    ExchangeOAuthAuthorizationCodeRequest:
+      type: object
+      required: [oauth_authorization_code]
+      properties:
+        oauth_authorization_code:
+          type: string
+
+    UserResponseDto:
+      type: object
+      required: [id, username, provider]
+      properties:
+        id:
+          type: integer
+          format: int64
+        username:
+          type: string
+        display_name:
+          type: string
+        avatar_url:
+          type: string
+        email:
+          type: string
+        email_verified:
+          type: boolean
+        provider:
+          $ref: '#/components/schemas/UserProvider'
+        provider_id:
+          type: string
+
+    CreateOrganizationRequestDto:
+      type: object
+      required: [name]
+      properties:
+        name:
+          type: string
+        description:
+          type: string
+        privacy:
+          $ref: '#/components/schemas/OrganizationPrivacy'
+
+    UpdateOrganizationRequestDto:
+      type: object
+      properties:
+        name:
+          type: string
+        description:
+          type: string
+        privacy:
+          $ref: '#/components/schemas/OrganizationPrivacy'
+
+    OrganizationResponseDto:
+      type: object
+      required: [id, name, code, privacy]
+      properties:
+        id:
+          type: integer
+          format: int64
+        name:
+          type: string
+        description:
+          type: string
+        code:
+          type: string
+        privacy:
+          $ref: '#/components/schemas/OrganizationPrivacy'
+        creator_id:
+          type: integer
+          format: int64
+        creator:
+          $ref: '#/components/schemas/UserResponseDto'
+        created_at:
+          type: string
+
+    OrganizationSummaryResponseDto:
+      type: object
+      required:
+        - organization_id
+        - members_count
+        - managers_count
+        - regular_members_count
+        - labs_count
+        - equipments_count
+        - pending_bookings_count
+        - pending_borrows_count
+        - pending_requests_count
+        - pending_invites_count
+      properties:
+        organization_id:
+          type: integer
+          format: int64
+        members_count:
+          type: integer
+          format: int64
+        managers_count:
+          type: integer
+          format: int64
+        regular_members_count:
+          type: integer
+          format: int64
+        labs_count:
+          type: integer
+          format: int64
+        equipments_count:
+          type: integer
+          format: int64
+        pending_bookings_count:
+          type: integer
+          format: int64
+        pending_borrows_count:
+          type: integer
+          format: int64
+        pending_requests_count:
+          type: integer
+          format: int64
+        pending_invites_count:
+          type: integer
+          format: int64
+
+    OrganizationUserResponseDto:
+      type: object
+      required: [id, organization_id, organization_name, organization_code, user_id, username, role]
+      properties:
+        id:
+          type: integer
+          format: int64
+        organization_id:
+          type: integer
+          format: int64
+        organization_name:
+          type: string
+        organization_code:
+          type: string
+        organization_description:
+          type: string
+        organization_privacy:
+          $ref: '#/components/schemas/OrganizationPrivacy'
+        organization_created_at:
+          type: string
+          format: date-time
+        organization_creator_id:
+          type: integer
+          format: int64
+        organization_creator_display_name:
+          type: string
+        organization_creator_avatar_url:
+          type: string
+        member_count:
+          type: integer
+          format: int64
+        pending_join_request_count:
+          type: integer
+          format: int64
+        user_id:
+          type: integer
+          format: int64
+        username:
+          type: string
+        display_name:
+          type: string
+        avatar_url:
+          type: string
+        email:
+          type: string
+        role:
+          $ref: '#/components/schemas/OrganizationRole'
+        joined_at:
+          type: string
+          format: date-time
+
+    AddMemberRequestDto:
+      type: object
+      properties:
+        user_id:
+          type: integer
+          format: int64
+        username:
+          type: string
+        email:
+          type: string
+        identifier:
+          type: string
+        role:
+          $ref: '#/components/schemas/OrganizationRole'
+
+    UpdateMemberRoleRequestDto:
+      type: object
+      required: [role]
+      properties:
+        role:
+          $ref: '#/components/schemas/OrganizationRole'
+
+    TransferOwnershipRequestDto:
+      type: object
+      required: [new_owner_user_id]
+      properties:
+        new_owner_user_id:
+          type: integer
+          format: int64
+
+    CreateInviteRequestDto:
+      type: object
+      properties:
+        user_id:
+          type: integer
+          format: int64
+        username:
+          type: string
+        email:
+          type: string
+        identifier:
+          type: string
+
+    OrganizationInviteResponseDto:
+      type: object
+      required: [id, organization_id, organization_name, organization_code, sender_user_id, receiver_user_id, status]
+      properties:
+        id:
+          type: integer
+          format: int64
+        organization_id:
+          type: integer
+          format: int64
+        organization_name:
+          type: string
+        organization_code:
+          type: string
+        organization_privacy:
+          $ref: '#/components/schemas/OrganizationPrivacy'
+        sender_user_id:
+          type: integer
+          format: int64
+        sender_username:
+          type: string
+        sender_display_name:
+          type: string
+        sender_avatar_url:
+          type: string
+        receiver_user_id:
+          type: integer
+          format: int64
+        receiver_username:
+          type: string
+        receiver_display_name:
+          type: string
+        receiver_avatar_url:
+          type: string
+        receiver_email:
+          type: string
+        status:
+          $ref: '#/components/schemas/InviteStatus'
+        sent_at:
+          type: string
+          format: date-time
+        acted_at:
+          type: string
+          format: date-time
+
+    CreateJoinRequestDto:
+      type: object
+      required: [code]
+      properties:
+        code:
+          type: string
+        message:
+          type: string
+
+    RejectWorkflowRequestDto:
+      type: object
+      required: [reject_reason]
+      properties:
+        reject_reason: { type: string, pattern: '\S' }
+    RejectReasonRequestDto:
+      type: object
+      properties:
+        reject_reason:
+          type: string
+
+    JoinRequestResponseDto:
+      type: object
+      required: [id, organization_id, organization_name, organization_code, creator_user_id, status]
+      properties:
+        id:
+          type: integer
+          format: int64
+        organization_id:
+          type: integer
+          format: int64
+        organization_name:
+          type: string
+        organization_code:
+          type: string
+        creator_user_id:
+          type: integer
+          format: int64
+        creator_username:
+          type: string
+        creator_display_name:
+          type: string
+        creator_avatar_url:
+          type: string
+        creator_email:
+          type: string
+        status:
+          $ref: '#/components/schemas/JoinRequestStatus'
+        message:
+          type: string
+        created_at:
+          type: string
+          format: date-time
+        actor_user_id:
+          type: integer
+          format: int64
+        actor_username:
+          type: string
+        actor_display_name:
+          type: string
+        acted_at:
+          type: string
+          format: date-time
+        reject_reason:
+          type: string
+
+    JoinResultResponseDto:
+      type: object
+      required: [status, message]
+      properties:
+        status:
+          type: string
+          enum: [JOINED, PENDING]
+        message:
+          type: string
+        organization_user:
+          $ref: '#/components/schemas/OrganizationUserResponseDto'
+        join_request:
+          $ref: '#/components/schemas/JoinRequestResponseDto'
+
+    CreateLaboratoryRequestDto:
+      type: object
+      required: [name]
+      properties:
+        name:
+          type: string
+        description:
+          type: string
+        location:
+          type: string
+
+    UpdateLaboratoryRequestDto:
+      type: object
+      properties:
+        name:
+          type: string
+        description:
+          type: string
+        location:
+          type: string
+        status:
+          $ref: '#/components/schemas/LaboratoryStatus'
+
+    UpdateLaboratoryStatusRequestDto:
+      type: object
+      required: [status]
+      properties:
+        status:
+          $ref: '#/components/schemas/LaboratoryStatus'
+
+    LaboratoryManagerResponseDto:
+      type: object
+      required: [id, laboratory_id, organization_user_id, user_id, username]
+      properties:
+        id:
+          type: integer
+          format: int64
+        laboratory_id:
+          type: integer
+          format: int64
+        organization_user_id:
+          type: integer
+          format: int64
+        user_id:
+          type: integer
+          format: int64
+        username:
+          type: string
+        display_name:
+          type: string
+        avatar_url:
+          type: string
+        email:
+          type: string
+        assigned_by_user_id:
+          type: integer
+          format: int64
+        assigned_by_display_name:
+          type: string
+        assigned_at:
+          type: string
+          format: date-time
+
+    AssignLaboratoryManagerRequestDto:
+      type: object
+      properties:
+        organization_user_id:
+          type: integer
+          format: int64
+        user_id:
+          type: integer
+          format: int64
+
+    LaboratoryResponseDto:
+      type: object
+      required: [id, organization_id, name, status, can_manage]
+      properties:
+        id:
+          type: integer
+          format: int64
+        organization_id:
+          type: integer
+          format: int64
+        organization_name:
+          type: string
+        organization_code:
+          type: string
+        name:
+          type: string
+        description:
+          type: string
+        location:
+          type: string
+        status:
+          $ref: '#/components/schemas/LaboratoryStatus'
+        creator_user_id:
+          type: integer
+          format: int64
+        creator_username:
+          type: string
+        creator_display_name:
+          type: string
+        created_at:
+          type: string
+          format: date-time
+        managers:
+          type: array
+          items:
+            $ref: '#/components/schemas/LaboratoryManagerResponseDto'
+        can_manage:
+          type: boolean
+
+    CreateLaboratoryBookingRequestDto:
+      type: object
+      required: [start_at, end_at]
+      properties:
+        start_at:
+          type: string
+          format: date-time
+        end_at:
+          type: string
+          format: date-time
+
+    LaboratoryBookingResponseDto:
+      type: object
+      required: [id, organization_id, laboratory_id, creator_user_id, status, start_at, end_at, can_manage, allowed_actions]
+      properties:
+        cancel_reason:
+          type: string
+        allowed_actions:
+          type: array
+          items:
+            type: string
+            enum: [APPROVE, REJECT, CANCEL, CHECK_IN, CHECK_OUT]
+        id:
+          type: integer
+          format: int64
+        organization_id:
+          type: integer
+          format: int64
+        organization_name:
+          type: string
+        laboratory_id:
+          type: integer
+          format: int64
+        laboratory_name:
+          type: string
+        laboratory_location:
+          type: string
+        laboratory_status:
+          $ref: '#/components/schemas/LaboratoryStatus'
+        creator_user_id:
+          type: integer
+          format: int64
+        creator_username:
+          type: string
+        creator_display_name:
+          type: string
+        creator_email:
+          type: string
+        status:
+          $ref: '#/components/schemas/BookingStatus'
+        start_at:
+          type: string
+          format: date-time
+        end_at:
+          type: string
+          format: date-time
+        started_at:
+          type: string
+          format: date-time
+        finished_at:
+          type: string
+          format: date-time
+        created_at:
+          type: string
+          format: date-time
+        actor_user_id:
+          type: integer
+          format: int64
+        actor_username:
+          type: string
+        actor_display_name:
+          type: string
+        acted_at:
+          type: string
+          format: date-time
+        reject_reason:
+          type: string
+        can_manage:
+          type: boolean
+
+    EquipmentCategoryRequestDto:
+      type: object
+      required: [name]
+      properties:
+        name:
+          type: string
+
+    EquipmentCategoryResponseDto:
+      type: object
+      required: [id, laboratory_id, name]
+      properties:
+        id:
+          type: integer
+          format: int64
+        laboratory_id:
+          type: integer
+          format: int64
+        laboratory_name:
+          type: string
+        name:
+          type: string
+        created_at:
+          type: string
+          format: date-time
+
+    CreateEquipmentRequestDto:
+      type: object
+      required: [name]
+      properties:
+        category_id:
+          type: integer
+          format: int64
+        name:
+          type: string
+        description:
+          type: string
+        tracking_type:
+          $ref: '#/components/schemas/EquipmentTrackingType'
+        quantity:
+          type: integer
+
+    UpdateEquipmentRequestDto:
+      type: object
+      properties:
+        category_id:
+          type: integer
+          format: int64
+        clear_category:
+          type: boolean
+        name:
+          type: string
+        description:
+          type: string
+        quantity:
+          type: integer
+        maintenance_quantity:
+          type: integer
+        broken_quantity:
+          type: integer
+        status:
+          $ref: '#/components/schemas/EquipmentStatus'
+
+    UpdateEquipmentStatusRequestDto:
+      type: object
+      properties:
+        status:
+          $ref: '#/components/schemas/EquipmentStatus'
+        maintenance_quantity:
+          type: integer
+        broken_quantity:
+          type: integer
+
+    EquipmentResponseDto:
+      type: object
+      required: [id, organization_id, laboratory_id, name, tracking_type, quantity, status, qr_code, can_manage]
+      properties:
+        id:
+          type: integer
+          format: int64
+        organization_id:
+          type: integer
+          format: int64
+        laboratory_id:
+          type: integer
+          format: int64
+        laboratory_name:
+          type: string
+        laboratory_status:
+          $ref: '#/components/schemas/LaboratoryStatus'
+        category_id:
+          type: integer
+          format: int64
+        category_name:
+          type: string
+        name:
+          type: string
+        description:
+          type: string
+        tracking_type:
+          $ref: '#/components/schemas/EquipmentTrackingType'
+        quantity:
+          type: integer
+        borrowed_quantity:
+          type: integer
+        maintenance_quantity:
+          type: integer
+        broken_quantity:
+          type: integer
+        available_quantity:
+          type: integer
+        status:
+          $ref: '#/components/schemas/EquipmentStatus'
+        qr_code:
+          type: string
+        created_at:
+          type: string
+          format: date-time
+        can_manage:
+          type: boolean
+
+    CreateEquipmentBorrowRequestDto:
+      type: object
+      required: [start_at, end_at]
+      properties:
+        quantity:
+          type: integer
+          minimum: 1
+        start_at:
+          type: string
+          format: date-time
+        end_at:
+          type: string
+          format: date-time
+
+    ReturnEquipmentBorrowRequestDto:
+      type: object
+      properties:
+        equipment_status:
+          type: string
+          enum: [AVAILABLE, MAINTENANCE, BROKEN]
+        maintenance_quantity: { type: integer, minimum: 0 }
+        broken_quantity: { type: integer, minimum: 0 }
+
+    EquipmentBorrowResponseDto:
+      type: object
+      required: [id, organization_id, laboratory_id, equipment_id, creator_user_id, quantity, status, start_at, end_at, can_manage, allowed_actions]
+      properties:
+        cancel_reason:
+          type: string
+        allowed_actions:
+          type: array
+          items:
+            type: string
+            enum: [APPROVE, REJECT, CANCEL, HAND_OVER, RETURN]
+        id:
+          type: integer
+          format: int64
+        organization_id:
+          type: integer
+          format: int64
+        organization_name:
+          type: string
+        laboratory_id:
+          type: integer
+          format: int64
+        laboratory_name:
+          type: string
+        equipment_id:
+          type: integer
+          format: int64
+        equipment_name:
+          type: string
+        equipment_qr_code:
+          type: string
+        equipment_tracking_type:
+          $ref: '#/components/schemas/EquipmentTrackingType'
+        creator_user_id:
+          type: integer
+          format: int64
+        creator_username:
+          type: string
+        creator_display_name:
+          type: string
+        creator_email:
+          type: string
+        quantity:
+          type: integer
+        status:
+          $ref: '#/components/schemas/BorrowStatus'
+        start_at:
+          type: string
+          format: date-time
+        end_at:
+          type: string
+          format: date-time
+        handed_over_at:
+          type: string
+          format: date-time
+        returned_at:
+          type: string
+          format: date-time
+        created_at:
+          type: string
+          format: date-time
+        actor_user_id:
+          type: integer
+          format: int64
+        actor_username:
+          type: string
+        actor_display_name:
+          type: string
+        acted_at:
+          type: string
+          format: date-time
+        reject_reason:
+          type: string
+        can_manage:
+          type: boolean
+
+    NotificationResponseDto:
+      type: object
+      required: [id, type, content, is_read, created_at]
+      properties:
+        id:
+          type: integer
+          format: int64
+        type:
+          type: string
+        content:
+          type: string
+        ref_type:
+          type: string
+        ref_id:
+          type: integer
+          format: int64
+        is_read:
+          type: boolean
+        created_at:
+          type: string
+          format: date-time
+
+    UnreadCountResponseDto:
+      type: object
+      required: [unread_count]
+      properties:
+        unread_count:
+          type: integer
+          format: int64
+
+    MarkReadCountResponseDto:
+      type: object
+      required: [updated_count]
+      properties:
+        updated_count:
+          type: integer
+
+    AuditLogResponseDto:
+      type: object
+      required: [id, organization_id, action, entity_type, entity_id, created_at]
+      properties:
+        id:
+          type: integer
+          format: int64
+        organization_id:
+          type: integer
+          format: int64
+        laboratory_id:
+          type: integer
+          format: int64
+        laboratory_name:
+          type: string
+        actor_user_id:
+          type: integer
+          format: int64
+        actor_username:
+          type: string
+        actor_display_name:
+          type: string
+        action:
+          type: string
+        entity_type:
+          type: string
+        entity_id:
+          type: integer
+          format: int64
+        old_value:
+          type: object
+          additionalProperties: true
+        new_value:
+          type: object
+          additionalProperties: true
+        created_at:
+          type: string
+          format: date-time
+
+    ResponseDtoSignIn:
+      allOf:
+        - $ref: '#/components/schemas/ResponseDtoBase'
+        - type: object
+          properties:
+            data:
+              $ref: '#/components/schemas/SignInResponseDto'
+    ResponseDtoSignUp:
+      allOf:
+        - $ref: '#/components/schemas/ResponseDtoBase'
+        - type: object
+          properties:
+            data:
+              $ref: '#/components/schemas/SignUpResponseDto'
+    ResponseDtoSignOut:
+      allOf:
+        - $ref: '#/components/schemas/ResponseDtoBase'
+        - type: object
+          properties:
+            data:
+              $ref: '#/components/schemas/SignOutResponseDto'
+    ResponseDtoUser:
+      allOf:
+        - $ref: '#/components/schemas/ResponseDtoBase'
+        - type: object
+          properties:
+            data:
+              $ref: '#/components/schemas/UserResponseDto'
+    ResponseDtoOrganization:
+      allOf:
+        - $ref: '#/components/schemas/ResponseDtoBase'
+        - type: object
+          properties:
+            data:
+              $ref: '#/components/schemas/OrganizationResponseDto'
+    ResponseDtoOrganizationSummary:
+      allOf:
+        - $ref: '#/components/schemas/ResponseDtoBase'
+        - type: object
+          properties:
+            data:
+              $ref: '#/components/schemas/OrganizationSummaryResponseDto'
+    ResponseDtoOrganizationPage:
+      allOf:
+        - $ref: '#/components/schemas/ResponseDtoBase'
+        - type: object
+          properties:
+            data:
+              type: object
+              properties:
+                content:
+                  type: array
+                  items:
+                    $ref: '#/components/schemas/OrganizationResponseDto'
+                totalElements:
+                  type: integer
+                  format: int64
+                totalPages:
+                  type: integer
+                number:
+                  type: integer
+                size:
+                  type: integer
+    ResponseDtoOrganizationUser:
+      allOf:
+        - $ref: '#/components/schemas/ResponseDtoBase'
+        - type: object
+          properties:
+            data:
+              $ref: '#/components/schemas/OrganizationUserResponseDto'
+    ResponseDtoOrganizationUserList:
+      allOf:
+        - $ref: '#/components/schemas/ResponseDtoBase'
+        - type: object
+          properties:
+            data:
+              type: array
+              items:
+                $ref: '#/components/schemas/OrganizationUserResponseDto'
+    ResponseDtoInvite:
+      allOf:
+        - $ref: '#/components/schemas/ResponseDtoBase'
+        - type: object
+          properties:
+            data:
+              $ref: '#/components/schemas/OrganizationInviteResponseDto'
+    ResponseDtoInviteList:
+      allOf:
+        - $ref: '#/components/schemas/ResponseDtoBase'
+        - type: object
+          properties:
+            data:
+              type: array
+              items:
+                $ref: '#/components/schemas/OrganizationInviteResponseDto'
+    ResponseDtoJoinResult:
+      allOf:
+        - $ref: '#/components/schemas/ResponseDtoBase'
+        - type: object
+          properties:
+            data:
+              $ref: '#/components/schemas/JoinResultResponseDto'
+    ResponseDtoJoinRequest:
+      allOf:
+        - $ref: '#/components/schemas/ResponseDtoBase'
+        - type: object
+          properties:
+            data:
+              $ref: '#/components/schemas/JoinRequestResponseDto'
+    ResponseDtoJoinRequestList:
+      allOf:
+        - $ref: '#/components/schemas/ResponseDtoBase'
+        - type: object
+          properties:
+            data:
+              type: array
+              items:
+                $ref: '#/components/schemas/JoinRequestResponseDto'
+    ResponseDtoLaboratory:
+      allOf:
+        - $ref: '#/components/schemas/ResponseDtoBase'
+        - type: object
+          properties:
+            data:
+              $ref: '#/components/schemas/LaboratoryResponseDto'
+    ResponseDtoLaboratoryList:
+      allOf:
+        - $ref: '#/components/schemas/ResponseDtoBase'
+        - type: object
+          properties:
+            data:
+              type: array
+              items:
+                $ref: '#/components/schemas/LaboratoryResponseDto'
+    ResponseDtoLabManager:
+      allOf:
+        - $ref: '#/components/schemas/ResponseDtoBase'
+        - type: object
+          properties:
+            data:
+              $ref: '#/components/schemas/LaboratoryManagerResponseDto'
+    ResponseDtoLabManagerList:
+      allOf:
+        - $ref: '#/components/schemas/ResponseDtoBase'
+        - type: object
+          properties:
+            data:
+              type: array
+              items:
+                $ref: '#/components/schemas/LaboratoryManagerResponseDto'
+    ResponseDtoBooking:
+      allOf:
+        - $ref: '#/components/schemas/ResponseDtoBase'
+        - type: object
+          properties:
+            data:
+              $ref: '#/components/schemas/LaboratoryBookingResponseDto'
+    ResponseDtoBookingList:
+      allOf:
+        - $ref: '#/components/schemas/ResponseDtoBase'
+        - type: object
+          properties:
+            data:
+              type: array
+              items:
+                $ref: '#/components/schemas/LaboratoryBookingResponseDto'
+    ResponseDtoCategory:
+      allOf:
+        - $ref: '#/components/schemas/ResponseDtoBase'
+        - type: object
+          properties:
+            data:
+              $ref: '#/components/schemas/EquipmentCategoryResponseDto'
+    ResponseDtoCategoryList:
+      allOf:
+        - $ref: '#/components/schemas/ResponseDtoBase'
+        - type: object
+          properties:
+            data:
+              type: array
+              items:
+                $ref: '#/components/schemas/EquipmentCategoryResponseDto'
+    ResponseDtoEquipment:
+      allOf:
+        - $ref: '#/components/schemas/ResponseDtoBase'
+        - type: object
+          properties:
+            data:
+              $ref: '#/components/schemas/EquipmentResponseDto'
+    ResponseDtoEquipmentList:
+      allOf:
+        - $ref: '#/components/schemas/ResponseDtoBase'
+        - type: object
+          properties:
+            data:
+              type: array
+              items:
+                $ref: '#/components/schemas/EquipmentResponseDto'
+    ResponseDtoBorrow:
+      allOf:
+        - $ref: '#/components/schemas/ResponseDtoBase'
+        - type: object
+          properties:
+            data:
+              $ref: '#/components/schemas/EquipmentBorrowResponseDto'
+    ResponseDtoBorrowList:
+      allOf:
+        - $ref: '#/components/schemas/ResponseDtoBase'
+        - type: object
+          properties:
+            data:
+              type: array
+              items:
+                $ref: '#/components/schemas/EquipmentBorrowResponseDto'
+    ResponseDtoNotification:
+      allOf:
+        - $ref: '#/components/schemas/ResponseDtoBase'
+        - type: object
+          properties:
+            data:
+              $ref: '#/components/schemas/NotificationResponseDto'
+    ResponseDtoNotificationList:
+      allOf:
+        - $ref: '#/components/schemas/ResponseDtoBase'
+        - type: object
+          properties:
+            data:
+              type: array
+              items:
+                $ref: '#/components/schemas/NotificationResponseDto'
+    ResponseDtoUnreadCount:
+      allOf:
+        - $ref: '#/components/schemas/ResponseDtoBase'
+        - type: object
+          properties:
+            data:
+              $ref: '#/components/schemas/UnreadCountResponseDto'
+    ResponseDtoMarkReadCount:
+      allOf:
+        - $ref: '#/components/schemas/ResponseDtoBase'
+        - type: object
+          properties:
+            data:
+              $ref: '#/components/schemas/MarkReadCountResponseDto'
+    ResponseDtoAuditLogList:
+      allOf:
+        - $ref: '#/components/schemas/ResponseDtoBase'
+        - type: object
+          properties:
+            data:
+              type: array
+              items:
+                $ref: '#/components/schemas/AuditLogResponseDto'

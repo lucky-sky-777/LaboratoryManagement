@@ -1,4 +1,4 @@
-import { BrowserRouter, Routes, Route, Navigate, Link } from "react-router";
+import { BrowserRouter, Routes, Route, Navigate, Link, useLocation } from "react-router";
 import { LinkAdapterProvider, ToastProvider } from "@/components/lg";
 import HomePage from "./features/home/pages/HomePage";
 import LandingPage from "./features/landing/pages/LandingPage";
@@ -11,8 +11,9 @@ import { tokenStorage } from "./utils/TokenStorage";
 
 import { AuthProvider } from "./features/auth/context/AuthContext";
 
-function RootEntry() {
-	if (!tokenStorage.hasTokens()) {
+function RootShell() {
+	const location = useLocation();
+	if (location.pathname === "/" && !tokenStorage.hasTokens()) {
 		return <LandingPage />;
 	}
 	return (
@@ -30,25 +31,29 @@ function App() {
 					<ToastProvider>
 						<Routes>
 							{/* Public Routes */}
-							<Route path="/" element={<RootEntry />} />
 							<Route path="/landing" element={<LandingPage />} />
 							<Route path="/signin" element={<SignInPage />} />
 							<Route path="/signup" element={<SignUpPage />} />
 							<Route path="/oauth2-signin-redirect" element={<OAuth2RedirectPage />} />
 
-							{/* Protected Routes: Bất kỳ route nào nằm trong này đều bị kiểm tra localStorage */}
+							{/* Shared App Shell keeps HomePage and Header mounted across views */}
+							<Route element={<RootShell />}>
+								<Route path="/" element={null} />
+								<Route path="/laboratories" element={null} />
+								<Route path="/laboratories/:id" element={null} />
+								<Route path="/laboratories/:id/:tab" element={null} />
+								<Route path="/requests" element={null} />
+								<Route path="/invites" element={null} />
+								<Route path="/borrows" element={null} />
+								<Route path="/bookings" element={null} />
+								<Route path="/settings" element={null} />
+								<Route path="/profile" element={null} />
+							</Route>
+
+							<Route path="/laboratories/requests" element={<Navigate to="/requests" replace />} />
+							<Route path="/join-requests" element={<Navigate to="/requests" replace />} />
+
 							<Route element={<ProtectedRoute />}>
-								<Route path="/laboratories" element={<HomePage />} />
-								<Route path="/laboratories/:id" element={<HomePage />} />
-								<Route path="/laboratories/:id/:tab" element={<HomePage />} />
-								<Route path="/requests" element={<HomePage />} />
-								<Route path="/invites" element={<HomePage />} />
-								<Route path="/borrows" element={<HomePage />} />
-								<Route path="/bookings" element={<HomePage />} />
-								<Route path="/laboratories/requests" element={<Navigate to="/requests" replace />} />
-								<Route path="/join-requests" element={<Navigate to="/requests" replace />} />
-								<Route path="/settings" element={<HomePage />} />
-								<Route path="/profile" element={<HomePage />} />
 								<Route path="/qr/:qrCode" element={<QrEquipmentPage />} />
 							</Route>
 

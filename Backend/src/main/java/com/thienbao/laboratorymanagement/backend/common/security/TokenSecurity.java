@@ -22,17 +22,7 @@ public class TokenSecurity {
 	InvalidatedAccessTokenService invalidatedAccessTokenService;
 
 	public boolean isValid() {
-		Authentication authentication = authService.getAuthentication();
-		String jti = jwtService.extractJtiFromAuthentication(authentication);
-
-		return isValid(jti);
-	}
-
-	private boolean isValid(String jti) {
-		if (invalidatedAccessTokenService.isInvalidated(jti)) {
-			throw new GlobalException(GlobalException.Type.INVALID_AUTHENTICATION, "Unauthorized");
-		}
-
+		authService.getAuthentication();
 		return true;
 	}
 

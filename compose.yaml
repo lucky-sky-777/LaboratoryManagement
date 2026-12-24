@@ -1,0 +1,35 @@
+services:
+  backend:
+    build: ./Backend
+    ports:
+      - "127.0.0.1:8080:8080"
+    volumes:
+      - ./Backend/src/main/resources/application.properties:/app/config/application.properties:ro
+    environment:
+      MAIL_USERNAME: ${MAIL_USERNAME:-}
+      MAIL_PASSWORD: ${MAIL_PASSWORD:-}
+      SPRING_MAIL_HOST:
+      SPRING_MAIL_PORT:
+      SPRING_DATASOURCE_URL:
+      SPRING_DATASOURCE_USERNAME:
+      SPRING_DATASOURCE_PASSWORD:
+      JWT_SIGNER_KEY:
+      GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
+      GOOGLE_CLIENT_SECRET: ${GOOGLE_CLIENT_SECRET:-}
+      GOOGLE_REDIRECT_URI: ${GOOGLE_REDIRECT_URI:-}
+      GOOGLE_AUTH_URL: ${GOOGLE_AUTH_URL:-}
+      GOOGLE_TOKEN_URL: ${GOOGLE_TOKEN_URL:-}
+      GOOGLE_USER_INFO_URL: ${GOOGLE_USER_INFO_URL:-}
+      MEZON_CLIENT_ID: ${MEZON_CLIENT_ID:-}
+      MEZON_CLIENT_SECRET: ${MEZON_CLIENT_SECRET:-}
+      MEZON_REDIRECT_URI: ${MEZON_REDIRECT_URI:-}
+      MEZON_AUTH_URL: ${MEZON_AUTH_URL:-}
+      MEZON_TOKEN_URL: ${MEZON_TOKEN_URL:-}
+      MEZON_USER_INFO_URL: ${MEZON_USER_INFO_URL:-}
+
+  frontend:
+    build: ./Frontend
+    ports:
+      - "127.0.0.1:5173:80"
+    depends_on:
+      - backend

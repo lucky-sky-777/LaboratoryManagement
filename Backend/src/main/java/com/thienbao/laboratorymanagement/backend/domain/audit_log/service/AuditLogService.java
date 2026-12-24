@@ -7,7 +7,6 @@ import com.thienbao.laboratorymanagement.backend.domain.audit_log.mapper.AuditLo
 import com.thienbao.laboratorymanagement.backend.domain.audit_log.repository.AuditLogRepository;
 import com.thienbao.laboratorymanagement.backend.domain.auth.internal.entity.User;
 import com.thienbao.laboratorymanagement.backend.domain.laboratory.entity.Laboratory;
-import com.thienbao.laboratorymanagement.backend.domain.laboratory_manager.entity.LaboratoryManager;
 import com.thienbao.laboratorymanagement.backend.domain.laboratory_manager.repository.LaboratoryManagerRepository;
 import com.thienbao.laboratorymanagement.backend.domain.org.entity.Organization;
 import com.thienbao.laboratorymanagement.backend.domain.org.service.OrganizationService;
@@ -109,12 +108,9 @@ public class AuditLogService {
 	}
 
 	private List<Long> getManagedLabIds(Long orgId, Long userId) {
-		return laboratoryManagerRepository
-				.findAllByOrganizationUserUserIdAndLaboratoryOrganizationId(userId, orgId)
-				.stream()
-				.map(LaboratoryManager::getLaboratory)
-				.map(Laboratory::getId)
-				.toList();
+		return List.copyOf(
+				laboratoryManagerRepository.findManagedLaboratoryIdsByUserIdAndOrgId(userId, orgId)
+		);
 	}
 
 }

@@ -19,6 +19,9 @@ public final class UserProviderMapper {
 	};
 
 	public static User.Provider toUserProvider(String userProvider) {
+		if (userProvider == null) {
+			throw new GlobalException(GlobalException.Type.NOT_FOUND, "User provider not found");
+		}
 		User.Provider provider = mappings.getOrDefault(userProvider.toLowerCase(Locale.ROOT), null);
 
 		if (provider == null) {

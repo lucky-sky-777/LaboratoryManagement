@@ -1,4 +1,5 @@
-import { useEffect, useMemo, useState } from "react";
+import { allows, useWorkflowTime, invalidateWorkflow, validCount } from "../utils/workflow";
+import { useMemo, useState } from "react";
 import { SearchField, SegmentedControl, UICard } from "@/components/lg";
 import { EquipmentBorrowApi } from "../api/EquipmentBorrowApi";
 import {
@@ -38,6 +39,7 @@ const STATUS_FILTERS: Array<{
   { value: "PENDING", label: "Chờ duyệt" },
   { value: "APPROVED", label: "Đã duyệt" },
   { value: "HANDED_OVER", label: "Đang mượn" },
+  { value: "EXPIRED", label: "Hết hạn" },
   { value: "OVERDUE", label: "Quá hạn" },
   { value: "RETURNED", label: "Đã trả" },
   { value: "REJECTED", label: "Từ chối" },
@@ -62,12 +64,7 @@ export function OrgBorrowsTab({
   >("ALL");
   const [searchQuery, setSearchQuery] = useState("");
   const [actingId, setActingId] = useState<number | null>(null);
-  const [nowMs, setNowMs] = useState(() => Date.now());
-
-  useEffect(() => {
-    const timer = setInterval(() => setNowMs(Date.now()), 60000);
-    return () => clearInterval(timer);
-  }, []);
+  const nowMs = useWorkflowTime(borrows, onRefresh);
 
   const [rejectTarget, setRejectTarget] =
     useState<EquipmentBorrowResponse | null>(null);
@@ -109,9 +106,11 @@ export function OrgBorrowsTab({
     fn: () => Promise<{ success: boolean; message?: string }>,
     successMsg: string
   ) => {
+    if (actingId !== null) return;
     setActingId(borrowId);
     try {
       const res = await fn();
+      invalidateWorkflow(organizationId);
       if (res.success) {
         onShowToast(successMsg);
         await onRefresh();
@@ -119,6 +118,9 @@ export function OrgBorrowsTab({
         onShowToast(res.message || "Thao tác thất bại.", "error");
       }
     } catch (err: unknown) {
+      if (err && typeof err === "object" && "status" in err && err.status === 409) {
+        await onRefresh();
+      }
       onShowToast(
         err instanceof Error ? err.message : "Thao tác thất bại.",
         "error"
@@ -141,7 +143,7 @@ export function OrgBorrowsTab({
           <Button
             variant="outlined"
             size="sm"
-            disabled={isActing}
+            disabled={actingId !== null || !allows(b, "REJECT", nowMs)}
             onClick={() => {
               setRejectTarget(b);
               setRejectReason("");
@@ -154,7 +156,7 @@ export function OrgBorrowsTab({
             size="sm"
             icon="check"
             loading={isActing}
-            disabled={isActing || isWindowExpired}
+            disabled={actingId !== null || !allows(b, "APPROVE", nowMs)}
             title={
               isWindowExpired ? "Yêu cầu đã qua hạn trả dự kiến" : undefined
             }
@@ -177,10 +179,10 @@ export function OrgBorrowsTab({
           size="sm"
           icon="hand_over"
           loading={isActing}
-          disabled={isActing || isWindowExpired}
+          disabled={actingId !== null || !allows(b, "HAND_OVER", nowMs)}
           title={
             isWindowExpired
-              ? "Yêu cầu đã qua hạn trả dự kiến, vui lòng hủy"
+              ? "Yêu cầu đã qua hạn trả dự kiến"
               : undefined
           }
           onClick={() =>
@@ -196,13 +198,13 @@ export function OrgBorrowsTab({
       )}
 
       {canManage &&
-        (b.status === "HANDED_OVER" || b.status === "OVERDUE") && (
+        allows(b, "RETURN", nowMs) && (
           <Button
             variant="filled"
             size="sm"
             icon="assignment_return"
             loading={isActing}
-            disabled={isActing}
+            disabled={actingId !== null}
             onClick={() => {
               setReturnTarget(b);
               setReturnedStatus("AVAILABLE");
@@ -220,7 +222,7 @@ export function OrgBorrowsTab({
           size="sm"
           icon="close"
           loading={isActing}
-          disabled={isActing}
+          disabled={actingId !== null}
           onClick={() =>
             runAction(
               b.id,
@@ -328,17 +330,8 @@ export function OrgBorrowsTab({
                   {filteredBorrows.map((b) => {
                     const badge = getBorrowStatusMeta(b.status);
                     const isActing = actingId === b.id;
-                    const isCreator = b.creator_user_id === currentUser?.id;
                     const canManage = Boolean(b.can_manage);
-                    const creatorCanCancel =
-                      isCreator &&
-                      (b.status === "PENDING" ||
-                        (b.status === "APPROVED" &&
-                          new Date(b.start_at).getTime() > nowMs));
-                    const canCancel =
-                      creatorCanCancel ||
-                      (canManage &&
-                        (b.status === "PENDING" || b.status === "APPROVED"));
+                    const canCancel = allows(b, "CANCEL", nowMs);
                     const isWindowExpired =
                       new Date(b.end_at).getTime() <= nowMs;
 
@@ -406,6 +399,7 @@ export function OrgBorrowsTab({
                           <Badge tone={badge.tone} icon={badge.icon}>
                             {badge.label}
                           </Badge>
+                          {b.cancel_reason && <span className="text-ui-caption text-ink-2">{b.cancel_reason}</span>}
                         </td>
                         <td data-align="end">
                           {renderBorrowActions(
@@ -428,17 +422,8 @@ export function OrgBorrowsTab({
               {filteredBorrows.map((b) => {
                 const badge = getBorrowStatusMeta(b.status);
                 const isActing = actingId === b.id;
-                const isCreator = b.creator_user_id === currentUser?.id;
                 const canManage = Boolean(b.can_manage);
-                const creatorCanCancel =
-                  isCreator &&
-                  (b.status === "PENDING" ||
-                    (b.status === "APPROVED" &&
-                      new Date(b.start_at).getTime() > nowMs));
-                const canCancel =
-                  creatorCanCancel ||
-                  (canManage &&
-                    (b.status === "PENDING" || b.status === "APPROVED"));
+                const canCancel = allows(b, "CANCEL", nowMs);
                 const isWindowExpired = new Date(b.end_at).getTime() <= nowMs;
 
                 return (
@@ -450,6 +435,7 @@ export function OrgBorrowsTab({
                       <Badge tone={badge.tone} icon={badge.icon}>
                         {badge.label}
                       </Badge>
+                          {b.cancel_reason && <span className="text-ui-caption text-ink-2">{b.cancel_reason}</span>}
                     </div>
                     <div className="flex flex-wrap items-center gap-2 text-ui-caption text-ink-2">
                       <Badge tone="neutral">SL: {b.quantity}</Badge>
@@ -512,9 +498,10 @@ export function OrgBorrowsTab({
             </Button>
             <Button
               variant="danger"
+              disabled={!rejectReason.trim() || actingId !== null || !rejectTarget || !allows(rejectTarget, "REJECT", nowMs)}
               loading={rejectTarget !== null && actingId === rejectTarget.id}
               onClick={async () => {
-                if (!rejectTarget) return;
+                if (!rejectTarget || !rejectReason.trim()) return;
                 const id = rejectTarget.id;
                 setRejectTarget(null);
                 await runAction(
@@ -523,7 +510,7 @@ export function OrgBorrowsTab({
                     EquipmentBorrowApi.reject(
                       organizationId,
                       id,
-                      rejectReason.trim() || undefined
+                      rejectReason.trim()
                     ),
                   "Đã từ chối yêu cầu mượn thiết bị."
                 );
@@ -535,7 +522,7 @@ export function OrgBorrowsTab({
         }
       >
         <TextField
-          label="Lý do từ chối (tùy chọn)"
+          label="Lý do từ chối (bắt buộc)"
           multiline
           rows={3}
           value={rejectReason}
@@ -557,12 +544,12 @@ export function OrgBorrowsTab({
         footer={(() => {
           const isQuantityBorrow =
             returnTarget?.equipment_tracking_type === "QUANTITY";
-          const mQty = Math.max(0, Math.floor(Number(returnMaintQty) || 0));
-          const bQty = Math.max(0, Math.floor(Number(returnBrokenQty) || 0));
+          const mQty = Number(returnMaintQty);
+          const bQty = Number(returnBrokenQty);
           const invalidBreakdown =
             isQuantityBorrow &&
             returnTarget !== null &&
-            mQty + bQty > returnTarget.quantity;
+            (!validCount(returnMaintQty) || !validCount(returnBrokenQty) || mQty + bQty > returnTarget.quantity);
 
           return (
             <>
@@ -572,7 +559,7 @@ export function OrgBorrowsTab({
               <Button
                 variant="filled"
                 icon="check"
-                disabled={invalidBreakdown}
+                disabled={invalidBreakdown || actingId !== null}
                 loading={returnTarget !== null && actingId === returnTarget.id}
                 onClick={async () => {
                   if (!returnTarget) return;
@@ -617,16 +604,10 @@ export function OrgBorrowsTab({
           </p>
           {returnTarget?.equipment_tracking_type === "QUANTITY" ? (
             (() => {
-              const mQty = Math.max(
-                0,
-                Math.floor(Number(returnMaintQty) || 0)
-              );
-              const bQty = Math.max(
-                0,
-                Math.floor(Number(returnBrokenQty) || 0)
-              );
+              const mQty = Number(returnMaintQty);
+              const bQty = Number(returnBrokenQty);
               const goodQty = Math.max(0, returnTarget.quantity - mQty - bQty);
-              const invalid = mQty + bQty > returnTarget.quantity;
+              const invalid = (!validCount(returnMaintQty) || !validCount(returnBrokenQty) || mQty + bQty > returnTarget.quantity);
 
               return (
                 <div className="space-y-3 rounded-ui-control bg-canvas-subtle p-3">
@@ -650,7 +631,7 @@ export function OrgBorrowsTab({
                   </div>
                   {invalid ? (
                     <p className="text-ui-callout text-danger-text">
-                      Tổng số bảo trì và hư hỏng không được vượt quá{" "}
+                      Nhập số nguyên không âm, tổng không vượt quá{" "}
                       {returnTarget.quantity}.
                     </p>
                   ) : (

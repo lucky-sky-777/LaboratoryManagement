@@ -101,7 +101,12 @@ export function OrganizationLabsTab({
     await onRefresh();
   };
 
-  const handleToggleStatus = async (lab: LaboratoryResponse) => {
+  const [toSuspend, setToSuspend] = useState<LaboratoryResponse | null>(null);
+  const handleToggleStatus = async (lab: LaboratoryResponse, confirmed = false) => {
+    if (lab.status === "ACTIVE" && !confirmed) {
+      setToSuspend(lab);
+      return;
+    }
     const nextStatus: LaboratoryStatus =
       lab.status === "ACTIVE" ? "INACTIVE" : "ACTIVE";
     setTogglingId(lab.id);
@@ -126,6 +131,7 @@ export function OrganizationLabsTab({
         err instanceof Error ? err.message : "Cập nhật trạng thái thất bại.";
       onShowToast(msg, "error");
     } finally {
+      setToSuspend(null);
       setTogglingId(null);
     }
   };
@@ -594,6 +600,17 @@ export function OrganizationLabsTab({
           onShowToast={onShowToast}
         />
       )}
+
+      <ConfirmDialog
+        isOpen={Boolean(toSuspend)}
+        onClose={() => setToSuspend(null)}
+        onConfirm={() => { if (toSuspend) void handleToggleStatus(toSuspend, true); }}
+        title="Tạm ngưng phòng thí nghiệm"
+        description="Các phiếu đặt phòng và mượn thiết bị chưa nhận sẽ bị hủy. Người đang sử dụng vẫn có thể trả phòng và thiết bị."
+        confirmLabel="Tạm ngưng"
+        tone="danger"
+        loading={togglingId !== null}
+      />
 
       <ConfirmDialog
         isOpen={Boolean(labToDelete)}

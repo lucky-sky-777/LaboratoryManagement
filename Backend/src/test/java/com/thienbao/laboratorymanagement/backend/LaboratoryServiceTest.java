@@ -68,6 +68,7 @@ class LaboratoryServiceTest {
 		laboratoryMapper = Mappers.getMapper(LaboratoryMapper.class);
 		laboratoryManagerMapper = Mappers.getMapper(LaboratoryManagerMapper.class);
 		laboratoryService = new LaboratoryService(
+				org.mockito.Mockito.mock(com.thienbao.laboratorymanagement.backend.domain.workflow.WorkflowGuard.class),
 				laboratoryRepository,
 				laboratoryManagerRepository,
 				organizationService,
@@ -245,7 +246,13 @@ class LaboratoryServiceTest {
 				.createdAt(Instant.now())
 				.build();
 
-		when(organizationUserService.isManager(10L, 1L)).thenReturn(true);
+		OrganizationUser ownerMembership = OrganizationUser.builder()
+				.id(10L)
+				.organization(organization)
+				.user(manager)
+				.role(OrganizationUser.Role.OWNER)
+				.build();
+		when(organizationUserService.findMember(10L, 1L)).thenReturn(Optional.of(ownerMembership));
 		when(laboratoryRepository.findByIdAndOrganizationId(101L, 10L)).thenReturn(Optional.of(existing));
 		when(laboratoryRepository.existsByOrganizationIdAndNameIgnoreCaseAndIdNot(10L, "New Lab", 101L))
 				.thenReturn(false);
@@ -288,7 +295,13 @@ class LaboratoryServiceTest {
 				.createdAt(Instant.now())
 				.build();
 
-		when(organizationUserService.isManager(10L, 1L)).thenReturn(true);
+		OrganizationUser ownerMembership = OrganizationUser.builder()
+				.id(10L)
+				.organization(organization)
+				.user(manager)
+				.role(OrganizationUser.Role.OWNER)
+				.build();
+		when(organizationUserService.findMember(10L, 1L)).thenReturn(Optional.of(ownerMembership));
 		when(laboratoryRepository.findByIdAndOrganizationId(101L, 10L)).thenReturn(Optional.of(existing));
 		when(laboratoryRepository.save(any(Laboratory.class))).thenAnswer(inv -> inv.getArgument(0));
 
@@ -347,9 +360,7 @@ class LaboratoryServiceTest {
 				.role(OrganizationUser.Role.LABORATORY_MANAGER)
 				.build();
 
-		when(organizationUserService.isManager(10L, 2L)).thenReturn(false);
-		when(organizationUserService.isUserInOrganization(10L, 2L)).thenReturn(true);
-		when(organizationUserService.getMemberOrThrow(10L, 2L)).thenReturn(labManagerMembership);
+		when(organizationUserService.findMember(10L, 2L)).thenReturn(Optional.of(labManagerMembership));
 		when(laboratoryManagerRepository.existsByLaboratoryIdAndOrganizationUserUserId(101L, 2L)).thenReturn(true);
 		when(laboratoryRepository.findByIdAndOrganizationId(101L, 10L)).thenReturn(Optional.of(existing));
 		when(laboratoryRepository.save(any(Laboratory.class))).thenAnswer(inv -> inv.getArgument(0));

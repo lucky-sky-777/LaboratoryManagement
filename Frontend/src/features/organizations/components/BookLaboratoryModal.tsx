@@ -1,4 +1,6 @@
+import { conflicts, invalidateWorkflow, useWorkflowTime } from "../utils/workflow";
 import { useEffect, useMemo, useState } from "react";
+import { isAbortError } from "@/lib/queryCache";
 import { LaboratoryBookingApi } from "../api/LaboratoryBookingApi";
 import {
   getBookingStatusMeta,
@@ -64,6 +66,9 @@ export function BookLaboratoryModal({
     const d = new Date(Date.now() + 2 * 60 * 60 * 1000);
     return toLocalDateTimeInput(d);
   });
+  const [loadedLab, setLoadedLab] = useState<number>();
+  const [scheduleError, setScheduleError] = useState(false);
+  const [retry, setRetry] = useState(0);
   const [schedule, setSchedule] = useState<LaboratoryBookingResponse[]>([]);
   const [loadingSchedule, setLoadingSchedule] = useState(false);
   const [loading, setLoading] = useState(false);
@@ -73,33 +78,45 @@ export function BookLaboratoryModal({
 
   useEffect(() => {
     if (!isOpen || !targetLabId) return;
-    let active = true;
+    const controller = new AbortController();
     Promise.resolve().then(() => {
-      if (!active) return;
+      if (controller.signal.aborted) return;
       setLoadingSchedule(true);
-      LaboratoryBookingApi.getLaboratorySchedule(organizationId, targetLabId)
+      setScheduleError(false);
+      setSchedule([]);
+      LaboratoryBookingApi.getLaboratorySchedule(
+        organizationId,
+        targetLabId,
+        controller.signal
+      )
         .then((res) => {
-          if (!active) return;
+          if (controller.signal.aborted) return;
           if (res.success && res.data) {
             setSchedule(res.data);
+            setLoadedLab(targetLabId);
           } else {
-            setSchedule([]);
+            setScheduleError(true);
           }
         })
-        .catch(() => {
-          if (active) setSchedule([]);
+        .catch((err: unknown) => {
+          if (isAbortError(err) || controller.signal.aborted) return;
+          setScheduleError(true);
         })
         .finally(() => {
-          if (active) setLoadingSchedule(false);
+          if (!controller.signal.aborted) setLoadingSchedule(false);
         });
     });
 
     return () => {
-      active = false;
+      controller.abort();
     };
-  }, [isOpen, organizationId, targetLabId]);
+  }, [isOpen, organizationId, targetLabId, retry]);
 
   const isLabActive = targetLab?.status === "ACTIVE";
+
+  const ready = !loadingSchedule && !scheduleError && loadedLab === targetLabId;
+  const now = useWorkflowTime(schedule, () => setRetry(v => v + 1));
+  const overlap = ready && conflicts(schedule, Date.parse(startAt), Date.parse(endAt), now);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -135,6 +152,11 @@ export function BookLaboratoryModal({
       return;
     }
 
+    if (loading || !ready) return;
+    if (conflicts(schedule, startDate.getTime(), endDate.getTime(), nowMs)) {
+      setError("Khung giờ trùng lịch hoặc phòng chưa được trả.");
+      return;
+    }
     setLoading(true);
     try {
       const res = await LaboratoryBookingApi.create(
@@ -149,12 +171,14 @@ export function BookLaboratoryModal({
         onShowToast(
           `Đã gửi yêu cầu đăng ký mượn phòng "${targetLab.name}" thành công!`
         );
+        invalidateWorkflow(organizationId);
         await onCreated();
         onClose();
       } else {
         setError(res.message || "Gửi yêu cầu đăng ký phòng thất bại.");
       }
     } catch (err: unknown) {
+      setRetry(v => v + 1);
       setError(
         err instanceof Error
           ? err.message
@@ -184,7 +208,7 @@ export function BookLaboratoryModal({
             form="book-laboratory-form"
             icon="send"
             loading={loading}
-            disabled={!targetLab || !isLabActive}
+            disabled={loading || !targetLab || !isLabActive || !ready || overlap}
           >
             Gửi yêu cầu mượn phòng
           </Button>
@@ -280,7 +304,10 @@ export function BookLaboratoryModal({
                 <Spinner size="sm" className="text-accent-strong" />
               )}
             </div>
-            {!loadingSchedule && schedule.length === 0 ? (
+            {overlap && <p role="alert" className="text-ui-callout text-danger-text">Khung giờ trùng lịch hoặc phòng chưa được trả.</p>}
+            {scheduleError ? <div role="alert">Không tải được lịch phòng.{" "}
+              <Button type="button" variant="text" onClick={() => setRetry(v => v + 1)}>Thử lại</Button></div>
+              : ready && schedule.length === 0 ? (
               <p className="text-ui-caption text-ink-2">
                 Phòng hiện chưa có lịch giữ chỗ sắp tới.
               </p>

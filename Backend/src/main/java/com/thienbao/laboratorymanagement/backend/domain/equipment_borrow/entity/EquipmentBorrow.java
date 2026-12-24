@@ -70,6 +70,9 @@ public class EquipmentBorrow {
 	@Column(name = "reject_reason", nullable = true)
 	String rejectReason;
 
+	@Column(name = "cancel_reason")
+	String cancelReason;
+
 	@Column(name = "handed_over_at", nullable = true)
 	Instant handedOverAt;
 
@@ -86,7 +89,8 @@ public class EquipmentBorrow {
 		CANCELLED,
 		HANDED_OVER,
 		RETURNED,
-		OVERDUE
+		OVERDUE,
+		EXPIRED
 	}
 
 	@PrePersist

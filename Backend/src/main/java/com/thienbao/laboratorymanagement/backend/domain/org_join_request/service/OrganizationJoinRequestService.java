@@ -147,7 +147,8 @@ public class OrganizationJoinRequestService {
 		User actor = userService.findByIdOrThrow(currentUserId);
 
 		// If creator is not already a member, add to organization
-		if (!organizationUserService.isUserInOrganization(request.getOrganization().getId(), request.getCreator().getId())) {
+		if (request.getCreator() != null
+				&& !organizationUserService.isUserInOrganization(request.getOrganization().getId(), request.getCreator().getId())) {
 			organizationUserService.createMember(
 					request.getOrganization(),
 					request.getCreator(),
@@ -198,7 +199,7 @@ public class OrganizationJoinRequestService {
 			);
 		}
 
-		if (!request.getCreator().getId().equals(currentUserId)) {
+		if (request.getCreator() == null || !request.getCreator().getId().equals(currentUserId)) {
 			throw new GlobalException(
 					GlobalException.Type.FORBIDDEN,
 					"You can only cancel your own join requests"

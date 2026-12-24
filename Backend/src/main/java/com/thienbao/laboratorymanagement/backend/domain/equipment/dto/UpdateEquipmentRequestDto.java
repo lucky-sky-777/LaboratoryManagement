@@ -1,5 +1,7 @@
 package com.thienbao.laboratorymanagement.backend.domain.equipment.dto;
 
+import com.thienbao.laboratorymanagement.backend.domain.workflow.CountDeserializer;
+import tools.jackson.databind.annotation.JsonDeserialize;
 import com.fasterxml.jackson.annotation.JsonProperty;
 import com.thienbao.laboratorymanagement.backend.common.annotation.DTO;
 import com.thienbao.laboratorymanagement.backend.domain.equipment.entity.Equipment;
@@ -33,12 +35,15 @@ public class UpdateEquipmentRequestDto {
 	String description;
 
 	@JsonProperty("quantity")
+	@JsonDeserialize(using = CountDeserializer.class)
 	Integer quantity;
 
 	@JsonProperty("maintenance_quantity")
+	@JsonDeserialize(using = CountDeserializer.class)
 	Integer maintenanceQuantity;
 
 	@JsonProperty("broken_quantity")
+	@JsonDeserialize(using = CountDeserializer.class)
 	Integer brokenQuantity;
 
 	@JsonProperty("status")

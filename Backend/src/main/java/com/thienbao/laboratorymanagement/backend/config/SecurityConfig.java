@@ -92,7 +92,7 @@ public class SecurityConfig {
 						.requestMatchers(HttpMethod.POST, "/api/auth/refresh").permitAll()
 
 						.requestMatchers(HttpMethod.GET, "/api/auth/user").authenticated()
-						.requestMatchers(HttpMethod.GET, "/api/auth/state").authenticated()
+						.requestMatchers(HttpMethod.POST, "/api/auth/validate").authenticated()
 
 						/// OAuthController
 
@@ -108,13 +108,7 @@ public class SecurityConfig {
 						/// Public
 
 						.requestMatchers("/api/public/**").permitAll()
-
-						// test
-						.requestMatchers("/**").permitAll()
-						//.requestMatchers("/api/documents/**").permitAll()
-
-						// actuator
-						.requestMatchers("/actuator/**").permitAll()
+						.requestMatchers(HttpMethod.GET, "/api/organizations/public").permitAll()
 
 						.anyRequest().authenticated()
 				);

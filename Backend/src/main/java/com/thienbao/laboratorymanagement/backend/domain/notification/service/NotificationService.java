@@ -13,7 +13,9 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.Collection;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 
 @FieldDefaults(level = AccessLevel.PRIVATE, makeFinal = true)
 @RequiredArgsConstructor
@@ -37,8 +39,16 @@ public class NotificationService {
 		if (users == null || users.isEmpty()) {
 			return;
 		}
-		List<Notification> batch = users.stream()
-				.distinct()
+		Map<Long, User> uniqueUsers = new LinkedHashMap<>();
+		for (User user : users) {
+			if (user != null && user.getId() != null) {
+				uniqueUsers.putIfAbsent(user.getId(), user);
+			}
+		}
+		if (uniqueUsers.isEmpty()) {
+			return;
+		}
+		List<Notification> batch = uniqueUsers.values().stream()
 				.map(u -> Notification.create(u, type, content, refType, refId))
 				.toList();
 		notificationRepository.saveAll(batch);

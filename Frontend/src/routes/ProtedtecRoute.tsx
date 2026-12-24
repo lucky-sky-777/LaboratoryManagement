@@ -1,7 +1,7 @@
 import React from "react";
 import { Navigate, Outlet, useLocation } from "react-router";
 import { UICard } from "@/components/lg";
-import { ACCESS_TOKEN, REFRESH_TOKEN } from "../constants/StorageKey";
+import { tokenStorage } from "../utils/TokenStorage";
 import { useAuth } from "../features/auth/context/AuthContext";
 import { Icon, Spinner } from "../components/ui";
 
@@ -9,9 +9,7 @@ export const ProtectedRoute: React.FC<{ children?: React.ReactNode }> = ({ child
   const { isInitializing } = useAuth();
   const location = useLocation();
 
-  const hasAnyToken =
-    Boolean(localStorage.getItem(ACCESS_TOKEN)) ||
-    Boolean(localStorage.getItem(REFRESH_TOKEN));
+  const hasAnyToken = tokenStorage.hasTokens();
 
   // Khi truy cập bất cứ trang nào, nếu localStorage không có lưu token nào -> về trang đăng nhập
   if (!hasAnyToken) {

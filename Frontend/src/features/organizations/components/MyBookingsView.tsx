@@ -1,4 +1,5 @@
-import { useEffect, useMemo, useState } from "react";
+import { allows, useWorkflowTime, invalidateWorkflow } from "../utils/workflow";
+import { useMemo, useState } from "react";
 import { SearchField, SegmentedControl, UICard } from "@/components/lg";
 import { LaboratoryBookingApi } from "../api/LaboratoryBookingApi";
 import {
@@ -53,12 +54,9 @@ export function MyBookingsView({
   >("ALL");
   const [searchQuery, setSearchQuery] = useState("");
   const [cancellingId, setCancellingId] = useState<number | null>(null);
-  const [nowMs, setNowMs] = useState(() => Date.now());
+  const nowMs = useWorkflowTime(bookings, onRefresh);
 
-  useEffect(() => {
-    const timer = setInterval(() => setNowMs(Date.now()), 60000);
-    return () => clearInterval(timer);
-  }, []);
+
 
   const filteredBookings = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
@@ -82,6 +80,7 @@ export function MyBookingsView({
           `Đã hủy yêu cầu mượn phòng "${b.laboratory_name}".`,
           "info"
         );
+        invalidateWorkflow(b.organization_id);
         await onRefresh();
       } else {
         onShowToast(res.message || "Hủy yêu cầu thất bại.", "error");
@@ -186,10 +185,7 @@ export function MyBookingsView({
                   <tbody>
                     {filteredBookings.map((b) => {
                       const badge = getBookingStatusMeta(b.status);
-                      const canCancel =
-                        b.status === "PENDING" ||
-                        (b.status === "APPROVED" &&
-                          new Date(b.start_at).getTime() > nowMs);
+                      const canCancel = allows(b, "CANCEL", nowMs);
 
                       return (
                         <tr key={b.id}>
@@ -236,6 +232,8 @@ export function MyBookingsView({
                             <Badge tone={badge.tone} icon={badge.icon}>
                               {badge.label}
                             </Badge>
+                          {b.cancel_reason && <span className="text-ui-caption text-ink-2">{b.cancel_reason}</span>}
+                          {b.status === "IN_USE" && Date.parse(b.end_at) <= nowMs && <Badge tone="danger">Quá giờ trả phòng</Badge>}
                           </td>
                           <td data-align="end">
                             <div className="inline-flex items-center gap-1.5">
@@ -271,10 +269,7 @@ export function MyBookingsView({
               <div className="divide-y divide-hairline md:hidden">
                 {filteredBookings.map((b) => {
                   const badge = getBookingStatusMeta(b.status);
-                  const canCancel =
-                    b.status === "PENDING" ||
-                    (b.status === "APPROVED" &&
-                      new Date(b.start_at).getTime() > nowMs);
+                  const canCancel = allows(b, "CANCEL", nowMs);
 
                   return (
                     <div key={b.id} className="space-y-2.5 p-card-ui">
@@ -285,6 +280,8 @@ export function MyBookingsView({
                         <Badge tone={badge.tone} icon={badge.icon}>
                           {badge.label}
                         </Badge>
+                          {b.cancel_reason && <span className="text-ui-caption text-ink-2">{b.cancel_reason}</span>}
+                          {b.status === "IN_USE" && Date.parse(b.end_at) <= nowMs && <Badge tone="danger">Quá giờ trả phòng</Badge>}
                       </div>
                       <div className="flex flex-wrap items-center gap-2 text-ui-callout text-ink-2">
                         <span>{b.organization_name}</span>

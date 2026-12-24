@@ -1,5 +1,6 @@
 import { ACCESS_TOKEN, REFRESH_TOKEN } from "../../constants/StorageKey";
-import { AuthApi } from "../../features/auth/api/AuthApi";
+import type { ResponseDTO } from "../../dto/ResponseDTO";
+import type { SignInResponse } from "../../features/auth/types/AuthType";
 import { HttpError } from "./HttpError";
 import { HttpMethod } from "./HttpMethod";
 
@@ -43,14 +44,14 @@ function isJwtExpiredOrExpiringSoon(
 ): boolean {
   try {
     const parts = token.split(".");
-    if (parts.length !== 3) return false;
+    if (parts.length !== 3) return true;
     const base64 = parts[1].replace(/-/g, "+").replace(/_/g, "/");
     const padded = base64.padEnd(Math.ceil(base64.length / 4) * 4, "=");
     const payload = JSON.parse(atob(padded)) as { exp?: unknown };
-    if (typeof payload.exp !== "number") return false;
+    if (typeof payload.exp !== "number") return true;
     return Date.now() >= payload.exp * 1000 - bufferMs;
   } catch {
-    return false;
+    return true;
   }
 }
 
@@ -64,7 +65,7 @@ async function withRefreshLock<T>(fn: () => Promise<T>): Promise<T> {
 export class HttpService {
   private static refreshPromise: Promise<RefreshOutcome> | null = null;
 
-  private static async performRefresh(): Promise<RefreshOutcome> {
+  private static async performRefresh(sentAccessToken?: string | null): Promise<RefreshOutcome> {
     const initialRefreshToken = localStorage.getItem(REFRESH_TOKEN);
     if (!initialRefreshToken) {
       return "invalid";
@@ -78,9 +79,13 @@ export class HttpService {
         return "invalid";
       }
 
-      // Another tab already rotated the tokens while we waited on the lock.
+      // Another request/tab already rotated the tokens while we waited or while in flight.
+      const accessChanged = Boolean(
+        sentAccessToken && latestAccessToken && latestAccessToken !== sentAccessToken
+      );
+      const refreshChanged = latestRefreshToken !== initialRefreshToken;
       if (
-        latestRefreshToken !== initialRefreshToken &&
+        (accessChanged || refreshChanged) &&
         latestAccessToken &&
         !isJwtExpiredOrExpiringSoon(latestAccessToken, 5_000)
       ) {
@@ -88,7 +93,16 @@ export class HttpService {
       }
 
       try {
-        const response = await AuthApi.refresh(latestRefreshToken);
+        const response = await this.request<ResponseDTO<SignInResponse>>(
+          HttpMethod.POST,
+          AUTH_REFRESH_PATH,
+          {
+            skipAuth: true,
+            headers: {
+              "X-Refresh-Token": latestRefreshToken,
+            },
+          }
+        );
         if (!response.success || !response.data?.access_token) {
           return "invalid";
         }
@@ -110,9 +124,9 @@ export class HttpService {
     });
   }
 
-  private static async ensureRefreshed(): Promise<RefreshOutcome> {
+  private static async ensureRefreshed(sentAccessToken?: string | null): Promise<RefreshOutcome> {
     if (!this.refreshPromise) {
-      this.refreshPromise = this.performRefresh().finally(() => {
+      this.refreshPromise = this.performRefresh(sentAccessToken).finally(() => {
         this.refreshPromise = null;
       });
     }
@@ -183,10 +197,11 @@ export class HttpService {
 
     const requestHeaders = new Headers(headers);
 
+    let sentAccessToken: string | null = null;
     if (!isAuthPublic) {
-      const accessToken = localStorage.getItem(ACCESS_TOKEN);
-      if (accessToken) {
-        requestHeaders.set("Authorization", `Bearer ${accessToken}`);
+      sentAccessToken = localStorage.getItem(ACCESS_TOKEN);
+      if (sentAccessToken) {
+        requestHeaders.set("Authorization", `Bearer ${sentAccessToken}`);
       }
     }
 
@@ -212,28 +227,50 @@ export class HttpService {
       body: requestBody,
     });
 
-    if (response.status === 401 && !_retry && !isAuthPublic) {
-      const outcome = await this.ensureRefreshed();
-
-      if (outcome === "refreshed") {
-        return this.request<T>(method, path, {
-          ...options,
-          _retry: true,
-        });
-      }
-
-      if (outcome === "invalid") {
+    if (response.status === 401 && !isAuthPublic) {
+      if (_retry) {
         this.forceLogout();
+      } else {
+        const outcome = await this.ensureRefreshed(sentAccessToken);
+
+        if (outcome === "refreshed") {
+          return this.request<T>(method, path, {
+            ...options,
+            _retry: true,
+          });
+        }
+
+        if (outcome === "invalid") {
+          this.forceLogout();
+        }
       }
     }
 
     const contentType = response.headers.get("content-type") ?? "";
 
-    let data = null;
+    let data: unknown = null;
 
     if (response.status !== 204) {
       if (contentType.includes("application/json")) {
-        data = await response.json();
+        const rawText = await response.text();
+        if (rawText) {
+          try {
+            data = JSON.parse(rawText);
+          } catch {
+            if (!response.ok) {
+              throw new HttpError(
+                response.status,
+                `HTTP ${response.status}: ${response.statusText}`,
+                rawText
+              );
+            }
+            throw new HttpError(
+              response.status,
+              "Invalid JSON response from server",
+              rawText
+            );
+          }
+        }
       } else {
         data = await response.text();
       }

@@ -25,11 +25,12 @@ export class OrganizationInviteApi {
    */
   public static async getByOrganization(
     orgId: number,
-    status?: InviteStatus
+    status?: InviteStatus,
+    signal?: AbortSignal
   ): Promise<ResponseDTO<OrganizationInviteResponse[]>> {
     return HttpService.get<ResponseDTO<OrganizationInviteResponse[]>>(
       `/api/organizations/${orgId}/invites`,
-      { params: status ? { status } : undefined }
+      { params: status ? { status } : undefined, signal }
     );
   }
 
@@ -37,11 +38,12 @@ export class OrganizationInviteApi {
    * Lấy danh sách lời mời tham gia tổ chức mà người dùng hiện tại nhận được
    */
   public static async getMyInvites(
-    status?: InviteStatus
+    status?: InviteStatus,
+    signal?: AbortSignal
   ): Promise<ResponseDTO<OrganizationInviteResponse[]>> {
     return HttpService.get<ResponseDTO<OrganizationInviteResponse[]>>(
       "/api/organizations/invites/my",
-      { params: status ? { status } : undefined }
+      { params: status ? { status } : undefined, signal }
     );
   }
 

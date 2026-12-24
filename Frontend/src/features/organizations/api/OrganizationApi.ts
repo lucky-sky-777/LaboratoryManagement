@@ -3,6 +3,7 @@ import { HttpService } from "../../../services/http/HttpService";
 import type {
   CreateOrganizationRequest,
   OrganizationResponse,
+  OrganizationSummaryResponse,
   Page,
   UpdateOrganizationRequest,
 } from "../types/OrganizationType";
@@ -24,10 +25,25 @@ export class OrganizationApi {
    * Lấy thông tin tổ chức theo ID
    */
   public static async getById(
-    id: number
+    id: number,
+    signal?: AbortSignal
   ): Promise<ResponseDTO<OrganizationResponse>> {
     return HttpService.get<ResponseDTO<OrganizationResponse>>(
-      `/api/organizations/${id}`
+      `/api/organizations/${id}`,
+      { signal }
+    );
+  }
+
+  /**
+   * Lấy tóm tắt số liệu tổng quan của một tổ chức
+   */
+  public static async getSummary(
+    id: number,
+    signal?: AbortSignal
+  ): Promise<ResponseDTO<OrganizationSummaryResponse>> {
+    return HttpService.get<ResponseDTO<OrganizationSummaryResponse>>(
+      `/api/organizations/${id}/summary`,
+      { signal }
     );
   }
 

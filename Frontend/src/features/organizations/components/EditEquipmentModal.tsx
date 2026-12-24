@@ -1,3 +1,4 @@
+import { validCount } from "../utils/workflow";
 import { useMemo, useState } from "react";
 import { EquipmentApi } from "../api/EquipmentApi";
 import type {
@@ -56,17 +57,9 @@ export function EditEquipmentModal({
   const isIndividual = equipment.tracking_type === "INDIVIDUAL";
   const individualHeld = isIndividual && equipment.borrowed_quantity > 0;
 
-  const parsedTotalQty = isIndividual
-    ? 1
-    : Math.max(0, Number.isNaN(Number(quantity)) ? 0 : Math.floor(Number(quantity)));
-  const parsedMaintQty = Math.max(
-    0,
-    Number.isNaN(Number(maintenanceQty)) ? 0 : Math.floor(Number(maintenanceQty))
-  );
-  const parsedBrokenQty = Math.max(
-    0,
-    Number.isNaN(Number(brokenQty)) ? 0 : Math.floor(Number(brokenQty))
-  );
+  const parsedTotalQty = isIndividual ? 1 : Number(quantity);
+  const parsedMaintQty = Number(maintenanceQty);
+  const parsedBrokenQty = Number(brokenQty);
   const calculatedAvailableQty = Math.max(
     0,
     parsedTotalQty -
@@ -88,6 +81,10 @@ export function EditEquipmentModal({
     }
 
     if (!isIndividual) {
+      if (![quantity, maintenanceQty, brokenQty].every(validCount)) {
+        setError("Số lượng phải là số nguyên không âm.");
+        return;
+      }
       if (parsedTotalQty < equipment.borrowed_quantity) {
         setError(
           `Tổng số lượng không được nhỏ hơn số lượng đang được mượn (${equipment.borrowed_quantity}).`
@@ -359,6 +356,9 @@ export function EditEquipmentModal({
             <span>{error}</span>
           </div>
         )}
+        <p className="text-ui-caption text-ink-2">
+          Nếu giảm số thiết bị dùng được, hệ thống sẽ hủy các phiếu chưa nhận không còn đủ số lượng.
+        </p>
       </form>
     </Modal>
   );

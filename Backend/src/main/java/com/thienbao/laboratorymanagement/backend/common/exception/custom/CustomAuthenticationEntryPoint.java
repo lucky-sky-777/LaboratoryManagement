@@ -16,16 +16,16 @@ import java.io.IOException;
 @Component
 public class CustomAuthenticationEntryPoint implements AuthenticationEntryPoint {
 
+	private static final ObjectMapper OBJECT_MAPPER = JsonMapper.builder()
+			.addModule(new JavaTimeModule())
+			.build();
+
 	@Override
 	public void commence(
 			@NonNull HttpServletRequest httpServletRequest,
 			@NonNull HttpServletResponse httpServletResponse,
 			@NonNull AuthenticationException authenticationException
 	) throws IOException {
-		ObjectMapper objectMapper = JsonMapper.builder()
-				.addModule(new JavaTimeModule())
-				.build();
-
 		httpServletResponse.setStatus(HttpServletResponse.SC_UNAUTHORIZED);
 		httpServletResponse.setContentType("application/json;charset=UTF-8");
 		httpServletResponse.setCharacterEncoding("UTF-8");
@@ -35,7 +35,7 @@ public class CustomAuthenticationEntryPoint implements AuthenticationEntryPoint 
 				authenticationException.getMessage()
 		);
 
-		httpServletResponse.getWriter().write(objectMapper.writeValueAsString(responseDTO));
+		httpServletResponse.getWriter().write(OBJECT_MAPPER.writeValueAsString(responseDTO));
 	}
 
 }

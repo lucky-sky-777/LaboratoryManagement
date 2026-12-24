@@ -73,9 +73,10 @@ function ProfileForms({ user, updateUser, onShowToast }: ProfileFormsProps) {
         onShowToast("Cập nhật thông tin tài khoản thành công!");
       }
     } catch (err: unknown) {
-      const error = err as { message?: string };
       onShowToast(
-        error?.message || "Không thể cập nhật thông tin tài khoản",
+        err instanceof Error
+          ? err.message
+          : "Không thể cập nhật thông tin tài khoản",
         "error"
       );
     } finally {
@@ -102,8 +103,10 @@ function ProfileForms({ user, updateUser, onShowToast }: ProfileFormsProps) {
         "Mã xác thực đã được gửi! Vui lòng kiểm tra email của bạn."
       );
     } catch (err: unknown) {
-      const error = err as { message?: string };
-      onShowToast(error?.message || "Không thể gửi mã xác thực", "error");
+      onShowToast(
+        err instanceof Error ? err.message : "Không thể gửi mã xác thực",
+        "error"
+      );
     } finally {
       setIsSendingCode(false);
     }
@@ -126,9 +129,10 @@ function ProfileForms({ user, updateUser, onShowToast }: ProfileFormsProps) {
         setOtpCode("");
       }
     } catch (err: unknown) {
-      const error = err as { message?: string };
       onShowToast(
-        error?.message || "Mã xác thực không hợp lệ hoặc đã hết hạn",
+        err instanceof Error
+          ? err.message
+          : "Mã xác thực không hợp lệ hoặc đã hết hạn",
         "error"
       );
     } finally {
@@ -161,8 +165,9 @@ function ProfileForms({ user, updateUser, onShowToast }: ProfileFormsProps) {
       setConfirmPassword("");
       onShowToast("Đổi mật khẩu thành công!");
     } catch (err: unknown) {
-      const error = err as { message?: string };
-      setPasswordError(error?.message || "Không thể đổi mật khẩu");
+      setPasswordError(
+        err instanceof Error ? err.message : "Không thể đổi mật khẩu"
+      );
     } finally {
       setIsChangingPassword(false);
     }

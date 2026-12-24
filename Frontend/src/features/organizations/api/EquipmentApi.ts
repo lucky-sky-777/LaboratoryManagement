@@ -15,37 +15,44 @@ export class EquipmentApi {
       category_id?: number;
       status?: EquipmentStatus;
       keyword?: string;
-    }
+    },
+    signal?: AbortSignal
   ): Promise<ResponseDTO<EquipmentResponse[]>> {
     return HttpService.get<ResponseDTO<EquipmentResponse[]>>(
       `/api/organizations/${orgId}/equipments`,
-      { params: filters }
+      { params: filters, signal }
     );
   }
 
   public static async getById(
     orgId: number,
-    equipmentId: number
+    equipmentId: number,
+    signal?: AbortSignal
   ): Promise<ResponseDTO<EquipmentResponse>> {
     return HttpService.get<ResponseDTO<EquipmentResponse>>(
-      `/api/organizations/${orgId}/equipments/${equipmentId}`
+      `/api/organizations/${orgId}/equipments/${equipmentId}`,
+      { signal }
     );
   }
 
   public static async getByQrCode(
     orgId: number,
-    qrCode: string
+    qrCode: string,
+    signal?: AbortSignal
   ): Promise<ResponseDTO<EquipmentResponse>> {
     return HttpService.get<ResponseDTO<EquipmentResponse>>(
-      `/api/organizations/${orgId}/equipments/qr/${encodeURIComponent(qrCode)}`
+      `/api/organizations/${orgId}/equipments/qr/${encodeURIComponent(qrCode)}`,
+      { signal }
     );
   }
 
   public static async getByQrCodeGlobal(
-    qrCode: string
+    qrCode: string,
+    signal?: AbortSignal
   ): Promise<ResponseDTO<EquipmentResponse>> {
     return HttpService.get<ResponseDTO<EquipmentResponse>>(
-      `/api/equipments/qr/${encodeURIComponent(qrCode)}`
+      `/api/equipments/qr/${encodeURIComponent(qrCode)}`,
+      { signal }
     );
   }
 

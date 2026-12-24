@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState, type ReactNode } from "react";
+import { isAbortError } from "@/lib/queryCache";
 import { AuditLogApi } from "../api/AuditLogApi";
 import {
   getBookingStatusMeta,
@@ -94,6 +95,7 @@ const ACTION_META: Record<
     tone: "success",
     icon: "assignment_return",
   },
+  BORROW_EXPIRED: { label: "Phiếu mượn hết hạn", tone: "neutral", icon: "schedule" },
   BORROW_OVERDUE: {
     label: "Quá hạn trả thiết bị",
     tone: "danger",
@@ -157,6 +159,14 @@ const FIELD_LABELS: Record<string, string> = {
   name: "Tên thiết bị",
   status: "Trạng thái",
   quantity: "Số lượng",
+  returned_good: "Trả bình thường",
+  returned_maintenance: "Trả cần bảo trì",
+  returned_broken: "Trả hư hỏng",
+  cancel_reason: "Lý do hủy",
+  handed_over_at: "Bàn giao",
+  returned_at: "Hoàn trả",
+  started_at: "Nhận phòng",
+  finished_at: "Trả phòng",
   maintenance_quantity: "SL bảo trì",
   broken_quantity: "SL hư hỏng",
   tracking_type: "Hình thức theo dõi",
@@ -178,6 +188,10 @@ const FIELD_ORDER = [
   "start_at",
   "end_at",
   "reject_reason",
+  "cancel_reason",
+  "returned_good",
+  "returned_maintenance",
+  "returned_broken",
 ];
 
 function normalizeSnapshot(value: unknown): Record<string, unknown> | null {
@@ -562,7 +576,7 @@ export function AuditHistoryModal({
 
   useEffect(() => {
     if (!isOpen) return;
-    let active = true;
+    const controller = new AbortController();
     const queryFilters =
       labIdFilter !== undefined ||
       entityTypeFilter !== undefined ||
@@ -575,12 +589,16 @@ export function AuditHistoryModal({
         : undefined;
 
     Promise.resolve().then(() => {
-      if (!active) return;
+      if (controller.signal.aborted) return;
       setLoading(true);
       setError(null);
-      AuditLogApi.getByOrganization(organizationId, queryFilters)
+      AuditLogApi.getByOrganization(
+        organizationId,
+        queryFilters,
+        controller.signal
+      )
         .then((res) => {
-          if (!active) return;
+          if (controller.signal.aborted) return;
           if (res.success && res.data) {
             setLogs(res.data);
           } else {
@@ -588,7 +606,7 @@ export function AuditHistoryModal({
           }
         })
         .catch((err: unknown) => {
-          if (!active) return;
+          if (isAbortError(err) || controller.signal.aborted) return;
           setError(
             err instanceof Error
               ? err.message
@@ -596,12 +614,12 @@ export function AuditHistoryModal({
           );
         })
         .finally(() => {
-          if (active) setLoading(false);
+          if (!controller.signal.aborted) setLoading(false);
         });
     });
 
     return () => {
-      active = false;
+      controller.abort();
     };
   }, [
     isOpen,

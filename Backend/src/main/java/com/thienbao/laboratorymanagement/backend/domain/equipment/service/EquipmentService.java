@@ -1,5 +1,6 @@
 package com.thienbao.laboratorymanagement.backend.domain.equipment.service;
 
+import com.thienbao.laboratorymanagement.backend.domain.workflow.WorkflowGuard;
 import com.thienbao.laboratorymanagement.backend.common.exception.entity.GlobalException;
 import com.thienbao.laboratorymanagement.backend.domain.audit_log.service.AuditLogService;
 import com.thienbao.laboratorymanagement.backend.domain.auth.internal.entity.User;
@@ -16,10 +17,10 @@ import com.thienbao.laboratorymanagement.backend.domain.equipment_category.entit
 import com.thienbao.laboratorymanagement.backend.domain.equipment_category.service.EquipmentCategoryService;
 import com.thienbao.laboratorymanagement.backend.domain.laboratory.entity.Laboratory;
 import com.thienbao.laboratorymanagement.backend.domain.laboratory.service.LaboratoryService;
-import com.thienbao.laboratorymanagement.backend.domain.laboratory_manager.entity.LaboratoryManager;
 import com.thienbao.laboratorymanagement.backend.domain.laboratory_manager.repository.LaboratoryManagerRepository;
 import com.thienbao.laboratorymanagement.backend.domain.laboratory_manager.service.LaboratoryManagerService;
 import com.thienbao.laboratorymanagement.backend.domain.org.service.OrganizationService;
+import com.thienbao.laboratorymanagement.backend.domain.org_user.entity.OrganizationUser;
 import com.thienbao.laboratorymanagement.backend.domain.org_user.service.OrganizationUserService;
 import lombok.AccessLevel;
 import lombok.RequiredArgsConstructor;
@@ -35,12 +36,13 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
-import java.util.stream.Collectors;
 
 @FieldDefaults(level = AccessLevel.PRIVATE, makeFinal = true)
 @RequiredArgsConstructor
 @Service
 public class EquipmentService {
+
+	WorkflowGuard workflow;
 
 	private static final List<EquipmentBorrow.Status> HELD_BORROW_STATUSES = List.of(
 			EquipmentBorrow.Status.HANDED_OVER,
@@ -151,6 +153,7 @@ public class EquipmentService {
 			Long equipmentId,
 			Long currentUserId
 	) {
+		workflow.equipment(orgId, equipmentId);
 		organizationService.throwIfNotExistsById(orgId);
 		Laboratory laboratory = laboratoryService.findByIdAndOrganizationIdOrThrow(labId, orgId);
 		laboratoryManagerService.requireLabOrOrgManager(orgId, labId, currentUserId);
@@ -162,6 +165,8 @@ public class EquipmentService {
 
 		Equipment saved = equipmentRepository.save(equipment);
 		User actor = userService.findByIdOrThrow(currentUserId);
+		Map<String, Object> oldQrSnapshot = new HashMap<>();
+		oldQrSnapshot.put("qr_code", oldQrCode);
 		auditLogService.record(
 				laboratory.getOrganization(),
 				laboratory,
@@ -169,11 +174,12 @@ public class EquipmentService {
 				"EQUIPMENT_QR_REGENERATED",
 				"EQUIPMENT",
 				saved.getId(),
-				Map.of("qr_code", oldQrCode),
+				oldQrSnapshot,
 				Map.of("qr_code", newQrCode)
 		);
 
-		return enrichDto(saved, orgId, currentUserId);
+		long heldQty = equipmentBorrowRepository.sumQuantityByEquipmentIdAndStatusIn(saved.getId(), HELD_BORROW_STATUSES);
+		return enrichDto(saved, heldQty, true);
 	}
 
 	@Transactional
@@ -239,7 +245,7 @@ public class EquipmentService {
 				snapshotEquipment(saved)
 		);
 
-		return enrichDto(saved, orgId, currentUserId);
+		return enrichDto(saved, 0L, true);
 	}
 
 	@Transactional
@@ -250,6 +256,7 @@ public class EquipmentService {
 			UpdateEquipmentRequestDto request,
 			Long currentUserId
 	) {
+		workflow.equipment(orgId, equipmentId);
 		organizationService.throwIfNotExistsById(orgId);
 		Laboratory laboratory = laboratoryService.findByIdAndOrganizationIdOrThrow(labId, orgId);
 		laboratoryManagerService.requireLabOrOrgManager(orgId, labId, currentUserId);
@@ -401,6 +408,7 @@ public class EquipmentService {
 		Equipment saved = equipmentRepository.save(equipment);
 		User actor = userService.findByIdOrThrow(currentUserId);
 
+		if (saved.getUsableQuantity() < oldQuantity - oldMaintenance - oldBroken) workflow.reconcile(saved, currentUserId);
 		String action = "EQUIPMENT_UPDATED";
 		if (oldStatus != saved.getStatus()
 				|| oldMaintenance != saved.getSafeMaintenanceQuantity()
@@ -421,11 +429,12 @@ public class EquipmentService {
 				snapshotEquipment(saved)
 		);
 
-		return enrichDto(saved, orgId, currentUserId);
+		return enrichDto(saved, heldQty, true);
 	}
 
 	@Transactional
 	public void deleteEquipment(Long orgId, Long labId, Long equipmentId, Long currentUserId) {
+		workflow.equipment(orgId, equipmentId);
 		organizationService.throwIfNotExistsById(orgId);
 		Laboratory laboratory = laboratoryService.findByIdAndOrganizationIdOrThrow(labId, orgId);
 		laboratoryManagerService.requireLabOrOrgManager(orgId, labId, currentUserId);
@@ -441,6 +450,7 @@ public class EquipmentService {
 
 		User actor = userService.findByIdOrThrow(currentUserId);
 		Map<String, Object> oldSnapshot = snapshotEquipment(equipment);
+		workflow.beforeDelete(orgId, labId, equipmentId);
 		equipmentRepository.delete(equipment);
 
 		auditLogService.record(
@@ -485,6 +495,10 @@ public class EquipmentService {
 	private EquipmentResponseDto enrichDto(Equipment equipment, Long orgId, Long currentUserId) {
 		long heldQty = equipmentBorrowRepository.sumQuantityByEquipmentIdAndStatusIn(equipment.getId(), HELD_BORROW_STATUSES);
 		boolean canManage = laboratoryManagerService.isLabOrOrgManager(orgId, equipment.getLaboratory().getId(), currentUserId);
+		return enrichDto(equipment, heldQty, canManage);
+	}
+
+	private EquipmentResponseDto enrichDto(Equipment equipment, long heldQty, boolean canManage) {
 		EquipmentResponseDto dto = equipmentMapper.toDto(equipment);
 		int borrowed = (int) Math.min(Integer.MAX_VALUE, heldQty);
 		int maint = equipment.getSafeMaintenanceQuantity();
@@ -501,15 +515,15 @@ public class EquipmentService {
 		if (equipments.isEmpty()) {
 			return Collections.emptyList();
 		}
-		boolean isOrgManager = organizationUserService.isManager(orgId, currentUserId);
-		Set<Long> managedLabIds = isOrgManager
-				? Collections.emptySet()
-				: laboratoryManagerRepository
-						.findAllByOrganizationUserUserIdAndLaboratoryOrganizationId(currentUserId, orgId)
-						.stream()
-						.map(LaboratoryManager::getLaboratory)
-						.map(Laboratory::getId)
-						.collect(Collectors.toSet());
+		OrganizationUser caller = organizationUserService.findMember(orgId, currentUserId).orElse(null);
+		boolean isOrgManager = caller != null
+				&& (OrganizationUser.Role.OWNER.equals(caller.getRole())
+				|| OrganizationUser.Role.ORGANIZATION_MANAGER.equals(caller.getRole()));
+		boolean isLabManager = caller != null
+				&& OrganizationUser.Role.LABORATORY_MANAGER.equals(caller.getRole());
+		Set<Long> managedLabIds = isLabManager
+				? laboratoryManagerRepository.findManagedLaboratoryIdsByUserIdAndOrgId(currentUserId, orgId)
+				: Collections.emptySet();
 
 		List<Long> eqIds = equipments.stream().map(Equipment::getId).toList();
 		Map<Long, Integer> borrowedByEquipment = new HashMap<>();
@@ -526,7 +540,7 @@ public class EquipmentService {
 			dto.setMaintenanceQuantity(eq.getSafeMaintenanceQuantity());
 			dto.setBrokenQuantity(eq.getSafeBrokenQuantity());
 			dto.setAvailableQuantity(Math.max(0, eq.getUsableQuantity() - borrowed));
-			dto.setCanManage(isOrgManager || managedLabIds.contains(eq.getLaboratory().getId()));
+			dto.setCanManage(isOrgManager || (isLabManager && managedLabIds.contains(eq.getLaboratory().getId())));
 			return dto;
 		}).toList();
 	}

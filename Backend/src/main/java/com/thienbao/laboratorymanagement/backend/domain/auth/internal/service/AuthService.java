@@ -49,6 +49,7 @@ public class AuthService {
 	 * SignIn
 	 */
 
+	@Transactional
 	public SignInResponseDto signInInternal(SignInRequestDto request) {
 		authenticate(request.getUsername(), request.getPassword());
 
@@ -63,10 +64,12 @@ public class AuthService {
 		authenticationManager.authenticate(usernamePasswordAuthenticationToken);
 	}
 
+	@Transactional
 	public SignInResponseDto signInGoogle(GoogleUser googleUser) {
 		return signInOAuth(googleUser);
 	}
 
+	@Transactional
 	public SignInResponseDto signInMezon(MezonUser mezonUser) {
 		return signInOAuth(mezonUser);
 	}
@@ -123,6 +126,7 @@ public class AuthService {
 		return signUp(request);
 	}
 
+	@Transactional
 	public SignUpResponseDto signUpInternal(SignUpRequestDto request) {
 		request.setProvider(User.Provider.INTERNAL);
 		request.setProviderId(null);
@@ -138,6 +142,7 @@ public class AuthService {
 				.build();
 	}
 
+	@Transactional
 	public SignOutResponseDto signOut(
 			Authentication authentication,
 			String rawRefreshToken
@@ -174,12 +179,17 @@ public class AuthService {
 				.build();
 	}
 
-	public Authentication getAuthentication() {
+	private Authentication requireJwtAuthentication() {
 		Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
 
 		if (!(authentication instanceof JwtAuthenticationToken)) {
 			throw new GlobalException(GlobalException.Type.INVALID_AUTHENTICATION, "Unauthorized");
 		}
+		return authentication;
+	}
+
+	public Authentication getAuthentication() {
+		Authentication authentication = requireJwtAuthentication();
 		String jti = jwtService.extractJtiFromAuthentication(authentication);
 		if (invalidatedAccessTokenService.isInvalidated(jti)) {
 			throw new GlobalException(GlobalException.Type.INVALID_AUTHENTICATION, "Unauthorized");
@@ -188,7 +198,19 @@ public class AuthService {
 		return authentication;
 	}
 
-	@Transactional
+	/**
+	 * Extracts the verified JWT authentication from SecurityContext without repeating the JTI
+	 * blacklist query when {@code @PreAuthorize("@TokenSecurity.isValid()")} has already executed.
+	 */
+	public Authentication getAuthenticatedAuthentication() {
+		return requireJwtAuthentication();
+	}
+
+	public Long getAuthenticatedUserId() {
+		return jwtService.extractUserIdFromAuthentication(requireJwtAuthentication());
+	}
+
+	@Transactional(readOnly = true)
 	public UserResponseDto getCurrentUser(Authentication authentication) {
 		Long userId = jwtService.extractUserIdFromAuthentication(authentication);
 		User user = userService.findByIdOrThrow(userId);
@@ -230,6 +252,7 @@ public class AuthService {
 				.build();
 	}
 
+	@Transactional
 	public void changePassword(Authentication authentication, ChangePasswordRequestDto request) {
 		String username = jwtService.extractUsernameFromAuthentication(authentication);
 		User user = userService.findByUsernameOrThrow(username);
@@ -254,6 +277,7 @@ public class AuthService {
 	/*
 	noinspection
 	@Deprecated
+	@Transactional
 	public SignOutResponseDto signOut(SignOutRequestDto request) {
 		try {
 			SignedJWT signedJWT = verifyToken(request.getAccessToken());

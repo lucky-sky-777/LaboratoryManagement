@@ -1,5 +1,9 @@
 package com.thienbao.laboratorymanagement.backend.domain.equipment_borrow.service;
 
+import com.thienbao.laboratorymanagement.backend.domain.workflow.WorkflowGuard;
+import com.thienbao.laboratorymanagement.backend.domain.workflow.Capacity;
+import com.thienbao.laboratorymanagement.backend.domain.workflow.ReservationWindow;
+import java.time.Clock;
 import com.thienbao.laboratorymanagement.backend.common.exception.entity.GlobalException;
 import com.thienbao.laboratorymanagement.backend.domain.audit_log.service.AuditLogService;
 import com.thienbao.laboratorymanagement.backend.domain.auth.internal.entity.User;
@@ -15,7 +19,6 @@ import com.thienbao.laboratorymanagement.backend.domain.equipment_borrow.entity.
 import com.thienbao.laboratorymanagement.backend.domain.equipment_borrow.mapper.EquipmentBorrowMapper;
 import com.thienbao.laboratorymanagement.backend.domain.equipment_borrow.repository.EquipmentBorrowRepository;
 import com.thienbao.laboratorymanagement.backend.domain.laboratory.entity.Laboratory;
-import com.thienbao.laboratorymanagement.backend.domain.laboratory_manager.entity.LaboratoryManager;
 import com.thienbao.laboratorymanagement.backend.domain.laboratory_manager.repository.LaboratoryManagerRepository;
 import com.thienbao.laboratorymanagement.backend.domain.laboratory_manager.service.LaboratoryManagerService;
 import com.thienbao.laboratorymanagement.backend.domain.notification.service.NotificationService;
@@ -43,6 +46,9 @@ import java.util.stream.Collectors;
 @Service
 public class EquipmentBorrowService {
 
+	WorkflowGuard workflow;
+	Clock clock;
+
 	private static final List<EquipmentBorrow.Status> RESERVING_STATUSES = List.of(
 			EquipmentBorrow.Status.PENDING,
 			EquipmentBorrow.Status.APPROVED,
@@ -61,7 +67,6 @@ public class EquipmentBorrowService {
 			EquipmentBorrow.Status.OVERDUE
 	);
 
-	private static final long START_TIME_TOLERANCE_SECONDS = 300L;
 
 	EquipmentBorrowRepository equipmentBorrowRepository;
 	EquipmentRepository equipmentRepository;
@@ -83,11 +88,12 @@ public class EquipmentBorrowService {
 			CreateEquipmentBorrowRequestDto request,
 			Long currentUserId
 	) {
+		workflow.equipment(orgId, equipmentId);
 		organizationService.throwIfNotExistsById(orgId);
 		if (!organizationUserService.isUserInOrganization(orgId, currentUserId)) {
 			throw new GlobalException(
 					GlobalException.Type.FORBIDDEN,
-					"You must be a member of this organization to borrow equipment"
+					"Bạn cần là thành viên tổ chức để thực hiện thao tác này."
 			);
 		}
 
@@ -96,49 +102,25 @@ public class EquipmentBorrowService {
 		if (laboratory.getStatus() != Laboratory.Status.ACTIVE) {
 			throw new GlobalException(
 					GlobalException.Type.INVALID_REQUEST,
-					"Cannot borrow equipment from an INACTIVE laboratory"
+					"Phòng đang tạm ngưng hoạt động."
 			);
 		}
 
 		if (equipment.getStatus() != Equipment.Status.AVAILABLE) {
 			throw new GlobalException(
 					GlobalException.Type.INVALID_REQUEST,
-					"Equipment is currently in " + equipment.getStatus() + " status and cannot be borrowed"
+					"Trạng thái thiết bị hiện tại không cho phép thao tác này."
 			);
 		}
 		if (equipment.getUsableQuantity() <= 0) {
 			throw new GlobalException(
 					GlobalException.Type.INVALID_REQUEST,
-					"Equipment has no available units to borrow"
+					"Không còn thiết bị có thể cho mượn."
 			);
 		}
 
-		if (request == null || request.getStartAt() == null || request.getEndAt() == null) {
-			throw new GlobalException(
-					GlobalException.Type.INVALID_REQUEST,
-					"start_at and end_at must be provided"
-			);
-		}
-
-		Instant now = Instant.now();
-		if (request.getStartAt().isBefore(now.minusSeconds(START_TIME_TOLERANCE_SECONDS))) {
-			throw new GlobalException(
-					GlobalException.Type.INVALID_REQUEST,
-					"start_at cannot be in the past"
-			);
-		}
-		if (!request.getEndAt().isAfter(request.getStartAt())) {
-			throw new GlobalException(
-					GlobalException.Type.INVALID_REQUEST,
-					"end_at must be after start_at"
-			);
-		}
-		if (!request.getEndAt().isAfter(now)) {
-			throw new GlobalException(
-					GlobalException.Type.INVALID_REQUEST,
-					"end_at must be in the future"
-			);
-		}
+		if (request == null) throw new GlobalException(GlobalException.Type.INVALID_REQUEST);
+		var window = ReservationWindow.validate(request.getStartAt(), request.getEndAt(), clock.instant());
 
 		int qty = request.getQuantity() != null ? request.getQuantity() : 1;
 		if (qty <= 0) {
@@ -147,19 +129,19 @@ public class EquipmentBorrowService {
 		if (equipment.getTrackingType() == Equipment.TrackingType.INDIVIDUAL && qty != 1) {
 			throw new GlobalException(
 					GlobalException.Type.INVALID_REQUEST,
-					"INDIVIDUAL tracking equipment can only be borrowed with quantity = 1"
+					"Thiết bị cá thể chỉ được mượn một chiếc."
 			);
 		}
 
-		validateAvailabilityForWindow(equipment, qty, request.getStartAt(), request.getEndAt(), null, RESERVING_STATUSES);
+		validateAvailabilityForWindow(equipment, qty, window.start(), window.end(), null, RESERVING_STATUSES);
 
 		User creator = userService.findByIdOrThrow(currentUserId);
 		EquipmentBorrow borrow = EquipmentBorrow.create(
 				equipment,
 				creator,
 				qty,
-				request.getStartAt(),
-				request.getEndAt()
+				window.start(),
+				window.end()
 		);
 		EquipmentBorrow saved = equipmentBorrowRepository.save(borrow);
 
@@ -201,6 +183,10 @@ public class EquipmentBorrowService {
 
 		boolean isOrgManager = OrganizationUser.Role.OWNER.equals(member.getRole())
 				|| OrganizationUser.Role.ORGANIZATION_MANAGER.equals(member.getRole());
+		boolean isLabManager = OrganizationUser.Role.LABORATORY_MANAGER.equals(member.getRole());
+		Set<Long> managedLabIds = isLabManager
+				? laboratoryManagerRepository.findManagedLaboratoryIdsByUserIdAndOrgId(currentUserId, orgId)
+				: Collections.emptySet();
 
 		List<EquipmentBorrow> borrows;
 		if (Boolean.TRUE.equals(mineOnly) || OrganizationUser.Role.MEMBER.equals(member.getRole())) {
@@ -212,13 +198,6 @@ public class EquipmentBorrowService {
 			borrows = equipmentBorrowRepository.findAllByEquipmentLaboratoryOrganizationIdOrderByCreatedAtDesc(orgId);
 		} else {
 			// LABORATORY_MANAGER: sees managed labs' borrows + their own borrows
-			List<Long> managedLabIds = laboratoryManagerRepository
-					.findAllByOrganizationUserUserIdAndLaboratoryOrganizationId(currentUserId, orgId)
-					.stream()
-					.map(LaboratoryManager::getLaboratory)
-					.map(Laboratory::getId)
-					.toList();
-
 			List<EquipmentBorrow> orgBorrows = equipmentBorrowRepository
 					.findAllByEquipmentLaboratoryOrganizationIdOrderByCreatedAtDesc(orgId);
 			borrows = orgBorrows.stream()
@@ -230,10 +209,10 @@ public class EquipmentBorrowService {
 		List<EquipmentBorrow> filtered = borrows.stream()
 				.filter(b -> labId == null || Objects.equals(b.getEquipment().getLaboratory().getId(), labId))
 				.filter(b -> equipmentId == null || Objects.equals(b.getEquipment().getId(), equipmentId))
-				.filter(b -> status == null || b.getStatus() == status)
+				.filter(b -> status == null || effectiveStatus(b) == status)
 				.toList();
 
-		return enrichDtoList(filtered, orgId, currentUserId);
+		return enrichDtoList(filtered, isOrgManager, isLabManager, managedLabIds, currentUserId);
 	}
 
 	@Transactional(readOnly = true)
@@ -242,15 +221,29 @@ public class EquipmentBorrowService {
 			Long currentUserId
 	) {
 		List<EquipmentBorrow> borrows = equipmentBorrowRepository.findAllByCreatorIdOrderByCreatedAtDesc(currentUserId);
+		if (borrows.isEmpty()) {
+			return Collections.emptyList();
+		}
+
+		Map<Long, OrganizationUser.Role> roleByOrgId = new HashMap<>();
+		for (OrganizationUser membership : organizationUserRepository.findAllByUserId(currentUserId)) {
+			roleByOrgId.put(membership.getOrganization().getId(), membership.getRole());
+		}
+		Set<Long> managedLabIds = laboratoryManagerRepository.findAllManagedLaboratoryIdsByUserId(currentUserId);
+
+		var commitments = commitments(borrows);
 		return borrows.stream()
-				.filter(b -> status == null || b.getStatus() == status)
+				.filter(b -> status == null || effectiveStatus(b) == status)
 				.map(b -> {
 					EquipmentBorrowResponseDto dto = equipmentBorrowMapper.toDto(b);
-					dto.setCanManage(laboratoryManagerService.isLabOrOrgManager(
-							b.getEquipment().getLaboratory().getOrganization().getId(),
-							b.getEquipment().getLaboratory().getId(),
-							currentUserId
-					));
+					Long orgId = b.getEquipment().getLaboratory().getOrganization().getId();
+					Long labId = b.getEquipment().getLaboratory().getId();
+					OrganizationUser.Role role = roleByOrgId.get(orgId);
+					boolean canManage = OrganizationUser.Role.OWNER.equals(role)
+							|| OrganizationUser.Role.ORGANIZATION_MANAGER.equals(role)
+							|| (OrganizationUser.Role.LABORATORY_MANAGER.equals(role) && managedLabIds.contains(labId));
+					dto.setCanManage(canManage);
+					setActions(dto, b, currentUserId, commitments.getOrDefault(b.getEquipment().getId(), List.of()));
 					return dto;
 				})
 				.toList();
@@ -272,11 +265,12 @@ public class EquipmentBorrowService {
 		if (!isCreator && !isManager) {
 			throw new GlobalException(GlobalException.Type.FORBIDDEN, "You do not have permission to view this borrow request");
 		}
-		return enrichDto(borrow, orgId, currentUserId);
+		return enrichDto(borrow, isManager, currentUserId);
 	}
 
 	@Transactional
 	public EquipmentBorrowResponseDto approveBorrow(Long orgId, Long borrowId, Long currentUserId) {
+		workflow.borrow(orgId, borrowId);
 		organizationService.throwIfNotExistsById(orgId);
 		EquipmentBorrow borrow = findByIdAndOrgIdOrThrow(borrowId, orgId);
 		Equipment equipment = borrow.getEquipment();
@@ -286,35 +280,35 @@ public class EquipmentBorrowService {
 
 		if (borrow.getStatus() != EquipmentBorrow.Status.PENDING) {
 			throw new GlobalException(
-					GlobalException.Type.INVALID_REQUEST,
-					"Only PENDING borrow requests can be approved (current status: " + borrow.getStatus() + ")"
+					GlobalException.Type.CONFLICT,
+					"Trạng thái phiếu đã thay đổi hoặc không cho phép thao tác này."
 			);
 		}
 		if (laboratory.getStatus() != Laboratory.Status.ACTIVE) {
 			throw new GlobalException(
-					GlobalException.Type.INVALID_REQUEST,
-					"Cannot approve borrow request for an INACTIVE laboratory"
+					GlobalException.Type.CONFLICT,
+					"Phòng đang tạm ngưng hoạt động."
 			);
 		}
 		if (equipment.getUsableQuantity() <= 0
 				|| equipment.getStatus() == Equipment.Status.MAINTENANCE
 				|| equipment.getStatus() == Equipment.Status.BROKEN) {
 			throw new GlobalException(
-					GlobalException.Type.INVALID_REQUEST,
-					"Equipment is currently in " + equipment.getStatus() + " status"
+					GlobalException.Type.CONFLICT,
+					"Trạng thái thiết bị hiện tại không cho phép thao tác này."
 			);
 		}
-		Instant now = Instant.now();
+		Instant now = clock.instant();
 		if (!borrow.getEndAt().isAfter(now)) {
 			throw new GlobalException(
-					GlobalException.Type.INVALID_REQUEST,
-					"Cannot approve a borrow request whose end_at has already passed"
+					GlobalException.Type.CONFLICT,
+					"Phiếu đã hết hạn."
 			);
 		}
 		if (equipment.getStatus() == Equipment.Status.BORROWED && !borrow.getStartAt().isAfter(now)) {
 			throw new GlobalException(
-					GlobalException.Type.INVALID_REQUEST,
-					"Equipment is currently BORROWED and cannot be approved for immediate use"
+					GlobalException.Type.CONFLICT,
+					"Thiết bị đang được mượn hết."
 			);
 		}
 
@@ -331,7 +325,7 @@ public class EquipmentBorrowService {
 		User actor = userService.findByIdOrThrow(currentUserId);
 		borrow.setStatus(EquipmentBorrow.Status.APPROVED);
 		borrow.setActor(actor);
-		borrow.setActedAt(Instant.now());
+		borrow.setActedAt(clock.instant());
 		EquipmentBorrow saved = equipmentBorrowRepository.save(borrow);
 
 		notificationService.notify(
@@ -353,7 +347,7 @@ public class EquipmentBorrowService {
 				snapshotBorrow(saved)
 		);
 
-		return enrichDto(saved, orgId, currentUserId);
+		return enrichDto(saved, true, currentUserId);
 	}
 
 	@Transactional
@@ -363,6 +357,7 @@ public class EquipmentBorrowService {
 			RejectEquipmentBorrowRequestDto request,
 			Long currentUserId
 	) {
+		workflow.borrow(orgId, borrowId);
 		organizationService.throwIfNotExistsById(orgId);
 		EquipmentBorrow borrow = findByIdAndOrgIdOrThrow(borrowId, orgId);
 		Equipment equipment = borrow.getEquipment();
@@ -372,20 +367,24 @@ public class EquipmentBorrowService {
 
 		if (borrow.getStatus() != EquipmentBorrow.Status.PENDING) {
 			throw new GlobalException(
-					GlobalException.Type.INVALID_REQUEST,
-					"Only PENDING borrow requests can be rejected (current status: " + borrow.getStatus() + ")"
+					GlobalException.Type.CONFLICT,
+					"Trạng thái phiếu đã thay đổi hoặc không cho phép thao tác này."
 			);
 		}
 
+		if (!borrow.getEndAt().isAfter(clock.instant()))
+			throw WorkflowGuard.conflict("Phiếu đã hết hạn.");
 		Map<String, Object> oldSnap = snapshotBorrow(borrow);
 		User actor = userService.findByIdOrThrow(currentUserId);
 		String reason = (request != null && request.getRejectReason() != null && !request.getRejectReason().isBlank())
 				? request.getRejectReason().trim()
 				: null;
 
+		if (reason == null)
+			throw new GlobalException(GlobalException.Type.INVALID_REQUEST, "Vui lòng nhập lý do từ chối.");
 		borrow.setStatus(EquipmentBorrow.Status.REJECTED);
 		borrow.setActor(actor);
-		borrow.setActedAt(Instant.now());
+		borrow.setActedAt(clock.instant());
 		borrow.setRejectReason(reason);
 		EquipmentBorrow saved = equipmentBorrowRepository.save(borrow);
 
@@ -409,11 +408,12 @@ public class EquipmentBorrowService {
 				snapshotBorrow(saved)
 		);
 
-		return enrichDto(saved, orgId, currentUserId);
+		return enrichDto(saved, true, currentUserId);
 	}
 
 	@Transactional
 	public EquipmentBorrowResponseDto cancelBorrow(Long orgId, Long borrowId, Long currentUserId) {
+		workflow.borrow(orgId, borrowId);
 		organizationService.throwIfNotExistsById(orgId);
 		EquipmentBorrow borrow = findByIdAndOrgIdOrThrow(borrowId, orgId);
 		Equipment equipment = borrow.getEquipment();
@@ -428,23 +428,26 @@ public class EquipmentBorrowService {
 
 		if (borrow.getStatus() != EquipmentBorrow.Status.PENDING && borrow.getStatus() != EquipmentBorrow.Status.APPROVED) {
 			throw new GlobalException(
-					GlobalException.Type.INVALID_REQUEST,
-					"Only PENDING or APPROVED borrow requests can be cancelled (current status: " + borrow.getStatus() + ")"
+					GlobalException.Type.CONFLICT,
+					"Trạng thái phiếu đã thay đổi hoặc không cho phép thao tác này."
 			);
 		}
 
-		if (!isManager && borrow.getStatus() == EquipmentBorrow.Status.APPROVED && !Instant.now().isBefore(borrow.getStartAt())) {
+		if (!isManager && borrow.getStatus() == EquipmentBorrow.Status.APPROVED && !clock.instant().isBefore(borrow.getStartAt())) {
 			throw new GlobalException(
 					GlobalException.Type.INVALID_REQUEST,
-					"Cannot cancel an APPROVED borrow request after start_at has passed"
+					"Đã đến giờ nhận, chỉ quản lý mới có thể hủy phiếu."
 			);
 		}
 
+		if (!borrow.getEndAt().isAfter(clock.instant()))
+			throw WorkflowGuard.conflict("Phiếu đã hết hạn.");
 		Map<String, Object> oldSnap = snapshotBorrow(borrow);
 		User actor = userService.findByIdOrThrow(currentUserId);
+		borrow.setCancelReason(isCreator ? "Người tạo hủy phiếu" : "Quản lý hủy phiếu");
 		borrow.setStatus(EquipmentBorrow.Status.CANCELLED);
 		borrow.setActor(actor);
-		borrow.setActedAt(Instant.now());
+		borrow.setActedAt(clock.instant());
 		EquipmentBorrow saved = equipmentBorrowRepository.save(borrow);
 
 		if (isManager && !isCreator) {
@@ -468,11 +471,12 @@ public class EquipmentBorrowService {
 				snapshotBorrow(saved)
 		);
 
-		return enrichDto(saved, orgId, currentUserId);
+		return enrichDto(saved, isManager, currentUserId);
 	}
 
 	@Transactional
 	public EquipmentBorrowResponseDto handOverBorrow(Long orgId, Long borrowId, Long currentUserId) {
+		workflow.borrow(orgId, borrowId);
 		organizationService.throwIfNotExistsById(orgId);
 		EquipmentBorrow borrow = findByIdAndOrgIdOrThrow(borrowId, orgId);
 		Equipment equipment = borrow.getEquipment();
@@ -482,21 +486,23 @@ public class EquipmentBorrowService {
 
 		if (borrow.getStatus() != EquipmentBorrow.Status.APPROVED) {
 			throw new GlobalException(
-					GlobalException.Type.INVALID_REQUEST,
-					"Only APPROVED borrow requests can be handed over (current status: " + borrow.getStatus() + ")"
+					GlobalException.Type.CONFLICT,
+					"Trạng thái phiếu đã thay đổi hoặc không cho phép thao tác này."
 			);
 		}
 		if (laboratory.getStatus() != Laboratory.Status.ACTIVE) {
 			throw new GlobalException(
-					GlobalException.Type.INVALID_REQUEST,
-					"Cannot hand over equipment from an INACTIVE laboratory"
+					GlobalException.Type.CONFLICT,
+					"Phòng đang tạm ngưng hoạt động."
 			);
 		}
-		Instant now = Instant.now();
+		Instant now = clock.instant();
+		if (now.isBefore(borrow.getStartAt()))
+			throw WorkflowGuard.conflict("Chưa đến giờ nhận.");
 		if (!borrow.getEndAt().isAfter(now)) {
 			throw new GlobalException(
-					GlobalException.Type.INVALID_REQUEST,
-					"Cannot hand over a borrow request whose end_at has already passed"
+					GlobalException.Type.CONFLICT,
+					"Phiếu đã hết hạn."
 			);
 		}
 
@@ -504,8 +510,8 @@ public class EquipmentBorrowService {
 				|| equipment.getStatus() == Equipment.Status.MAINTENANCE
 				|| equipment.getStatus() == Equipment.Status.BROKEN) {
 			throw new GlobalException(
-					GlobalException.Type.INVALID_REQUEST,
-					"Equipment is currently in " + equipment.getStatus() + " status and cannot be handed over"
+					GlobalException.Type.CONFLICT,
+					"Trạng thái thiết bị hiện tại không cho phép thao tác này."
 			);
 		}
 
@@ -513,16 +519,16 @@ public class EquipmentBorrowService {
 		if (equipment.getTrackingType() == Equipment.TrackingType.INDIVIDUAL) {
 			if (equipment.getStatus() != Equipment.Status.AVAILABLE || currentlyHeld > 0) {
 				throw new GlobalException(
-						GlobalException.Type.INVALID_REQUEST,
-						"Equipment is currently not available for hand-over"
+						GlobalException.Type.CONFLICT,
+						"Thiết bị chưa sẵn sàng để bàn giao."
 				);
 			}
 		} else {
 			long physicalAvailable = equipment.getUsableQuantity() - currentlyHeld;
 			if (physicalAvailable < borrow.getQuantity()) {
 				throw new GlobalException(
-						GlobalException.Type.INVALID_REQUEST,
-						"Insufficient available equipment quantity to hand over (available: " + Math.max(0, physicalAvailable) + ")"
+						GlobalException.Type.CONFLICT,
+						"Không đủ thiết bị để bàn giao."
 				);
 			}
 		}
@@ -558,7 +564,7 @@ public class EquipmentBorrowService {
 				snapshotBorrow(saved)
 		);
 
-		return enrichDto(saved, orgId, currentUserId);
+		return enrichDto(saved, true, currentUserId);
 	}
 
 	@Transactional
@@ -568,6 +574,7 @@ public class EquipmentBorrowService {
 			ReturnEquipmentBorrowRequestDto request,
 			Long currentUserId
 	) {
+		workflow.borrow(orgId, borrowId);
 		organizationService.throwIfNotExistsById(orgId);
 		EquipmentBorrow borrow = findByIdAndOrgIdOrThrow(borrowId, orgId);
 		Equipment equipment = borrow.getEquipment();
@@ -577,8 +584,8 @@ public class EquipmentBorrowService {
 
 		if (borrow.getStatus() != EquipmentBorrow.Status.HANDED_OVER && borrow.getStatus() != EquipmentBorrow.Status.OVERDUE) {
 			throw new GlobalException(
-					GlobalException.Type.INVALID_REQUEST,
-					"Only HANDED_OVER or OVERDUE borrow requests can be returned (current status: " + borrow.getStatus() + ")"
+					GlobalException.Type.CONFLICT,
+					"Trạng thái phiếu đã thay đổi hoặc không cho phép thao tác này."
 			);
 		}
 
@@ -586,12 +593,12 @@ public class EquipmentBorrowService {
 		if (nextEquipmentStatus == Equipment.Status.BORROWED) {
 			throw new GlobalException(
 					GlobalException.Type.INVALID_REQUEST,
-					"Returned equipment status cannot be BORROWED"
+					"Không thể chọn trạng thái đang mượn khi trả thiết bị."
 			);
 		}
 
 		Map<String, Object> oldSnap = snapshotBorrow(borrow);
-		Instant now = Instant.now();
+		Instant now = clock.instant();
 		User actor = userService.findByIdOrThrow(currentUserId);
 
 		borrow.setStatus(EquipmentBorrow.Status.RETURNED);
@@ -600,6 +607,7 @@ public class EquipmentBorrowService {
 		borrow.setActedAt(now);
 		EquipmentBorrow saved = equipmentBorrowRepository.save(borrow);
 
+		int previousUsable = equipment.getUsableQuantity();
 		if (equipment.getTrackingType() == Equipment.TrackingType.INDIVIDUAL) {
 			Equipment.Status resolved = nextEquipmentStatus != null ? nextEquipmentStatus : Equipment.Status.AVAILABLE;
 			equipment.setMaintenanceQuantity(resolved == Equipment.Status.MAINTENANCE ? 1 : 0);
@@ -615,13 +623,13 @@ public class EquipmentBorrowService {
 				if (addedMaint < 0 || addedBroken < 0) {
 					throw new GlobalException(
 							GlobalException.Type.INVALID_REQUEST,
-							"Returned maintenance and broken quantities must be >= 0"
+							"Số lượng bảo trì và hư hỏng không được âm."
 					);
 				}
-				if (addedMaint + addedBroken > borrow.getQuantity()) {
+				if ((long) addedMaint + addedBroken > borrow.getQuantity()) {
 					throw new GlobalException(
 							GlobalException.Type.INVALID_REQUEST,
-							"Returned maintenance and broken quantities cannot exceed borrowed quantity (" + borrow.getQuantity() + ")"
+							"Tổng số thiết bị bảo trì và hư hỏng vượt quá số lượng mượn."
 					);
 				}
 			} else if (nextEquipmentStatus == Equipment.Status.MAINTENANCE) {
@@ -636,7 +644,7 @@ public class EquipmentBorrowService {
 			if (remainingHeld + nextMaint + nextBroken > equipment.getQuantity()) {
 				throw new GlobalException(
 						GlobalException.Type.INVALID_REQUEST,
-						"Status quantities exceed total equipment quantity"
+						"Số lượng phân bổ vượt quá tổng số thiết bị."
 				);
 			}
 			equipment.setMaintenanceQuantity(nextMaint);
@@ -645,6 +653,7 @@ public class EquipmentBorrowService {
 			equipmentRepository.save(equipment);
 		}
 
+		if (equipment.getUsableQuantity() < previousUsable) workflow.reconcile(equipment, currentUserId);
 		notificationService.notify(
 				borrow.getCreator(),
 				"BORROW_RETURNED",
@@ -653,6 +662,12 @@ public class EquipmentBorrowService {
 				saved.getId()
 		);
 
+		var returned = snapshotBorrow(saved);
+		int maintenance = equipment.getSafeMaintenanceQuantity() - (int) oldSnap.get("maintenance_quantity");
+		int broken = equipment.getSafeBrokenQuantity() - (int) oldSnap.get("broken_quantity");
+		returned.put("returned_maintenance", maintenance);
+		returned.put("returned_broken", broken);
+		returned.put("returned_good", borrow.getQuantity() - maintenance - broken);
 		auditLogService.record(
 				laboratory.getOrganization(),
 				laboratory,
@@ -661,10 +676,10 @@ public class EquipmentBorrowService {
 				"EQUIPMENT_BORROW",
 				saved.getId(),
 				oldSnap,
-				snapshotBorrow(saved)
+				returned
 		);
 
-		return enrichDto(saved, orgId, currentUserId);
+		return enrichDto(saved, true, currentUserId);
 	}
 
 	private void validateAvailabilityForWindow(
@@ -678,35 +693,33 @@ public class EquipmentBorrowService {
 		List<EquipmentBorrow> blocking = equipmentBorrowRepository
 				.findAllByEquipmentIdAndStatusIn(equipment.getId(), blockingStatuses);
 
-		Instant now = Instant.now();
-		int occupiedQty = 0;
-		for (EquipmentBorrow existing : blocking) {
-			if (excludeBorrowId != null && Objects.equals(existing.getId(), excludeBorrowId)) {
-				continue;
-			}
-			boolean overlaps = existing.getStartAt().isBefore(endAt) && existing.getEndAt().isAfter(startAt);
-			if (existing.getStatus() == EquipmentBorrow.Status.HANDED_OVER
-					|| existing.getStatus() == EquipmentBorrow.Status.OVERDUE) {
-				boolean alreadyOverdueOrExpired = existing.getStatus() == EquipmentBorrow.Status.OVERDUE
-						|| !existing.getEndAt().isAfter(now);
-				boolean immediateUnreturned = !startAt.isAfter(now);
-				if (overlaps || alreadyOverdueOrExpired || immediateUnreturned) {
-					occupiedQty += existing.getQuantity();
-				}
-			} else {
-				if (existing.getEndAt().isAfter(now) && overlaps) {
-					occupiedQty += existing.getQuantity();
-				}
-			}
-		}
+		Capacity capacity = Capacity.from(clock.instant(), blocking, excludeBorrowId);
+		int usable = equipment.getUsableQuantity();
+		if (excludeBorrowId == null && capacity.availableNow(usable) == 0)
+			throw WorkflowGuard.conflict("Hiện không còn thiết bị sẵn sàng để mượn.");
+		int available = capacity.available(usable, startAt, endAt);
+		if (available < requestedQty)
+			throw WorkflowGuard.conflict("Khung giờ này chỉ còn " + available + " thiết bị khả dụng.");
+	}
 
-		int available = equipment.getUsableQuantity() - occupiedQty;
-		if (available < requestedQty) {
-			throw new GlobalException(
-					GlobalException.Type.INVALID_REQUEST,
-					"Insufficient equipment availability in selected time range (available: " + Math.max(0, available) + ", requested: " + requestedQty + ")"
-			);
-		}
+	public record Availability(int total_quantity, int usable_quantity, int available_now,
+			int available_in_window, boolean can_request) {}
+
+	@Transactional(readOnly = true)
+	public Availability availability(Long orgId, Long equipmentId, Instant start, Instant end, Long userId) {
+		if (!organizationUserService.isUserInOrganization(orgId, userId))
+			throw new GlobalException(GlobalException.Type.FORBIDDEN);
+		Instant now = clock.instant();
+		var windowRange = ReservationWindow.validate(start, end, now);
+		Equipment eq = equipmentService.findByIdAndOrganizationIdOrThrow(equipmentId, orgId);
+		Capacity capacity = Capacity.from(now,
+				equipmentBorrowRepository.findAllByEquipmentIdAndStatusIn(equipmentId, RESERVING_STATUSES), null);
+		int usable = eq.getUsableQuantity();
+		int current = capacity.availableNow(usable);
+		int window = capacity.available(usable, windowRange.start(), windowRange.end());
+		boolean allowed = eq.getLaboratory().getStatus() == Laboratory.Status.ACTIVE &&
+				eq.getStatus() == Equipment.Status.AVAILABLE && current > 0 && window > 0;
+		return new Availability(eq.getQuantity(), usable, current, window, allowed);
 	}
 
 	private EquipmentBorrow findByIdAndOrgIdOrThrow(Long borrowId, Long orgId) {
@@ -732,10 +745,12 @@ public class EquipmentBorrowService {
 				.collect(Collectors.toList());
 
 		if (recipients.isEmpty()) {
-			recipients = organizationUserRepository.findAllByOrganizationId(orgId)
+			recipients = organizationUserRepository
+					.findAllByOrganizationIdAndRoleIn(
+							orgId,
+							List.of(OrganizationUser.Role.OWNER, OrganizationUser.Role.ORGANIZATION_MANAGER)
+					)
 					.stream()
-					.filter(m -> m.getRole() == OrganizationUser.Role.OWNER
-							|| m.getRole() == OrganizationUser.Role.ORGANIZATION_MANAGER)
 					.map(OrganizationUser::getUser)
 					.filter(u -> !Objects.equals(u.getId(), excludeUserId))
 					.collect(Collectors.toList());
@@ -745,32 +760,36 @@ public class EquipmentBorrowService {
 	}
 
 	private EquipmentBorrowResponseDto enrichDto(EquipmentBorrow borrow, Long orgId, Long currentUserId) {
-		EquipmentBorrowResponseDto dto = equipmentBorrowMapper.toDto(borrow);
-		dto.setCanManage(laboratoryManagerService.isLabOrOrgManager(
+		boolean canManage = laboratoryManagerService.isLabOrOrgManager(
 				orgId,
 				borrow.getEquipment().getLaboratory().getId(),
 				currentUserId
-		));
+		);
+		return enrichDto(borrow, canManage, currentUserId);
+	}
+
+	private EquipmentBorrowResponseDto enrichDto(EquipmentBorrow borrow, boolean canManage, Long currentUserId) {
+		EquipmentBorrowResponseDto dto = equipmentBorrowMapper.toDto(borrow);
+		dto.setCanManage(canManage);
+		setActions(dto, borrow, currentUserId, commitments(List.of(borrow)).getOrDefault(borrow.getEquipment().getId(), List.of()));
 		return dto;
 	}
 
-	private List<EquipmentBorrowResponseDto> enrichDtoList(List<EquipmentBorrow> borrows, Long orgId, Long currentUserId) {
+	private List<EquipmentBorrowResponseDto> enrichDtoList(
+			List<EquipmentBorrow> borrows,
+			boolean isOrgManager,
+			boolean isLabManager,
+			Set<Long> managedLabIds,
+			Long currentUserId
+	) {
 		if (borrows.isEmpty()) {
 			return Collections.emptyList();
 		}
-		boolean isOrgManager = organizationUserService.isManager(orgId, currentUserId);
-		Set<Long> managedLabIds = isOrgManager
-				? Collections.emptySet()
-				: laboratoryManagerRepository
-						.findAllByOrganizationUserUserIdAndLaboratoryOrganizationId(currentUserId, orgId)
-						.stream()
-						.map(LaboratoryManager::getLaboratory)
-						.map(Laboratory::getId)
-						.collect(Collectors.toSet());
-
+		var commitments = commitments(borrows);
 		return borrows.stream().map(b -> {
 			EquipmentBorrowResponseDto dto = equipmentBorrowMapper.toDto(b);
-			dto.setCanManage(isOrgManager || managedLabIds.contains(b.getEquipment().getLaboratory().getId()));
+			dto.setCanManage(isOrgManager || (isLabManager && managedLabIds.contains(b.getEquipment().getLaboratory().getId())));
+			setActions(dto, b, currentUserId, commitments.getOrDefault(b.getEquipment().getId(), List.of()));
 			return dto;
 		}).toList();
 	}
@@ -778,14 +797,71 @@ public class EquipmentBorrowService {
 	private Map<String, Object> snapshotBorrow(EquipmentBorrow borrow) {
 		Map<String, Object> map = new HashMap<>();
 		map.put("equipment_id", borrow.getEquipment().getId());
+		map.put("maintenance_quantity", borrow.getEquipment().getSafeMaintenanceQuantity());
+		map.put("broken_quantity", borrow.getEquipment().getSafeBrokenQuantity());
+		if (borrow.getHandedOverAt() != null) map.put("handed_over_at", borrow.getHandedOverAt().toString());
+		if (borrow.getReturnedAt() != null) map.put("returned_at", borrow.getReturnedAt().toString());
 		map.put("quantity", borrow.getQuantity());
 		map.put("status", borrow.getStatus().name());
 		map.put("start_at", borrow.getStartAt() != null ? borrow.getStartAt().toString() : null);
 		map.put("end_at", borrow.getEndAt() != null ? borrow.getEndAt().toString() : null);
+		if (borrow.getCancelReason() != null) map.put("cancel_reason", borrow.getCancelReason());
 		if (borrow.getRejectReason() != null) {
 			map.put("reject_reason", borrow.getRejectReason());
 		}
 		return map;
 	}
 
+	private Map<Long, List<EquipmentBorrow>> commitments(List<EquipmentBorrow> rows) {
+		var ids = rows.stream()
+				.filter(b -> b.getStatus() == EquipmentBorrow.Status.APPROVED || b.getStatus() == EquipmentBorrow.Status.PENDING)
+				.map(b -> b.getEquipment().getId()).distinct().toList();
+		if (ids.isEmpty()) return Map.of();
+		return equipmentBorrowRepository.findAllByEquipmentIdInAndStatusIn(ids, COMMITTED_STATUSES)
+				.stream().collect(Collectors.groupingBy(b -> b.getEquipment().getId()));
+	}
+
+	private void setActions(EquipmentBorrowResponseDto dto, EquipmentBorrow b, Long userId, List<EquipmentBorrow> committed) {
+		Instant now = clock.instant();
+		boolean manager = Boolean.TRUE.equals(dto.getCanManage());
+		boolean creator = b.getCreator().getId().equals(userId);
+		boolean active = b.getEquipment().getLaboratory().getStatus() == Laboratory.Status.ACTIVE && b.getEquipment().getUsableQuantity() >= b.getQuantity();
+		var actions = new java.util.ArrayList<String>();
+		if (b.getStatus() == EquipmentBorrow.Status.HANDED_OVER && !now.isBefore(b.getEndAt()))
+			dto.setStatus(EquipmentBorrow.Status.OVERDUE);
+		switch (b.getStatus()) {
+			case PENDING, APPROVED -> {
+				boolean pending = b.getStatus() == EquipmentBorrow.Status.PENDING;
+				boolean started = !now.isBefore(b.getStartAt());
+				if (!now.isBefore(b.getEndAt())) dto.setStatus(EquipmentBorrow.Status.EXPIRED);
+				else {
+					if (manager || (creator && (pending || !started))) actions.add("CANCEL");
+					if (manager && pending) actions.add("REJECT");
+					if (manager && active) {
+						var capacity = Capacity.from(now, committed, b.getId());
+						int usable = b.getEquipment().getUsableQuantity();
+						if (pending && (!started || b.getEquipment().getStatus() != Equipment.Status.BORROWED)
+								&& capacity.available(usable, b.getStartAt(), b.getEndAt()) >= b.getQuantity())
+							actions.add("APPROVE");
+						if (!pending && started && capacity.availableNow(usable) >= b.getQuantity())
+							actions.add("HAND_OVER");
+					}
+				}
+			}
+			case HANDED_OVER, OVERDUE -> {
+				if (manager) actions.add("RETURN");
+			}
+			default -> { }
+		}
+		dto.setAllowedActions(actions);
+	}
+
+	private EquipmentBorrow.Status effectiveStatus(EquipmentBorrow b) {
+		if (!clock.instant().isBefore(b.getEndAt())) {
+			if (b.getStatus() == EquipmentBorrow.Status.PENDING || b.getStatus() == EquipmentBorrow.Status.APPROVED)
+				return EquipmentBorrow.Status.EXPIRED;
+			if (b.getStatus() == EquipmentBorrow.Status.HANDED_OVER) return EquipmentBorrow.Status.OVERDUE;
+		}
+		return b.getStatus();
+	}
 }

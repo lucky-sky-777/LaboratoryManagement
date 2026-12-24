@@ -1,5 +1,6 @@
 package com.thienbao.laboratorymanagement.backend.domain.laboratory.service;
 
+import com.thienbao.laboratorymanagement.backend.domain.workflow.WorkflowGuard;
 import com.thienbao.laboratorymanagement.backend.common.exception.entity.GlobalException;
 import com.thienbao.laboratorymanagement.backend.domain.auth.internal.entity.User;
 import com.thienbao.laboratorymanagement.backend.domain.auth.internal.service.UserService;
@@ -26,12 +27,15 @@ import org.springframework.transaction.annotation.Transactional;
 import java.util.Collections;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.stream.Collectors;
 
 @FieldDefaults(level = AccessLevel.PRIVATE, makeFinal = true)
 @RequiredArgsConstructor
 @Service
 public class LaboratoryService {
+
+	WorkflowGuard workflow;
 
 	LaboratoryRepository laboratoryRepository;
 	LaboratoryManagerRepository laboratoryManagerRepository;
@@ -116,6 +120,7 @@ public class LaboratoryService {
 			UpdateLaboratoryRequestDto request,
 			Long currentUserId
 	) {
+		workflow.lab(orgId, labId);
 		organizationService.throwIfNotExistsById(orgId);
 		requireLabOrOrgManager(orgId, labId, currentUserId);
 
@@ -155,6 +160,7 @@ public class LaboratoryService {
 
 		if (request.getStatus() != null) {
 			laboratory.updateStatus(request.getStatus());
+			workflow.inactive(laboratory, currentUserId);
 		}
 
 		Laboratory saved = laboratoryRepository.save(laboratory);
@@ -168,6 +174,7 @@ public class LaboratoryService {
 			Laboratory.Status status,
 			Long currentUserId
 	) {
+		workflow.lab(orgId, labId);
 		organizationService.throwIfNotExistsById(orgId);
 		requireLabOrOrgManager(orgId, labId, currentUserId);
 
@@ -180,6 +187,7 @@ public class LaboratoryService {
 
 		Laboratory laboratory = findByIdAndOrganizationIdOrThrow(labId, orgId);
 		laboratory.updateStatus(status);
+		workflow.inactive(laboratory, currentUserId);
 		Laboratory saved = laboratoryRepository.save(laboratory);
 		return enrichDto(saved, currentUserId, true);
 	}
@@ -190,10 +198,12 @@ public class LaboratoryService {
 			Long labId,
 			Long currentUserId
 	) {
+		workflow.lab(orgId, labId);
 		organizationService.throwIfNotExistsById(orgId);
 		organizationUserService.requireManager(orgId, currentUserId);
 
 		Laboratory laboratory = findByIdAndOrganizationIdOrThrow(labId, orgId);
+		workflow.beforeDelete(orgId, labId, null);
 		laboratoryRepository.delete(laboratory);
 	}
 
@@ -219,14 +229,15 @@ public class LaboratoryService {
 	}
 
 	private boolean isLabOrOrgManager(Long orgId, Long labId, Long userId) {
-		if (organizationUserService.isManager(orgId, userId)) {
+		OrganizationUser membership = organizationUserService.findMember(orgId, userId).orElse(null);
+		if (membership == null) {
+			return false;
+		}
+		if (OrganizationUser.Role.OWNER.equals(membership.getRole())
+				|| OrganizationUser.Role.ORGANIZATION_MANAGER.equals(membership.getRole())) {
 			return true;
 		}
-		OrganizationUser membership = organizationUserService.isUserInOrganization(orgId, userId)
-				? organizationUserService.getMemberOrThrow(orgId, userId)
-				: null;
-		return membership != null
-				&& OrganizationUser.Role.LABORATORY_MANAGER.equals(membership.getRole())
+		return OrganizationUser.Role.LABORATORY_MANAGER.equals(membership.getRole())
 				&& laboratoryManagerRepository.existsByLaboratoryIdAndOrganizationUserUserId(labId, userId);
 	}
 
@@ -253,7 +264,12 @@ public class LaboratoryService {
 		if (laboratories.isEmpty()) {
 			return Collections.emptyList();
 		}
-		boolean isOrgManager = organizationUserService.isManager(orgId, currentUserId);
+		OrganizationUser caller = organizationUserService.findMember(orgId, currentUserId).orElse(null);
+		boolean isOrgManager = caller != null
+				&& (OrganizationUser.Role.OWNER.equals(caller.getRole())
+				|| OrganizationUser.Role.ORGANIZATION_MANAGER.equals(caller.getRole()));
+		boolean isLabManager = caller != null && OrganizationUser.Role.LABORATORY_MANAGER.equals(caller.getRole());
+
 		List<Long> labIds = laboratories.stream().map(Laboratory::getId).toList();
 		Map<Long, List<LaboratoryManagerResponseDto>> managersByLab = laboratoryManagerRepository
 				.findAllByLaboratoryIdInOrderByAssignedAtDesc(labIds)
@@ -261,12 +277,18 @@ public class LaboratoryService {
 				.map(laboratoryManagerMapper::toDto)
 				.collect(Collectors.groupingBy(LaboratoryManagerResponseDto::getLaboratoryId));
 
+		Set<Long> assignedLabIds = isLabManager
+				? managersByLab.entrySet().stream()
+						.filter(e -> e.getValue().stream().anyMatch(m -> currentUserId.equals(m.getUserId())))
+						.map(Map.Entry::getKey)
+						.collect(Collectors.toSet())
+				: Collections.emptySet();
+
 		return laboratories.stream().map(lab -> {
 			LaboratoryResponseDto dto = laboratoryMapper.toDto(lab);
 			List<LaboratoryManagerResponseDto> labManagers = managersByLab.getOrDefault(lab.getId(), Collections.emptyList());
 			dto.setManagers(labManagers);
-			boolean isAssigned = labManagers.stream().anyMatch(m -> currentUserId.equals(m.getUserId()));
-			dto.setCanManage(isOrgManager || isAssigned);
+			dto.setCanManage(isOrgManager || (isLabManager && assignedLabIds.contains(lab.getId())));
 			return dto;
 		}).toList();
 	}

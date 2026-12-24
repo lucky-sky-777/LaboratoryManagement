@@ -2,6 +2,14 @@ import { useState, useMemo, useEffect, useCallback } from "react";
 import { useNavigate, useParams, useLocation } from "react-router";
 import { SearchField, SegmentedControl, Switch, UICard, UICardHeader } from "@/components/lg";
 import { cn } from "@/lib/cn";
+import {
+  STALE_TIMES,
+  fetchWithCache,
+  invalidateQueryCache,
+  invalidateQueryKeys,
+  isAbortError,
+  queryKeys,
+} from "@/lib/queryCache";
 import { useTheme } from "../../../hooks/useTheme";
 import { useAuth } from "../../auth/context/AuthContext";
 import { Header, type BreadcrumbSegment } from "../components/Header";
@@ -231,179 +239,200 @@ export function HomePage() {
   };
 
   /**
-   * Fetch all organizations and related join requests from real backend APIs
+   * Fetch joined organizations from enriched endpoint (1 request instead of 2N+1)
+   * and user's cross-org invites/borrows/bookings in parallel.
    */
-  const fetchHomeData = useCallback(async () => {
-    const joinedRes = await OrganizationUserApi.getJoinedOrganizations();
+  const mapJoinedMembershipToOrgItem = useCallback(
+    (m: import("../../organizations/types/OrganizationType").OrganizationUserResponse): OrganizationItemDTO => ({
+      id: m.organization_id,
+      name: m.organization_name || `Tổ chức #${m.organization_id}`,
+      description: m.organization_description || "",
+      code: m.organization_code || "LAB",
+      privacy: m.organization_privacy || "PRIVATE",
+      creator_user_id: m.organization_creator_id || 0,
+      created_at: m.organization_created_at || m.joined_at,
+      user_role: m.role,
+      user_joined_at: m.joined_at,
+      creator_display_name: m.organization_creator_display_name || "Chủ nhiệm phòng",
+      creator_email: "",
+      creator_avatar_url: m.organization_creator_avatar_url || "",
+      members_count: m.member_count ?? 1,
+      pending_requests_count: m.pending_join_request_count ?? 0,
+      theme_color: getThemeForOrg(m.organization_id),
+      is_pinned: false,
+    }),
+    []
+  );
+
+  const fetchHomeData = useCallback(
+    async (options?: { forceRefresh?: boolean; signal?: AbortSignal }) => {
+      const { forceRefresh = false, signal } = options ?? {};
+
+      const [joinedRes, invitesRes, borrowsRes, bookingsRes] = await Promise.all([
+        fetchWithCache(
+          queryKeys.joinedOrgs(),
+          (s) => OrganizationUserApi.getJoinedOrganizations(s),
+          { staleTimeMs: STALE_TIMES.JOINED_ORGS, forceRefresh, signal }
+        ),
+        fetchWithCache(
+          queryKeys.myInvites(),
+          (s) => OrganizationInviteApi.getMyInvites(undefined, s),
+          { staleTimeMs: STALE_TIMES.MY_LISTS, forceRefresh, signal }
+        ).catch(() => null),
+        fetchWithCache(
+          queryKeys.myBorrows(),
+          (s) => EquipmentBorrowApi.getMyBorrowsAcrossOrgs(undefined, s),
+          { staleTimeMs: STALE_TIMES.MY_LISTS, forceRefresh, signal }
+        ).catch(() => null),
+        fetchWithCache(
+          queryKeys.myBookings(),
+          (s) => LaboratoryBookingApi.getMyBookingsAcrossOrgs(undefined, s),
+          { staleTimeMs: STALE_TIMES.MY_LISTS, forceRefresh, signal }
+        ).catch(() => null),
+      ]);
+
+      const memberships =
+        joinedRes.success && joinedRes.data ? joinedRes.data : [];
+      const orgItems = memberships.map(mapJoinedMembershipToOrgItem);
+
+      return {
+        orgItems,
+        invitesData:
+          invitesRes?.success && invitesRes.data ? invitesRes.data : [],
+        myBorrowsData:
+          borrowsRes?.success && borrowsRes.data ? borrowsRes.data : [],
+        myBookingsData:
+          bookingsRes?.success && bookingsRes.data ? bookingsRes.data : [],
+      };
+    },
+    [mapJoinedMembershipToOrgItem]
+  );
+
+  const refreshOrganizations = useCallback(async () => {
+    invalidateQueryCache(queryKeys.joinedOrgs());
+    const joinedRes = await fetchWithCache(
+      queryKeys.joinedOrgs(),
+      (s) => OrganizationUserApi.getJoinedOrganizations(s),
+      { staleTimeMs: STALE_TIMES.JOINED_ORGS, forceRefresh: true }
+    );
     const memberships =
       joinedRes.success && joinedRes.data ? joinedRes.data : [];
+    setOrganizations(memberships.map(mapJoinedMembershipToOrgItem));
+  }, [mapJoinedMembershipToOrgItem]);
 
-    const orgItems: OrganizationItemDTO[] = await Promise.all(
-      memberships.map(async (m) => {
-        let orgDetail = null;
-        let membersCount = 1;
-        let pendingRequestsCount = 0;
-
-        try {
-          const orgRes = await OrganizationApi.getById(m.organization_id);
-          if (orgRes.success && orgRes.data) {
-            orgDetail = orgRes.data;
-          }
-        } catch {
-          // Ignore single fetch failure
-        }
-
-        try {
-          const membersRes = await OrganizationUserApi.getMembers(
-            m.organization_id
-          );
-          if (membersRes.success && membersRes.data) {
-            membersCount = membersRes.data.length;
-          }
-        } catch {
-          // Ignore
-        }
-
-        if (canManageOrganization(m.role)) {
-          try {
-            const reqRes = await OrganizationJoinRequestApi.getByOrganization(
-              m.organization_id
-            );
-            if (reqRes.success && reqRes.data) {
-              pendingRequestsCount = reqRes.data.filter(
-                (r) => r.status === "PENDING"
-              ).length;
-            }
-          } catch {
-            // Ignore
-          }
-        }
-
-        return {
-          id: m.organization_id,
-          name: orgDetail?.name || `Tổ chức #${m.organization_id}`,
-          description: orgDetail?.description || "",
-          code: orgDetail?.code || "LAB",
-          privacy: orgDetail?.privacy || "PRIVATE",
-          creator_user_id: orgDetail?.creator_id || 0,
-          created_at: orgDetail?.created_at || m.joined_at,
-          user_role: m.role,
-          user_joined_at: m.joined_at,
-          creator_display_name:
-            orgDetail?.creator?.display_name ||
-            orgDetail?.creator?.username ||
-            "Chủ nhiệm phòng",
-          creator_email: orgDetail?.creator?.email || "",
-          creator_avatar_url: orgDetail?.creator?.avatar_url || "",
-          members_count: membersCount,
-          pending_requests_count: pendingRequestsCount,
-          theme_color: getThemeForOrg(m.organization_id),
-          is_pinned: false,
-        };
-      })
+  const refreshMyInvites = useCallback(async () => {
+    invalidateQueryCache(queryKeys.myInvites());
+    const res = await fetchWithCache(
+      queryKeys.myInvites(),
+      (s) => OrganizationInviteApi.getMyInvites(undefined, s),
+      { staleTimeMs: STALE_TIMES.MY_LISTS, forceRefresh: true }
     );
-
-    const allRequests: OrganizationJoinRequestEntity[] = [];
-    await Promise.all(
-      orgItems.map(async (org) => {
-        try {
-          if (!canManageOrganization(org.user_role)) return;
-          const reqRes = await OrganizationJoinRequestApi.getByOrganization(
-            org.id
-          );
-          if (reqRes.success && reqRes.data) {
-            reqRes.data.forEach((r) => {
-              allRequests.push({
-                id: r.id,
-                organization_id: r.organization_id,
-                creator_user_id: r.creator_user_id,
-                status: r.status,
-                message: r.message,
-                created_at: r.created_at,
-                creator_user_name:
-                  r.creator_display_name ||
-                  r.creator_username ||
-                  `Người dùng #${r.creator_user_id}`,
-                creator_user_email: r.creator_email || "Chưa có email",
-                actor_user_id: r.actor_user_id,
-                actor_username: r.actor_username,
-                actor_display_name: r.actor_display_name,
-                acted_at: r.acted_at,
-                reject_reason: r.reject_reason,
-              });
-            });
-          }
-        } catch {
-          // Ignore
-        }
-      })
-    );
-
-    let invitesData: OrganizationInviteResponse[] = [];
-    try {
-      const myInvitesRes = await OrganizationInviteApi.getMyInvites();
-      if (myInvitesRes.success && myInvitesRes.data) {
-        invitesData = myInvitesRes.data;
-      }
-    } catch {
-      // Ignore
+    if (res.success && res.data) {
+      setMyInvites(res.data);
     }
-
-    let sentRequestsData: JoinRequestResponse[] = [];
-    try {
-      const myReqRes = await OrganizationJoinRequestApi.getMyJoinRequests();
-      if (myReqRes.success && myReqRes.data) {
-        sentRequestsData = myReqRes.data;
-      }
-    } catch {
-      // Ignore
-    }
-
-    let myBorrowsData: EquipmentBorrowResponse[] = [];
-    try {
-      const myBorrowsRes = await EquipmentBorrowApi.getMyBorrowsAcrossOrgs();
-      if (myBorrowsRes.success && myBorrowsRes.data) {
-        myBorrowsData = myBorrowsRes.data;
-      }
-    } catch {
-      // Ignore
-    }
-
-    let myBookingsData: LaboratoryBookingResponse[] = [];
-    try {
-      const myBookingsRes = await LaboratoryBookingApi.getMyBookingsAcrossOrgs();
-      if (myBookingsRes.success && myBookingsRes.data) {
-        myBookingsData = myBookingsRes.data;
-      }
-    } catch {
-      // Ignore
-    }
-
-    return {
-      orgItems,
-      allRequests,
-      invitesData,
-      sentRequestsData,
-      myBorrowsData,
-      myBookingsData,
-    };
   }, []);
+
+  const refreshMyBorrows = useCallback(async () => {
+    invalidateQueryCache(queryKeys.myBorrows());
+    const res = await fetchWithCache(
+      queryKeys.myBorrows(),
+      (s) => EquipmentBorrowApi.getMyBorrowsAcrossOrgs(undefined, s),
+      { staleTimeMs: STALE_TIMES.MY_LISTS, forceRefresh: true }
+    );
+    if (res.success && res.data) {
+      setMyBorrows(res.data);
+    }
+  }, []);
+
+  const refreshMyBookings = useCallback(async () => {
+    invalidateQueryCache(queryKeys.myBookings());
+    const res = await fetchWithCache(
+      queryKeys.myBookings(),
+      (s) => LaboratoryBookingApi.getMyBookingsAcrossOrgs(undefined, s),
+      { staleTimeMs: STALE_TIMES.MY_LISTS, forceRefresh: true }
+    );
+    if (res.success && res.data) {
+      setMyBookings(res.data);
+    }
+  }, []);
+
+  const fetchRequestsData = useCallback(
+    async (
+      orgList: OrganizationItemDTO[],
+      options?: { forceRefresh?: boolean; signal?: AbortSignal }
+    ) => {
+      const { forceRefresh = false, signal } = options ?? {};
+      const managedOrgs = orgList.filter((org) =>
+        canManageOrganization(org.user_role)
+      );
+
+      const [sentRes, ...orgReqResults] = await Promise.all([
+        fetchWithCache(
+          queryKeys.myJoinRequests(),
+          (s) => OrganizationJoinRequestApi.getMyJoinRequests(undefined, s),
+          { staleTimeMs: STALE_TIMES.MY_LISTS, forceRefresh, signal }
+        ).catch(() => null),
+        ...managedOrgs.map((org) =>
+          fetchWithCache(
+            queryKeys.orgRequests(org.id),
+            (s) => OrganizationJoinRequestApi.getByOrganization(org.id, undefined, s),
+            { staleTimeMs: STALE_TIMES.ORG_REQUESTS, forceRefresh, signal }
+          ).catch(() => null)
+        ),
+      ]);
+
+      const allRequests: OrganizationJoinRequestEntity[] = [];
+      orgReqResults.forEach((reqRes) => {
+        if (reqRes?.success && reqRes.data) {
+          reqRes.data.forEach((r) => {
+            allRequests.push({
+              id: r.id,
+              organization_id: r.organization_id,
+              creator_user_id: r.creator_user_id,
+              status: r.status,
+              message: r.message,
+              created_at: r.created_at,
+              creator_user_name:
+                r.creator_display_name ||
+                r.creator_username ||
+                `Người dùng #${r.creator_user_id}`,
+              creator_user_email: r.creator_email || "Chưa có email",
+              actor_user_id: r.actor_user_id,
+              actor_username: r.actor_username,
+              actor_display_name: r.actor_display_name,
+              acted_at: r.acted_at,
+              reject_reason: r.reject_reason,
+            });
+          });
+        }
+      });
+
+      return {
+        allRequests,
+        sentRequestsData:
+          sentRes?.success && sentRes.data ? sentRes.data : [],
+      };
+    },
+    []
+  );
 
   const loadData = useCallback(async () => {
     setIsLoading(true);
+    invalidateQueryKeys([
+      queryKeys.joinedOrgs(),
+      queryKeys.myInvites(),
+      queryKeys.myBorrows(),
+      queryKeys.myBookings(),
+    ]);
     try {
       const {
         orgItems,
-        allRequests,
         invitesData,
-        sentRequestsData,
         myBorrowsData,
         myBookingsData,
-      } = await fetchHomeData();
+      } = await fetchHomeData({ forceRefresh: true });
       setOrganizations(orgItems);
-      setJoinRequests(allRequests);
       setMyInvites(invitesData);
-      setMySentJoinRequests(sentRequestsData);
       setMyBorrows(myBorrowsData);
       setMyBookings(myBookingsData);
     } catch (err: unknown) {
@@ -416,28 +445,24 @@ export function HomePage() {
   }, [fetchHomeData, showToast]);
 
   useEffect(() => {
-    let active = true;
-    fetchHomeData()
+    const controller = new AbortController();
+    fetchHomeData({ signal: controller.signal })
       .then(
         ({
           orgItems,
-          allRequests,
           invitesData,
-          sentRequestsData,
           myBorrowsData,
           myBookingsData,
         }) => {
-          if (!active) return;
+          if (controller.signal.aborted) return;
           setOrganizations(orgItems);
-          setJoinRequests(allRequests);
           setMyInvites(invitesData);
-          setMySentJoinRequests(sentRequestsData);
           setMyBorrows(myBorrowsData);
           setMyBookings(myBookingsData);
         }
       )
       .catch((err: unknown) => {
-        if (!active) return;
+        if (isAbortError(err) || controller.signal.aborted) return;
         const msg =
           err instanceof Error
             ? err.message
@@ -445,13 +470,48 @@ export function HomePage() {
         showToast(msg, "error");
       })
       .finally(() => {
-        if (active) setIsLoading(false);
+        if (!controller.signal.aborted) setIsLoading(false);
       });
 
     return () => {
-      active = false;
+      controller.abort();
     };
   }, [fetchHomeData, showToast]);
+
+  useEffect(() => {
+    if (selectedOrgId || !["all", "bookings", "borrows"].includes(activeView)) return;
+    const controller = new AbortController();
+    const refresh = () => {
+      void fetchHomeData({ signal: controller.signal }).then(data => {
+        if (controller.signal.aborted) return;
+        setMyBookings(data.myBookingsData);
+        setMyBorrows(data.myBorrowsData);
+      }).catch(() => undefined);
+    };
+    refresh();
+    const timer = window.setInterval(refresh, 60000);
+    return () => { controller.abort(); clearInterval(timer); };
+  }, [selectedOrgId, activeView, fetchHomeData]);
+
+  // Lazy-load join requests only when user enters the /requests view
+  useEffect(() => {
+    if (activeView !== "requests" || isLoading) {
+      return;
+    }
+    const controller = new AbortController();
+    fetchRequestsData(organizations, { signal: controller.signal })
+      .then(({ allRequests, sentRequestsData }) => {
+        if (controller.signal.aborted) return;
+        setJoinRequests(allRequests);
+        setMySentJoinRequests(sentRequestsData);
+      })
+      .catch(() => {
+        // Ignore aborts / single-call errors
+      });
+    return () => {
+      controller.abort();
+    };
+  }, [activeView, isLoading, organizations, fetchRequestsData]);
 
   // Handlers for organization actions
   const handleCreateOrg = async (
@@ -468,7 +528,7 @@ export function HomePage() {
         showToast(
           `Đã tạo thành công tổ chức "${res.data.name}" [Mã: ${res.data.code}]!`
         );
-        await loadData();
+        await refreshOrganizations();
       }
     } catch (err: unknown) {
       const msg =
@@ -486,7 +546,17 @@ export function HomePage() {
 
       if (res.success && res.data) {
         showToast(res.data.message || res.message);
-        await loadData();
+        invalidateQueryKeys([queryKeys.joinedOrgs(), queryKeys.myJoinRequests()]);
+        if (res.data.status === "JOINED") {
+          await refreshOrganizations();
+        } else if (activeView === "requests") {
+          const { allRequests, sentRequestsData } = await fetchRequestsData(
+            organizations,
+            { forceRefresh: true }
+          );
+          setJoinRequests(allRequests);
+          setMySentJoinRequests(sentRequestsData);
+        }
       }
     } catch (err: unknown) {
       const msg =
@@ -530,7 +600,21 @@ export function HomePage() {
       const res = await OrganizationJoinRequestApi.approve(requestId);
       if (res.success) {
         showToast("Đã phê duyệt yêu cầu gia nhập thành công!");
-        await loadData();
+        if (res.data?.organization_id) {
+          invalidateQueryKeys([
+            queryKeys.orgPrefix(res.data.organization_id),
+            queryKeys.joinedOrgs(),
+          ]);
+        }
+        await refreshOrganizations();
+        if (activeView === "requests") {
+          const { allRequests, sentRequestsData } = await fetchRequestsData(
+            organizations,
+            { forceRefresh: true }
+          );
+          setJoinRequests(allRequests);
+          setMySentJoinRequests(sentRequestsData);
+        }
       }
     } catch (err: unknown) {
       const msg =
@@ -544,7 +628,21 @@ export function HomePage() {
       const res = await OrganizationJoinRequestApi.reject(requestId, reason);
       if (res.success) {
         showToast("Đã từ chối yêu cầu gia nhập.", "info");
-        await loadData();
+        if (res.data?.organization_id) {
+          invalidateQueryKeys([
+            queryKeys.orgPrefix(res.data.organization_id),
+            queryKeys.joinedOrgs(),
+          ]);
+        }
+        await refreshOrganizations();
+        if (activeView === "requests") {
+          const { allRequests, sentRequestsData } = await fetchRequestsData(
+            organizations,
+            { forceRefresh: true }
+          );
+          setJoinRequests(allRequests);
+          setMySentJoinRequests(sentRequestsData);
+        }
       }
     } catch (err: unknown) {
       const msg =
@@ -558,7 +656,7 @@ export function HomePage() {
       const res = await OrganizationInviteApi.approve(inviteId);
       if (res.success) {
         showToast("Đã chấp nhận lời mời và gia nhập tổ chức thành công!");
-        await loadData();
+        await Promise.all([refreshOrganizations(), refreshMyInvites()]);
       } else {
         showToast(res.message || "Chấp nhận lời mời thất bại.", "error");
       }
@@ -574,7 +672,7 @@ export function HomePage() {
       const res = await OrganizationInviteApi.reject(inviteId);
       if (res.success) {
         showToast("Đã từ chối lời mời tham gia tổ chức.", "info");
-        await loadData();
+        await refreshMyInvites();
       } else {
         showToast(res.message || "Từ chối lời mời thất bại.", "error");
       }
@@ -596,29 +694,36 @@ export function HomePage() {
       return;
     }
 
-    let active = true;
-    OrganizationApi.getById(selectedOrgId)
-      .then(async (res) => {
-        if (!active) return;
+    const controller = new AbortController();
+    Promise.all([
+      fetchWithCache(
+        queryKeys.orgDetail(selectedOrgId),
+        (s) => OrganizationApi.getById(selectedOrgId, s),
+        { staleTimeMs: STALE_TIMES.ORG_DETAIL, signal: controller.signal }
+      ),
+      fetchWithCache(
+        queryKeys.orgMembers(selectedOrgId),
+        (s) => OrganizationUserApi.getMembers(selectedOrgId, s),
+        { staleTimeMs: STALE_TIMES.ORG_MEMBERS, signal: controller.signal }
+      ).catch(() => null),
+    ])
+      .then(([res, memRes]) => {
+        if (controller.signal.aborted) return;
         if (res.success && res.data) {
           const orgData = res.data;
           let membersCount = 1;
           let userRole: OrganizationRole = "MEMBER";
+          let userJoinedAt = new Date().toISOString();
 
-          try {
-            const memRes = await OrganizationUserApi.getMembers(selectedOrgId);
-            if (memRes.success && memRes.data) {
-              membersCount = memRes.data.length;
-              const myMem = memRes.data.find((m) => m.user_id === user?.id);
-              if (myMem) {
-                userRole = myMem.role;
-              }
+          if (memRes?.success && memRes.data) {
+            membersCount = memRes.data.length;
+            const myMem = memRes.data.find((m) => m.user_id === user?.id);
+            if (myMem) {
+              userRole = myMem.role;
+              userJoinedAt = myMem.joined_at;
             }
-          } catch {
-            // Ignore
           }
 
-          if (!active) return;
           setDirectOrg({
             id: orgData.id,
             name: orgData.name,
@@ -628,7 +733,7 @@ export function HomePage() {
             creator_user_id: orgData.creator_id || 0,
             created_at: orgData.created_at,
             user_role: userRole,
-            user_joined_at: orgData.created_at,
+            user_joined_at: userJoinedAt,
             creator_display_name:
               orgData.creator?.display_name ||
               orgData.creator?.username ||
@@ -647,7 +752,7 @@ export function HomePage() {
       });
 
     return () => {
-      active = false;
+      controller.abort();
     };
   }, [selectedOrgId, organizations, isLoading, user?.id]);
 
@@ -788,7 +893,10 @@ export function HomePage() {
       const res = await OrganizationJoinRequestApi.cancel(requestId);
       if (res.success) {
         showToast("Đã hủy yêu cầu gia nhập tổ chức.", "info");
-        await loadData();
+        invalidateQueryCache(queryKeys.myJoinRequests());
+        setMySentJoinRequests((prev) =>
+          prev.map((r) => (r.id === requestId ? { ...r, status: "CANCELLED" } : r))
+        );
       } else {
         showToast(res.message || "Hủy yêu cầu thất bại.", "error");
       }
@@ -1129,7 +1237,7 @@ export function HomePage() {
                 onSwitchTab={(t) =>
                   navigate(t === "bookings" ? "/bookings" : "/borrows")
                 }
-                onRefresh={loadData}
+                onRefresh={refreshMyBorrows}
                 onOpenOrgBorrows={(orgId) =>
                   navigate(`/laboratories/${orgId}/borrows`)
                 }
@@ -1146,7 +1254,7 @@ export function HomePage() {
                 onSwitchTab={(t) =>
                   navigate(t === "borrows" ? "/borrows" : "/bookings")
                 }
-                onRefresh={loadData}
+                onRefresh={refreshMyBookings}
                 onOpenOrgBookings={(orgId) =>
                   navigate(`/laboratories/${orgId}/bookings`)
                 }
@@ -1238,11 +1346,14 @@ export function HomePage() {
                     onOrgCountsChange={setOrgCounts}
                     onBack={() => navigate("/")}
                     onShowToast={showToast}
-                    onRefreshOrg={loadData}
+                    onRefreshOrg={() => {
+                      void refreshOrganizations();
+                    }}
                     onEditOrg={handleOpenEditModal}
                     onViewRequests={handleOpenRequestsModal}
                     onLeftOrDeletedOrg={(orgId) => {
-                      void loadData();
+                      invalidateQueryCache(queryKeys.orgPrefix(orgId));
+                      void refreshOrganizations();
                       if (selectedOrgId === orgId) {
                         navigate("/");
                       }
@@ -1792,9 +1903,15 @@ export function HomePage() {
         }}
         organization={currentOrgForEdit}
         onShowToast={showToast}
-        onOrgUpdated={loadData}
+        onOrgUpdated={() => {
+          if (currentOrgForEdit) {
+            invalidateQueryCache(queryKeys.orgDetail(currentOrgForEdit.id));
+          }
+          void refreshOrganizations();
+        }}
         onOrgDeleted={(deletedOrgId) => {
-          void loadData();
+          invalidateQueryCache(queryKeys.orgPrefix(deletedOrgId));
+          void refreshOrganizations();
           if (selectedOrgId === deletedOrgId) {
             navigate("/");
           }
