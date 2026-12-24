@@ -1,5 +1,8 @@
 package com.thienbao.laboratorymanagement.backend.domain.laboratory_booking.service;
 
+import com.thienbao.laboratorymanagement.backend.domain.workflow.WorkflowGuard;
+import com.thienbao.laboratorymanagement.backend.domain.workflow.ReservationWindow;
+import java.time.Clock;
 import com.thienbao.laboratorymanagement.backend.common.exception.entity.GlobalException;
 import com.thienbao.laboratorymanagement.backend.domain.audit_log.service.AuditLogService;
 import com.thienbao.laboratorymanagement.backend.domain.auth.internal.entity.User;
@@ -12,7 +15,6 @@ import com.thienbao.laboratorymanagement.backend.domain.laboratory_booking.dto.R
 import com.thienbao.laboratorymanagement.backend.domain.laboratory_booking.entity.LaboratoryBooking;
 import com.thienbao.laboratorymanagement.backend.domain.laboratory_booking.mapper.LaboratoryBookingMapper;
 import com.thienbao.laboratorymanagement.backend.domain.laboratory_booking.repository.LaboratoryBookingRepository;
-import com.thienbao.laboratorymanagement.backend.domain.laboratory_manager.entity.LaboratoryManager;
 import com.thienbao.laboratorymanagement.backend.domain.laboratory_manager.repository.LaboratoryManagerRepository;
 import com.thienbao.laboratorymanagement.backend.domain.laboratory_manager.service.LaboratoryManagerService;
 import com.thienbao.laboratorymanagement.backend.domain.notification.service.NotificationService;
@@ -41,6 +43,9 @@ import java.util.stream.Collectors;
 @Service
 public class LaboratoryBookingService {
 
+	WorkflowGuard workflow;
+	Clock clock;
+
 	private static final List<LaboratoryBooking.Status> RESERVING_STATUSES = List.of(
 			LaboratoryBooking.Status.PENDING,
 			LaboratoryBooking.Status.APPROVED,
@@ -56,7 +61,6 @@ public class LaboratoryBookingService {
 			LaboratoryBooking.Status.IN_USE
 	);
 
-	private static final long START_TIME_TOLERANCE_SECONDS = 300L;
 
 	LaboratoryBookingRepository laboratoryBookingRepository;
 	LaboratoryService laboratoryService;
@@ -77,11 +81,12 @@ public class LaboratoryBookingService {
 			CreateLaboratoryBookingRequestDto request,
 			Long currentUserId
 	) {
+		workflow.lab(orgId, labId);
 		organizationService.throwIfNotExistsById(orgId);
 		if (!organizationUserService.isUserInOrganization(orgId, currentUserId)) {
 			throw new GlobalException(
 					GlobalException.Type.FORBIDDEN,
-					"You must be a member of this organization to book a laboratory"
+					"Bạn cần là thành viên tổ chức để thực hiện thao tác này."
 			);
 		}
 
@@ -89,45 +94,21 @@ public class LaboratoryBookingService {
 		if (laboratory.getStatus() != Laboratory.Status.ACTIVE) {
 			throw new GlobalException(
 					GlobalException.Type.INVALID_REQUEST,
-					"Cannot book an INACTIVE laboratory"
+					"Phòng đang tạm ngưng hoạt động."
 			);
 		}
 
-		if (request == null || request.getStartAt() == null || request.getEndAt() == null) {
-			throw new GlobalException(
-					GlobalException.Type.INVALID_REQUEST,
-					"start_at and end_at must be provided"
-			);
-		}
+		if (request == null) throw new GlobalException(GlobalException.Type.INVALID_REQUEST);
+		var window = ReservationWindow.validate(request.getStartAt(), request.getEndAt(), clock.instant());
 
-		Instant now = Instant.now();
-		if (request.getStartAt().isBefore(now.minusSeconds(START_TIME_TOLERANCE_SECONDS))) {
-			throw new GlobalException(
-					GlobalException.Type.INVALID_REQUEST,
-					"start_at cannot be in the past"
-			);
-		}
-		if (!request.getEndAt().isAfter(request.getStartAt())) {
-			throw new GlobalException(
-					GlobalException.Type.INVALID_REQUEST,
-					"end_at must be after start_at"
-			);
-		}
-		if (!request.getEndAt().isAfter(now)) {
-			throw new GlobalException(
-					GlobalException.Type.INVALID_REQUEST,
-					"end_at must be in the future"
-			);
-		}
-
-		validateNoScheduleConflict(laboratory.getId(), request.getStartAt(), request.getEndAt(), null, RESERVING_STATUSES);
+		validateNoScheduleConflict(laboratory.getId(), window.start(), window.end(), null, RESERVING_STATUSES);
 
 		User creator = userService.findByIdOrThrow(currentUserId);
 		LaboratoryBooking booking = LaboratoryBooking.create(
 				laboratory,
 				creator,
-				request.getStartAt(),
-				request.getEndAt()
+				window.start(),
+				window.end()
 		);
 		LaboratoryBooking saved = laboratoryBookingRepository.save(booking);
 
@@ -168,6 +149,10 @@ public class LaboratoryBookingService {
 
 		boolean isOrgManager = OrganizationUser.Role.OWNER.equals(member.getRole())
 				|| OrganizationUser.Role.ORGANIZATION_MANAGER.equals(member.getRole());
+		boolean isLabManager = OrganizationUser.Role.LABORATORY_MANAGER.equals(member.getRole());
+		Set<Long> managedLabIds = isLabManager
+				? laboratoryManagerRepository.findManagedLaboratoryIdsByUserIdAndOrgId(currentUserId, orgId)
+				: Collections.emptySet();
 
 		List<LaboratoryBooking> bookings;
 		if (Boolean.TRUE.equals(mineOnly) || OrganizationUser.Role.MEMBER.equals(member.getRole())) {
@@ -178,13 +163,6 @@ public class LaboratoryBookingService {
 		} else if (isOrgManager) {
 			bookings = laboratoryBookingRepository.findAllByLaboratoryOrganizationIdOrderByCreatedAtDesc(orgId);
 		} else {
-			List<Long> managedLabIds = laboratoryManagerRepository
-					.findAllByOrganizationUserUserIdAndLaboratoryOrganizationId(currentUserId, orgId)
-					.stream()
-					.map(LaboratoryManager::getLaboratory)
-					.map(Laboratory::getId)
-					.toList();
-
 			bookings = laboratoryBookingRepository.findAllByLaboratoryOrganizationIdOrderByCreatedAtDesc(orgId)
 					.stream()
 					.filter(b -> b.getCreator().getId().equals(currentUserId)
@@ -194,10 +172,10 @@ public class LaboratoryBookingService {
 
 		List<LaboratoryBooking> filtered = bookings.stream()
 				.filter(b -> labId == null || Objects.equals(b.getLaboratory().getId(), labId))
-				.filter(b -> status == null || b.getStatus() == status)
+				.filter(b -> status == null || effectiveStatus(b) == status)
 				.toList();
 
-		return enrichDtoList(filtered, orgId, currentUserId);
+		return enrichDtoList(filtered, isOrgManager, isLabManager, managedLabIds, currentUserId);
 	}
 
 	@Transactional(readOnly = true)
@@ -210,12 +188,12 @@ public class LaboratoryBookingService {
 		if (!organizationUserService.isUserInOrganization(orgId, currentUserId)) {
 			throw new GlobalException(
 					GlobalException.Type.FORBIDDEN,
-					"You must be a member of this organization to view laboratory schedule"
+					"Bạn cần là thành viên tổ chức để thực hiện thao tác này."
 			);
 		}
 		laboratoryService.findByIdAndOrganizationIdOrThrow(labId, orgId);
 
-		Instant now = Instant.now();
+		Instant now = clock.instant();
 		List<LaboratoryBooking> active = laboratoryBookingRepository
 				.findAllByLaboratoryIdAndStatusIn(labId, RESERVING_STATUSES)
 				.stream()
@@ -232,15 +210,29 @@ public class LaboratoryBookingService {
 			Long currentUserId
 	) {
 		List<LaboratoryBooking> bookings = laboratoryBookingRepository.findAllByCreatorIdOrderByCreatedAtDesc(currentUserId);
+		if (bookings.isEmpty()) {
+			return Collections.emptyList();
+		}
+
+		Map<Long, OrganizationUser.Role> roleByOrgId = new HashMap<>();
+		for (OrganizationUser membership : organizationUserRepository.findAllByUserId(currentUserId)) {
+			roleByOrgId.put(membership.getOrganization().getId(), membership.getRole());
+		}
+		Set<Long> managedLabIds = laboratoryManagerRepository.findAllManagedLaboratoryIdsByUserId(currentUserId);
+
+		var commitments = commitments(bookings);
 		return bookings.stream()
-				.filter(b -> status == null || b.getStatus() == status)
+				.filter(b -> status == null || effectiveStatus(b) == status)
 				.map(b -> {
 					LaboratoryBookingResponseDto dto = laboratoryBookingMapper.toDto(b);
-					dto.setCanManage(laboratoryManagerService.isLabOrOrgManager(
-							b.getLaboratory().getOrganization().getId(),
-							b.getLaboratory().getId(),
-							currentUserId
-					));
+					Long orgId = b.getLaboratory().getOrganization().getId();
+					Long labId = b.getLaboratory().getId();
+					OrganizationUser.Role role = roleByOrgId.get(orgId);
+					boolean canManage = OrganizationUser.Role.OWNER.equals(role)
+							|| OrganizationUser.Role.ORGANIZATION_MANAGER.equals(role)
+							|| (OrganizationUser.Role.LABORATORY_MANAGER.equals(role) && managedLabIds.contains(labId));
+					dto.setCanManage(canManage);
+					setActions(dto, b, currentUserId, commitments.getOrDefault(b.getLaboratory().getId(), List.of()));
 					return dto;
 				})
 				.toList();
@@ -262,11 +254,12 @@ public class LaboratoryBookingService {
 		if (!isCreator && !isManager) {
 			throw new GlobalException(GlobalException.Type.FORBIDDEN, "You do not have permission to view this booking");
 		}
-		return enrichDto(booking, orgId, currentUserId);
+		return enrichDto(booking, isManager, currentUserId);
 	}
 
 	@Transactional
 	public LaboratoryBookingResponseDto approveBooking(Long orgId, Long bookingId, Long currentUserId) {
+		workflow.booking(orgId, bookingId);
 		organizationService.throwIfNotExistsById(orgId);
 		LaboratoryBooking booking = findByIdAndOrgIdOrThrow(bookingId, orgId);
 		Laboratory laboratory = booking.getLaboratory();
@@ -275,21 +268,21 @@ public class LaboratoryBookingService {
 
 		if (booking.getStatus() != LaboratoryBooking.Status.PENDING) {
 			throw new GlobalException(
-					GlobalException.Type.INVALID_REQUEST,
-					"Only PENDING bookings can be approved (current status: " + booking.getStatus() + ")"
+					GlobalException.Type.CONFLICT,
+					"Trạng thái phiếu đã thay đổi hoặc không cho phép thao tác này."
 			);
 		}
 		if (laboratory.getStatus() != Laboratory.Status.ACTIVE) {
 			throw new GlobalException(
-					GlobalException.Type.INVALID_REQUEST,
-					"Cannot approve booking for an INACTIVE laboratory"
+					GlobalException.Type.CONFLICT,
+					"Phòng đang tạm ngưng hoạt động."
 			);
 		}
-		Instant now = Instant.now();
+		Instant now = clock.instant();
 		if (!booking.getEndAt().isAfter(now)) {
 			throw new GlobalException(
-					GlobalException.Type.INVALID_REQUEST,
-					"Cannot approve a booking whose end_at has already passed"
+					GlobalException.Type.CONFLICT,
+					"Phiếu đã hết hạn."
 			);
 		}
 
@@ -321,7 +314,7 @@ public class LaboratoryBookingService {
 				snapshotBooking(saved)
 		);
 
-		return enrichDto(saved, orgId, currentUserId);
+		return enrichDto(saved, true, currentUserId);
 	}
 
 	@Transactional
@@ -331,6 +324,7 @@ public class LaboratoryBookingService {
 			RejectLaboratoryBookingRequestDto request,
 			Long currentUserId
 	) {
+		workflow.booking(orgId, bookingId);
 		organizationService.throwIfNotExistsById(orgId);
 		LaboratoryBooking booking = findByIdAndOrgIdOrThrow(bookingId, orgId);
 		Laboratory laboratory = booking.getLaboratory();
@@ -339,20 +333,24 @@ public class LaboratoryBookingService {
 
 		if (booking.getStatus() != LaboratoryBooking.Status.PENDING) {
 			throw new GlobalException(
-					GlobalException.Type.INVALID_REQUEST,
-					"Only PENDING bookings can be rejected (current status: " + booking.getStatus() + ")"
+					GlobalException.Type.CONFLICT,
+					"Trạng thái phiếu đã thay đổi hoặc không cho phép thao tác này."
 			);
 		}
 
+		if (!booking.getEndAt().isAfter(clock.instant()))
+			throw WorkflowGuard.conflict("Phiếu đã hết hạn.");
 		Map<String, Object> oldSnap = snapshotBooking(booking);
 		User actor = userService.findByIdOrThrow(currentUserId);
 		String reason = (request != null && request.getRejectReason() != null && !request.getRejectReason().isBlank())
 				? request.getRejectReason().trim()
 				: null;
 
+		if (reason == null)
+			throw new GlobalException(GlobalException.Type.INVALID_REQUEST, "Vui lòng nhập lý do từ chối.");
 		booking.setStatus(LaboratoryBooking.Status.REJECTED);
 		booking.setActor(actor);
-		booking.setActedAt(Instant.now());
+		booking.setActedAt(clock.instant());
 		booking.setRejectReason(reason);
 		LaboratoryBooking saved = laboratoryBookingRepository.save(booking);
 
@@ -376,11 +374,12 @@ public class LaboratoryBookingService {
 				snapshotBooking(saved)
 		);
 
-		return enrichDto(saved, orgId, currentUserId);
+		return enrichDto(saved, true, currentUserId);
 	}
 
 	@Transactional
 	public LaboratoryBookingResponseDto cancelBooking(Long orgId, Long bookingId, Long currentUserId) {
+		workflow.booking(orgId, bookingId);
 		organizationService.throwIfNotExistsById(orgId);
 		LaboratoryBooking booking = findByIdAndOrgIdOrThrow(bookingId, orgId);
 		Laboratory laboratory = booking.getLaboratory();
@@ -395,25 +394,28 @@ public class LaboratoryBookingService {
 		if (booking.getStatus() != LaboratoryBooking.Status.PENDING
 				&& booking.getStatus() != LaboratoryBooking.Status.APPROVED) {
 			throw new GlobalException(
-					GlobalException.Type.INVALID_REQUEST,
-					"Only PENDING or APPROVED bookings can be cancelled (current status: " + booking.getStatus() + ")"
+					GlobalException.Type.CONFLICT,
+					"Trạng thái phiếu đã thay đổi hoặc không cho phép thao tác này."
 			);
 		}
 
 		if (!isManager
 				&& booking.getStatus() == LaboratoryBooking.Status.APPROVED
-				&& !Instant.now().isBefore(booking.getStartAt())) {
+				&& !clock.instant().isBefore(booking.getStartAt())) {
 			throw new GlobalException(
 					GlobalException.Type.INVALID_REQUEST,
-					"Cannot cancel an APPROVED booking after start_at has passed"
+					"Đã đến giờ nhận, chỉ quản lý mới có thể hủy phiếu."
 			);
 		}
 
+		if (!booking.getEndAt().isAfter(clock.instant()))
+			throw WorkflowGuard.conflict("Phiếu đã hết hạn.");
 		Map<String, Object> oldSnap = snapshotBooking(booking);
 		User actor = userService.findByIdOrThrow(currentUserId);
+		booking.setCancelReason(isCreator ? "Người tạo hủy phiếu" : "Quản lý hủy phiếu");
 		booking.setStatus(LaboratoryBooking.Status.CANCELLED);
 		booking.setActor(actor);
-		booking.setActedAt(Instant.now());
+		booking.setActedAt(clock.instant());
 		LaboratoryBooking saved = laboratoryBookingRepository.save(booking);
 
 		if (isManager && !isCreator) {
@@ -437,11 +439,12 @@ public class LaboratoryBookingService {
 				snapshotBooking(saved)
 		);
 
-		return enrichDto(saved, orgId, currentUserId);
+		return enrichDto(saved, isManager, currentUserId);
 	}
 
 	@Transactional
 	public LaboratoryBookingResponseDto checkInBooking(Long orgId, Long bookingId, Long currentUserId) {
+		workflow.booking(orgId, bookingId);
 		organizationService.throwIfNotExistsById(orgId);
 		LaboratoryBooking booking = findByIdAndOrgIdOrThrow(bookingId, orgId);
 		Laboratory laboratory = booking.getLaboratory();
@@ -450,21 +453,23 @@ public class LaboratoryBookingService {
 
 		if (booking.getStatus() != LaboratoryBooking.Status.APPROVED) {
 			throw new GlobalException(
-					GlobalException.Type.INVALID_REQUEST,
-					"Only APPROVED bookings can be checked in (current status: " + booking.getStatus() + ")"
+					GlobalException.Type.CONFLICT,
+					"Trạng thái phiếu đã thay đổi hoặc không cho phép thao tác này."
 			);
 		}
 		if (laboratory.getStatus() != Laboratory.Status.ACTIVE) {
 			throw new GlobalException(
-					GlobalException.Type.INVALID_REQUEST,
-					"Cannot check in to an INACTIVE laboratory"
+					GlobalException.Type.CONFLICT,
+					"Phòng đang tạm ngưng hoạt động."
 			);
 		}
-		Instant now = Instant.now();
+		Instant now = clock.instant();
+		if (now.isBefore(booking.getStartAt()))
+			throw WorkflowGuard.conflict("Chưa đến giờ nhận.");
 		if (!booking.getEndAt().isAfter(now)) {
 			throw new GlobalException(
-					GlobalException.Type.INVALID_REQUEST,
-					"Cannot check in a booking whose end_at has already passed"
+					GlobalException.Type.CONFLICT,
+					"Phiếu đã hết hạn."
 			);
 		}
 		long inUseCount = laboratoryBookingRepository.countByLaboratoryIdAndStatusIn(
@@ -473,8 +478,8 @@ public class LaboratoryBookingService {
 		);
 		if (inUseCount > 0) {
 			throw new GlobalException(
-					GlobalException.Type.INVALID_REQUEST,
-					"Laboratory is currently in use by another active booking"
+					GlobalException.Type.CONFLICT,
+					"Phòng vẫn đang được sử dụng."
 			);
 		}
 
@@ -505,11 +510,12 @@ public class LaboratoryBookingService {
 				snapshotBooking(saved)
 		);
 
-		return enrichDto(saved, orgId, currentUserId);
+		return enrichDto(saved, true, currentUserId);
 	}
 
 	@Transactional
 	public LaboratoryBookingResponseDto checkOutBooking(Long orgId, Long bookingId, Long currentUserId) {
+		workflow.booking(orgId, bookingId);
 		organizationService.throwIfNotExistsById(orgId);
 		LaboratoryBooking booking = findByIdAndOrgIdOrThrow(bookingId, orgId);
 		Laboratory laboratory = booking.getLaboratory();
@@ -518,13 +524,13 @@ public class LaboratoryBookingService {
 
 		if (booking.getStatus() != LaboratoryBooking.Status.IN_USE) {
 			throw new GlobalException(
-					GlobalException.Type.INVALID_REQUEST,
-					"Only IN_USE bookings can be checked out (current status: " + booking.getStatus() + ")"
+					GlobalException.Type.CONFLICT,
+					"Trạng thái phiếu đã thay đổi hoặc không cho phép thao tác này."
 			);
 		}
 
 		Map<String, Object> oldSnap = snapshotBooking(booking);
-		Instant now = Instant.now();
+		Instant now = clock.instant();
 		User actor = userService.findByIdOrThrow(currentUserId);
 
 		booking.setStatus(LaboratoryBooking.Status.COMPLETED);
@@ -552,7 +558,7 @@ public class LaboratoryBookingService {
 				snapshotBooking(saved)
 		);
 
-		return enrichDto(saved, orgId, currentUserId);
+		return enrichDto(saved, true, currentUserId);
 	}
 
 	private void validateNoScheduleConflict(
@@ -565,28 +571,19 @@ public class LaboratoryBookingService {
 		List<LaboratoryBooking> existingList = laboratoryBookingRepository
 				.findAllByLaboratoryIdAndStatusIn(laboratoryId, blockingStatuses);
 
-		Instant now = Instant.now();
-		for (LaboratoryBooking existing : existingList) {
-			if (excludeBookingId != null && Objects.equals(existing.getId(), excludeBookingId)) {
-				continue;
-			}
-			boolean overlaps = existing.getStartAt().isBefore(endAt) && existing.getEndAt().isAfter(startAt);
-			if (existing.getStatus() == LaboratoryBooking.Status.IN_USE) {
-				boolean alreadyOvertime = !existing.getEndAt().isAfter(now);
-				boolean immediateStart = !startAt.isAfter(now);
-				if (overlaps || alreadyOvertime || immediateStart) {
-					throw new GlobalException(
-							GlobalException.Type.INVALID_REQUEST,
-							"Laboratory is currently in use or scheduled during the selected time range"
-					);
-				}
-			} else if (existing.getEndAt().isAfter(now) && overlaps) {
-				throw new GlobalException(
-						GlobalException.Type.INVALID_REQUEST,
-						"Laboratory already has a booking conflict in the selected time range"
-				);
-			}
+		if (hasConflict(existingList, startAt, endAt, excludeBookingId, clock.instant()))
+			throw WorkflowGuard.conflict("Phòng đang sử dụng hoặc có lịch trùng trong khung giờ này.");
+	}
+
+	private static boolean hasConflict(List<LaboratoryBooking> rows, Instant start, Instant end, Long exclude, Instant now) {
+		for (var other : rows) {
+			if (exclude != null && exclude.equals(other.getId())) continue;
+			boolean overlaps = other.getStartAt().isBefore(end) && other.getEndAt().isAfter(start);
+			if (other.getStatus() == LaboratoryBooking.Status.IN_USE) {
+				if (overlaps || !other.getEndAt().isAfter(now) || !start.isAfter(now)) return true;
+			} else if (other.getEndAt().isAfter(now) && overlaps) return true;
 		}
+		return false;
 	}
 
 	private LaboratoryBooking findByIdAndOrgIdOrThrow(Long bookingId, Long orgId) {
@@ -612,10 +609,12 @@ public class LaboratoryBookingService {
 				.collect(Collectors.toList());
 
 		if (recipients.isEmpty()) {
-			recipients = organizationUserRepository.findAllByOrganizationId(orgId)
+			recipients = organizationUserRepository
+					.findAllByOrganizationIdAndRoleIn(
+							orgId,
+							List.of(OrganizationUser.Role.OWNER, OrganizationUser.Role.ORGANIZATION_MANAGER)
+					)
 					.stream()
-					.filter(m -> m.getRole() == OrganizationUser.Role.OWNER
-							|| m.getRole() == OrganizationUser.Role.ORGANIZATION_MANAGER)
 					.map(OrganizationUser::getUser)
 					.filter(u -> !Objects.equals(u.getId(), excludeUserId))
 					.collect(Collectors.toList());
@@ -625,12 +624,18 @@ public class LaboratoryBookingService {
 	}
 
 	private LaboratoryBookingResponseDto enrichDto(LaboratoryBooking booking, Long orgId, Long currentUserId) {
-		LaboratoryBookingResponseDto dto = laboratoryBookingMapper.toDto(booking);
-		dto.setCanManage(laboratoryManagerService.isLabOrOrgManager(
+		boolean canManage = laboratoryManagerService.isLabOrOrgManager(
 				orgId,
 				booking.getLaboratory().getId(),
 				currentUserId
-		));
+		);
+		return enrichDto(booking, canManage, currentUserId);
+	}
+
+	private LaboratoryBookingResponseDto enrichDto(LaboratoryBooking booking, boolean canManage, Long currentUserId) {
+		LaboratoryBookingResponseDto dto = laboratoryBookingMapper.toDto(booking);
+		dto.setCanManage(canManage);
+		setActions(dto, booking, currentUserId, commitments(List.of(booking)).getOrDefault(booking.getLaboratory().getId(), List.of()));
 		return dto;
 	}
 
@@ -642,19 +647,34 @@ public class LaboratoryBookingService {
 		if (bookings.isEmpty()) {
 			return Collections.emptyList();
 		}
-		boolean isOrgManager = organizationUserService.isManager(orgId, currentUserId);
-		Set<Long> managedLabIds = isOrgManager
-				? Collections.emptySet()
-				: laboratoryManagerRepository
-						.findAllByOrganizationUserUserIdAndLaboratoryOrganizationId(currentUserId, orgId)
-						.stream()
-						.map(LaboratoryManager::getLaboratory)
-						.map(Laboratory::getId)
-						.collect(Collectors.toSet());
+		OrganizationUser caller = organizationUserService.findMember(orgId, currentUserId).orElse(null);
+		boolean isOrgManager = caller != null
+				&& (OrganizationUser.Role.OWNER.equals(caller.getRole())
+				|| OrganizationUser.Role.ORGANIZATION_MANAGER.equals(caller.getRole()));
+		boolean isLabManager = caller != null
+				&& OrganizationUser.Role.LABORATORY_MANAGER.equals(caller.getRole());
+		Set<Long> managedLabIds = isLabManager
+				? laboratoryManagerRepository.findManagedLaboratoryIdsByUserIdAndOrgId(currentUserId, orgId)
+				: Collections.emptySet();
 
+		return enrichDtoList(bookings, isOrgManager, isLabManager, managedLabIds, currentUserId);
+	}
+
+	private List<LaboratoryBookingResponseDto> enrichDtoList(
+			List<LaboratoryBooking> bookings,
+			boolean isOrgManager,
+			boolean isLabManager,
+			Set<Long> managedLabIds,
+			Long currentUserId
+	) {
+		if (bookings.isEmpty()) {
+			return Collections.emptyList();
+		}
+		var commitments = commitments(bookings);
 		return bookings.stream().map(b -> {
 			LaboratoryBookingResponseDto dto = laboratoryBookingMapper.toDto(b);
-			dto.setCanManage(isOrgManager || managedLabIds.contains(b.getLaboratory().getId()));
+			dto.setCanManage(isOrgManager || (isLabManager && managedLabIds.contains(b.getLaboratory().getId())));
+			setActions(dto, b, currentUserId, commitments.getOrDefault(b.getLaboratory().getId(), List.of()));
 			return dto;
 		}).toList();
 	}
@@ -662,13 +682,61 @@ public class LaboratoryBookingService {
 	private Map<String, Object> snapshotBooking(LaboratoryBooking booking) {
 		Map<String, Object> map = new HashMap<>();
 		map.put("laboratory_id", booking.getLaboratory().getId());
+		if (booking.getStartedAt() != null) map.put("started_at", booking.getStartedAt().toString());
+		if (booking.getFinishedAt() != null) map.put("finished_at", booking.getFinishedAt().toString());
 		map.put("status", booking.getStatus().name());
 		map.put("start_at", booking.getStartAt() != null ? booking.getStartAt().toString() : null);
 		map.put("end_at", booking.getEndAt() != null ? booking.getEndAt().toString() : null);
+		if (booking.getCancelReason() != null) map.put("cancel_reason", booking.getCancelReason());
 		if (booking.getRejectReason() != null) {
 			map.put("reject_reason", booking.getRejectReason());
 		}
 		return map;
 	}
 
+	private Map<Long, List<LaboratoryBooking>> commitments(List<LaboratoryBooking> rows) {
+		var ids = rows.stream()
+				.filter(b -> b.getStatus() == LaboratoryBooking.Status.APPROVED || b.getStatus() == LaboratoryBooking.Status.PENDING)
+				.map(b -> b.getLaboratory().getId()).distinct().toList();
+		if (ids.isEmpty()) return Map.of();
+		return laboratoryBookingRepository.findAllByLaboratoryIdInAndStatusIn(ids, COMMITTED_STATUSES)
+				.stream().collect(Collectors.groupingBy(b -> b.getLaboratory().getId()));
+	}
+
+	private void setActions(LaboratoryBookingResponseDto dto, LaboratoryBooking b, Long userId, List<LaboratoryBooking> committed) {
+		Instant now = clock.instant();
+		boolean manager = Boolean.TRUE.equals(dto.getCanManage());
+		boolean creator = b.getCreator().getId().equals(userId);
+		boolean active = b.getLaboratory().getStatus() == Laboratory.Status.ACTIVE;
+		var actions = new java.util.ArrayList<String>();
+		switch (b.getStatus()) {
+			case PENDING, APPROVED -> {
+				boolean pending = b.getStatus() == LaboratoryBooking.Status.PENDING;
+				boolean started = !now.isBefore(b.getStartAt());
+				if (!now.isBefore(b.getEndAt())) dto.setStatus(LaboratoryBooking.Status.EXPIRED);
+				else {
+					if (manager || (creator && (pending || !started))) actions.add("CANCEL");
+					if (manager && pending) actions.add("REJECT");
+					if (manager && active && !hasConflict(committed, b.getStartAt(), b.getEndAt(), b.getId(), now)) {
+						if (pending) actions.add("APPROVE");
+						else if (started) actions.add("CHECK_IN");
+					}
+				}
+			}
+			case IN_USE -> {
+				if (manager) actions.add("CHECK_OUT");
+			}
+			default -> { }
+		}
+		dto.setAllowedActions(actions);
+	}
+
+	private LaboratoryBooking.Status effectiveStatus(LaboratoryBooking b) {
+		if (!clock.instant().isBefore(b.getEndAt())) {
+			if (b.getStatus() == LaboratoryBooking.Status.PENDING || b.getStatus() == LaboratoryBooking.Status.APPROVED)
+				return LaboratoryBooking.Status.EXPIRED;
+
+		}
+		return b.getStatus();
+	}
 }

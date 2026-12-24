@@ -2,7 +2,6 @@ package com.thienbao.laboratorymanagement.backend.domain.laboratory.controller;
 
 import com.thienbao.laboratorymanagement.backend.domain.auth.internal.dto.ResponseDTO;
 import com.thienbao.laboratorymanagement.backend.domain.auth.internal.service.AuthService;
-import com.thienbao.laboratorymanagement.backend.domain.auth.internal.service.JwtService;
 import com.thienbao.laboratorymanagement.backend.domain.laboratory.dto.CreateLaboratoryRequestDto;
 import com.thienbao.laboratorymanagement.backend.domain.laboratory.dto.LaboratoryResponseDto;
 import com.thienbao.laboratorymanagement.backend.domain.laboratory.dto.UpdateLaboratoryRequestDto;
@@ -13,7 +12,6 @@ import lombok.AccessLevel;
 import lombok.RequiredArgsConstructor;
 import lombok.experimental.FieldDefaults;
 import org.springframework.security.access.prepost.PreAuthorize;
-import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PatchMapping;
@@ -36,11 +34,9 @@ public class LaboratoryController {
 
 	LaboratoryService laboratoryService;
 	AuthService authService;
-	JwtService jwtService;
 
 	private Long getCurrentUserId() {
-		Authentication authentication = authService.getAuthentication();
-		return jwtService.extractUserIdFromAuthentication(authentication);
+		return authService.getAuthenticatedUserId();
 	}
 
 	@PostMapping("/{orgId}/laboratories")

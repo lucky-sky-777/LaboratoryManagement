@@ -1,3 +1,4 @@
+import { invalidateWorkflow } from "../utils/workflow";
 import { useState } from "react";
 import { UICard, UICardHeader } from "@/components/lg";
 import { cn } from "@/lib/cn";
@@ -107,6 +108,7 @@ export function OrgSettingsTab({
       if (res.success) {
         onShowToast(`Đã xóa tổ chức "${organization.name}".`, "info");
         setConfirmAction(null);
+        invalidateWorkflow(organization.id);
         onLeftOrDeletedOrg?.(organization.id);
       } else {
         onShowToast(res.message || "Xóa tổ chức thất bại.", "error");
@@ -131,6 +133,7 @@ export function OrgSettingsTab({
           "info"
         );
         setConfirmAction(null);
+        invalidateWorkflow(organization.id);
         onLeftOrDeletedOrg?.(organization.id);
       } else {
         onShowToast(res.message || "Rời tổ chức thất bại.", "error");
@@ -383,7 +386,7 @@ export function OrgSettingsTab({
         onClose={() => setConfirmAction(null)}
         onConfirm={handleConfirmLeave}
         title="Rời khỏi tổ chức"
-        description={`Bạn có chắc chắn muốn rời khỏi tổ chức "${organization.name}"?`}
+        description={`Bạn có chắc chắn muốn rời khỏi tổ chức "${organization.name}"? Các phiếu chưa nhận của thành viên sẽ bị hủy. Cần trả phòng và thiết bị đang sử dụng trước.`}
         confirmLabel="Rời tổ chức"
         tone="warning"
         loading={actionLoading}

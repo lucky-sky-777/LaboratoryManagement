@@ -6,4 +6,4 @@ export const HttpMethod = {
 	DELETE: "DELETE",
 } as const;
 
-export type UserRole = (typeof HttpMethod)[keyof typeof HttpMethod];
+export type HttpMethodType = (typeof HttpMethod)[keyof typeof HttpMethod];

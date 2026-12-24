@@ -39,6 +39,7 @@ export interface UserProfile {
     email: string;
     email_verified?: boolean;
     provider?: "INTERNAL" | "GOOGLE" | "MEZON" | string;
+    provider_id?: string;
     joined_at?: string;
 }
 

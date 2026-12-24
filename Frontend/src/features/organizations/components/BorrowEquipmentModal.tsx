@@ -1,6 +1,7 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { EquipmentBorrowApi } from "../api/EquipmentBorrowApi";
-import type { EquipmentResponse } from "../types/OrganizationType";
+import { validCount, invalidateWorkflow } from "../utils/workflow";
+import type { Availability, EquipmentResponse } from "../types/OrganizationType";
 import {
   Badge,
   Button,
@@ -45,18 +46,46 @@ export function BorrowEquipmentModal({
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
+  const [attempt, setAttempt] = useState(0);
+  const [result, setResult] = useState<{ key: string; data?: Availability }>();
+  const equipmentId = equipment?.id;
+  const key = [organizationId, equipmentId, startAt, endAt, attempt].join("/");
+  const availability = result?.key === key ? result.data : undefined;
+  const limit = availability?.available_in_window ?? 0;
+  const start = Date.parse(startAt);
+  const end = Date.parse(endAt);
+  const validRange = end > start && Number.isFinite(start) && Number.isFinite(end);
+  useEffect(() => {
+    if (!isOpen || !equipmentId || !validRange) return;
+    const controller = new AbortController();
+    const timer = window.setTimeout(async () => {
+      try {
+        const response = await EquipmentBorrowApi.availability(organizationId, equipmentId,
+          new Date(start).toISOString(), new Date(end).toISOString(), controller.signal);
+        if (!controller.signal.aborted) setResult({ key, data: response.data ?? undefined });
+      } catch {
+        if (!controller.signal.aborted) setResult({ key });
+      }
+    }, 250);
+    return () => {
+      clearTimeout(timer);
+      controller.abort();
+    };
+  }, [isOpen, equipmentId, validRange, organizationId, start, end, key]);
+
   if (!equipment) return null;
 
   const isIndividual = equipment.tracking_type === "INDIVIDUAL";
   const isBorrowable =
     equipment.laboratory_status === "ACTIVE" &&
     equipment.status === "AVAILABLE" &&
-    equipment.available_quantity > 0;
+    availability?.can_request === true;
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError(null);
 
+    if (loading) return;
     if (!isBorrowable) {
       setError("Thiết bị hiện không ở trạng thái sẵn sàng để mượn.");
       return;
@@ -87,13 +116,13 @@ export function BorrowEquipmentModal({
     }
 
     const qty = isIndividual ? 1 : Number(quantity);
-    if (!Number.isFinite(qty) || qty <= 0) {
+    if ((!isIndividual && !validCount(quantity)) || qty <= 0) {
       setError("Số lượng mượn phải lớn hơn 0.");
       return;
     }
-    if (qty > equipment.available_quantity) {
+    if (qty > limit) {
       setError(
-        `Số lượng mượn vượt quá số lượng khả dụng hiện tại (${equipment.available_quantity}).`
+        `Số lượng mượn vượt quá số lượng khả dụng trong khung giờ (${limit}).`
       );
       return;
     }
@@ -113,12 +142,14 @@ export function BorrowEquipmentModal({
         onShowToast(
           `Đã gửi yêu cầu mượn thiết bị "${equipment.name}" thành công!`
         );
+        invalidateWorkflow(organizationId);
         await onCreated();
         onClose();
       } else {
         setError(res.message || "Gửi yêu cầu mượn thiết bị thất bại.");
       }
     } catch (err: unknown) {
+      setAttempt(v => v + 1);
       setError(
         err instanceof Error
           ? err.message
@@ -148,7 +179,7 @@ export function BorrowEquipmentModal({
             form="borrow-equipment-form"
             icon="send"
             loading={loading}
-            disabled={!isBorrowable}
+            disabled={loading || !isBorrowable}
           >
             Gửi yêu cầu mượn thiết bị
           </Button>
@@ -166,7 +197,7 @@ export function BorrowEquipmentModal({
             <Badge tone="info">
               {isIndividual
                 ? "Cá thể"
-                : `Khả dụng: ${equipment.available_quantity}/${equipment.quantity}`}
+                : `Khả dụng: ${availability?.available_now ?? equipment.available_quantity}/${equipment.quantity}`}
             </Badge>
           </div>
           {equipment.category_name && (
@@ -176,18 +207,26 @@ export function BorrowEquipmentModal({
           )}
         </div>
 
+        <div role="status" className="text-ui-callout text-ink-2">
+          {!validRange ? "Hạn trả phải sau thời điểm bắt đầu." :
+            result?.key !== key ? "Đang kiểm tra số lượng…" :
+            !availability ? <>Không thể kiểm tra số lượng. Kiểm tra lại giờ bắt đầu và hạn trả.{" "}
+              <Button type="button" variant="text" onClick={() => setAttempt(v => v + 1)}>Thử lại</Button></> :
+            <>Hiện có {availability.available_now} · Trong khung giờ đã chọn còn {limit}
+              {!availability.can_request && <p>Không thể đăng ký trong khung giờ này.</p>}</>}
+        </div>
         <TextField
           label="Số lượng mượn"
           type="number"
           min={1}
-          max={isIndividual ? 1 : Math.max(1, equipment.available_quantity)}
-          disabled={isIndividual || !isBorrowable || loading}
+          max={isIndividual ? 1 : Math.max(1, limit)}
+          disabled={isIndividual || loading}
           value={isIndividual ? "1" : quantity}
           onChange={(e) => setQuantity(e.target.value)}
           supportingText={
             isIndividual
               ? "Thiết bị cá thể mượn theo từng chiếc (SL = 1)."
-              : `Tổng số đang có trong phòng: ${equipment.quantity} (hiện khả dụng: ${equipment.available_quantity}).`
+              : "Chỉ nhập số nguyên dương trong giới hạn của khung giờ."
           }
         />
 

@@ -38,6 +38,19 @@ export interface OrganizationResponse {
   created_at: string;
 }
 
+export interface OrganizationSummaryResponse {
+  organization_id: number;
+  members_count: number;
+  managers_count: number;
+  regular_members_count: number;
+  labs_count: number;
+  equipments_count: number;
+  pending_bookings_count: number;
+  pending_borrows_count: number;
+  pending_requests_count: number;
+  pending_invites_count: number;
+}
+
 export interface CreateOrganizationRequest {
   name: string;
   description?: string;
@@ -57,6 +70,14 @@ export interface OrganizationUserResponse {
   organization_id: number;
   organization_name: string;
   organization_code: string;
+  organization_description?: string | null;
+  organization_privacy?: OrganizationPrivacy;
+  organization_created_at?: string;
+  organization_creator_id?: number;
+  organization_creator_display_name?: string | null;
+  organization_creator_avatar_url?: string | null;
+  member_count?: number;
+  pending_join_request_count?: number;
   user_id: number;
   username: string;
   display_name: string;
@@ -259,6 +280,16 @@ export function getRoleLabel(role: OrganizationRole): string {
 
 export type EquipmentTrackingType = "INDIVIDUAL" | "QUANTITY";
 export type EquipmentStatus = "AVAILABLE" | "BORROWED" | "MAINTENANCE" | "BROKEN";
+export type WorkflowAction = "CANCEL" | "APPROVE" | "REJECT" | "HAND_OVER" | "CHECK_IN" | "RETURN" | "CHECK_OUT";
+
+export interface Availability {
+  total_quantity: number;
+  usable_quantity: number;
+  available_now: number;
+  available_in_window: number;
+  can_request: boolean;
+}
+
 export type EquipmentBorrowStatus =
   | "PENDING"
   | "APPROVED"
@@ -266,7 +297,8 @@ export type EquipmentBorrowStatus =
   | "CANCELLED"
   | "HANDED_OVER"
   | "RETURNED"
-  | "OVERDUE";
+  | "OVERDUE"
+  | "EXPIRED";
 
 export interface EquipmentCategoryResponse {
   id: number;
@@ -345,6 +377,8 @@ export interface EquipmentBorrowResponse {
   start_at: string;
   end_at: string;
   status: EquipmentBorrowStatus;
+  cancel_reason?: string | null;
+  allowed_actions: WorkflowAction[];
   actor_user_id?: number | null;
   actor_username?: string | null;
   actor_display_name?: string | null;
@@ -368,6 +402,8 @@ export function getBorrowStatusMeta(status: EquipmentBorrowStatus): {
       return { label: "Đã duyệt", tone: "info", icon: "check_circle" };
     case "HANDED_OVER":
       return { label: "Đang mượn", tone: "brand", icon: "swap_horiz" };
+    case "EXPIRED":
+      return { label: "Hết hạn", tone: "neutral", icon: "schedule" };
     case "OVERDUE":
       return { label: "Quá hạn", tone: "danger", icon: "warning" };
     case "RETURNED":
@@ -437,6 +473,8 @@ export interface LaboratoryBookingResponse {
   start_at: string;
   end_at: string;
   status: LaboratoryBookingStatus;
+  cancel_reason?: string | null;
+  allowed_actions: WorkflowAction[];
   actor_user_id?: number | null;
   actor_username?: string | null;
   actor_display_name?: string | null;

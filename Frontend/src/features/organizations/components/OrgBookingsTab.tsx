@@ -1,4 +1,5 @@
-import { useEffect, useMemo, useState } from "react";
+import { allows, useWorkflowTime, invalidateWorkflow } from "../utils/workflow";
+import { useMemo, useState } from "react";
 import { SearchField, SegmentedControl, UICard } from "@/components/lg";
 import { LaboratoryBookingApi } from "../api/LaboratoryBookingApi";
 import { BookLaboratoryModal } from "./BookLaboratoryModal";
@@ -64,17 +65,12 @@ export function OrgBookingsTab({
   >("ALL");
   const [searchQuery, setSearchQuery] = useState("");
   const [actingId, setActingId] = useState<number | null>(null);
-  const [nowMs, setNowMs] = useState(() => Date.now());
+  const nowMs = useWorkflowTime(bookings, onRefresh);
   const [isBookModalOpen, setIsBookModalOpen] = useState(false);
 
   const [rejectTarget, setRejectTarget] =
     useState<LaboratoryBookingResponse | null>(null);
   const [rejectReason, setRejectReason] = useState("");
-
-  useEffect(() => {
-    const timer = setInterval(() => setNowMs(Date.now()), 60000);
-    return () => clearInterval(timer);
-  }, []);
 
   const hasActiveLabs = useMemo(
     () => labs.some((l) => l.status === "ACTIVE"),
@@ -107,9 +103,11 @@ export function OrgBookingsTab({
     fn: () => Promise<{ success: boolean; message?: string }>,
     successMsg: string
   ) => {
+    if (actingId !== null) return;
     setActingId(bookingId);
     try {
       const res = await fn();
+      invalidateWorkflow(organizationId);
       if (res.success) {
         onShowToast(successMsg);
         await onRefresh();
@@ -117,6 +115,9 @@ export function OrgBookingsTab({
         onShowToast(res.message || "Thao tác thất bại.", "error");
       }
     } catch (err: unknown) {
+      if (err && typeof err === "object" && "status" in err && err.status === 409) {
+        await onRefresh();
+      }
       onShowToast(
         err instanceof Error ? err.message : "Thao tác thất bại.",
         "error"
@@ -139,7 +140,7 @@ export function OrgBookingsTab({
           <Button
             variant="outlined"
             size="sm"
-            disabled={isActing}
+            disabled={actingId !== null || !allows(b, "REJECT", nowMs)}
             onClick={() => {
               setRejectTarget(b);
               setRejectReason("");
@@ -152,7 +153,7 @@ export function OrgBookingsTab({
             size="sm"
             icon="check"
             loading={isActing}
-            disabled={isActing || isWindowExpired}
+            disabled={actingId !== null || !allows(b, "APPROVE", nowMs)}
             title={
               isWindowExpired ? "Yêu cầu đã qua thời gian dự kiến" : undefined
             }
@@ -175,10 +176,10 @@ export function OrgBookingsTab({
           size="sm"
           icon="login"
           loading={isActing}
-          disabled={isActing || isWindowExpired}
+          disabled={actingId !== null || !allows(b, "CHECK_IN", nowMs)}
           title={
             isWindowExpired
-              ? "Yêu cầu đã qua thời gian dự kiến, vui lòng hủy"
+              ? "Yêu cầu đã qua thời gian dự kiến"
               : undefined
           }
           onClick={() =>
@@ -193,13 +194,13 @@ export function OrgBookingsTab({
         </Button>
       )}
 
-      {canManage && b.status === "IN_USE" && (
+      {canManage && allows(b, "CHECK_OUT", nowMs) && (
         <Button
           variant="filled"
           size="sm"
           icon="logout"
           loading={isActing}
-          disabled={isActing}
+          disabled={actingId !== null}
           onClick={() =>
             runAction(
               b.id,
@@ -218,7 +219,7 @@ export function OrgBookingsTab({
           size="sm"
           icon="close"
           loading={isActing}
-          disabled={isActing}
+          disabled={actingId !== null}
           onClick={() =>
             runAction(
               b.id,
@@ -339,17 +340,8 @@ export function OrgBookingsTab({
                   {filteredBookings.map((b) => {
                     const badge = getBookingStatusMeta(b.status);
                     const isActing = actingId === b.id;
-                    const isCreator = b.creator_user_id === currentUser?.id;
                     const canManage = Boolean(b.can_manage);
-                    const creatorCanCancel =
-                      isCreator &&
-                      (b.status === "PENDING" ||
-                        (b.status === "APPROVED" &&
-                          new Date(b.start_at).getTime() > nowMs));
-                    const canCancel =
-                      creatorCanCancel ||
-                      (canManage &&
-                        (b.status === "PENDING" || b.status === "APPROVED"));
+                    const canCancel = allows(b, "CANCEL", nowMs);
                     const isWindowExpired =
                       new Date(b.end_at).getTime() <= nowMs;
 
@@ -414,6 +406,8 @@ export function OrgBookingsTab({
                           <Badge tone={badge.tone} icon={badge.icon}>
                             {badge.label}
                           </Badge>
+                          {b.cancel_reason && <span className="text-ui-caption text-ink-2">{b.cancel_reason}</span>}
+                          {b.status === "IN_USE" && Date.parse(b.end_at) <= nowMs && <Badge tone="danger">Quá giờ trả phòng</Badge>}
                         </td>
                         <td data-align="end">
                           {renderBookingActions(
@@ -436,17 +430,8 @@ export function OrgBookingsTab({
               {filteredBookings.map((b) => {
                 const badge = getBookingStatusMeta(b.status);
                 const isActing = actingId === b.id;
-                const isCreator = b.creator_user_id === currentUser?.id;
                 const canManage = Boolean(b.can_manage);
-                const creatorCanCancel =
-                  isCreator &&
-                  (b.status === "PENDING" ||
-                    (b.status === "APPROVED" &&
-                      new Date(b.start_at).getTime() > nowMs));
-                const canCancel =
-                  creatorCanCancel ||
-                  (canManage &&
-                    (b.status === "PENDING" || b.status === "APPROVED"));
+                const canCancel = allows(b, "CANCEL", nowMs);
                 const isWindowExpired = new Date(b.end_at).getTime() <= nowMs;
 
                 return (
@@ -458,6 +443,8 @@ export function OrgBookingsTab({
                       <Badge tone={badge.tone} icon={badge.icon}>
                         {badge.label}
                       </Badge>
+                          {b.cancel_reason && <span className="text-ui-caption text-ink-2">{b.cancel_reason}</span>}
+                          {b.status === "IN_USE" && Date.parse(b.end_at) <= nowMs && <Badge tone="danger">Quá giờ trả phòng</Badge>}
                     </div>
                     <div className="text-ui-caption text-ink-2">
                       Người đăng ký:{" "}
@@ -544,9 +531,10 @@ export function OrgBookingsTab({
             </Button>
             <Button
               variant="danger"
+              disabled={!rejectReason.trim() || actingId !== null || !rejectTarget || !allows(rejectTarget, "REJECT", nowMs)}
               loading={rejectTarget !== null && actingId === rejectTarget.id}
               onClick={async () => {
-                if (!rejectTarget) return;
+                if (!rejectTarget || !rejectReason.trim()) return;
                 const id = rejectTarget.id;
                 setRejectTarget(null);
                 await runAction(
@@ -555,7 +543,7 @@ export function OrgBookingsTab({
                     LaboratoryBookingApi.reject(
                       organizationId,
                       id,
-                      rejectReason.trim() || undefined
+                      rejectReason.trim()
                     ),
                   "Đã từ chối yêu cầu mượn phòng."
                 );
@@ -567,7 +555,7 @@ export function OrgBookingsTab({
         }
       >
         <TextField
-          label="Lý do từ chối (tùy chọn)"
+          label="Lý do từ chối (bắt buộc)"
           multiline
           rows={3}
           value={rejectReason}

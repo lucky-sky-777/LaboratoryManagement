@@ -8,11 +8,12 @@ import type {
 
 export class LaboratoryBookingApi {
   public static async getMyBookingsAcrossOrgs(
-    status?: LaboratoryBookingStatus
+    status?: LaboratoryBookingStatus,
+    signal?: AbortSignal
   ): Promise<ResponseDTO<LaboratoryBookingResponse[]>> {
     return HttpService.get<ResponseDTO<LaboratoryBookingResponse[]>>(
       "/api/bookings/my",
-      { params: status ? { status } : undefined }
+      { params: status ? { status } : undefined, signal }
     );
   }
 
@@ -22,20 +23,23 @@ export class LaboratoryBookingApi {
       lab_id?: number;
       status?: LaboratoryBookingStatus;
       mine_only?: boolean;
-    }
+    },
+    signal?: AbortSignal
   ): Promise<ResponseDTO<LaboratoryBookingResponse[]>> {
     return HttpService.get<ResponseDTO<LaboratoryBookingResponse[]>>(
       `/api/organizations/${orgId}/bookings`,
-      { params: filters }
+      { params: filters, signal }
     );
   }
 
   public static async getLaboratorySchedule(
     orgId: number,
-    labId: number
+    labId: number,
+    signal?: AbortSignal
   ): Promise<ResponseDTO<LaboratoryBookingResponse[]>> {
     return HttpService.get<ResponseDTO<LaboratoryBookingResponse[]>>(
-      `/api/organizations/${orgId}/laboratories/${labId}/bookings/schedule`
+      `/api/organizations/${orgId}/laboratories/${labId}/bookings/schedule`,
+      { signal }
     );
   }
 

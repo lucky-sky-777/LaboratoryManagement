@@ -7,19 +7,23 @@ import type {
 
 export class EquipmentCategoryApi {
   public static async getByOrganization(
-    orgId: number
+    orgId: number,
+    signal?: AbortSignal
   ): Promise<ResponseDTO<EquipmentCategoryResponse[]>> {
     return HttpService.get<ResponseDTO<EquipmentCategoryResponse[]>>(
-      `/api/organizations/${orgId}/categories`
+      `/api/organizations/${orgId}/categories`,
+      { signal }
     );
   }
 
   public static async getByLaboratory(
     orgId: number,
-    labId: number
+    labId: number,
+    signal?: AbortSignal
   ): Promise<ResponseDTO<EquipmentCategoryResponse[]>> {
     return HttpService.get<ResponseDTO<EquipmentCategoryResponse[]>>(
-      `/api/organizations/${orgId}/laboratories/${labId}/categories`
+      `/api/organizations/${orgId}/laboratories/${labId}/categories`,
+      { signal }
     );
   }
 

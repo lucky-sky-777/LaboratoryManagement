@@ -1,5 +1,7 @@
 package com.thienbao.laboratorymanagement.backend.domain.equipment.dto;
 
+import com.thienbao.laboratorymanagement.backend.domain.workflow.CountDeserializer;
+import tools.jackson.databind.annotation.JsonDeserialize;
 import com.fasterxml.jackson.annotation.JsonProperty;
 import com.thienbao.laboratorymanagement.backend.common.annotation.DTO;
 import com.thienbao.laboratorymanagement.backend.domain.equipment.entity.Equipment;
@@ -33,6 +35,7 @@ public class CreateEquipmentRequestDto {
 	Equipment.TrackingType trackingType;
 
 	@JsonProperty("quantity")
+	@JsonDeserialize(using = CountDeserializer.class)
 	Integer quantity;
 
 }

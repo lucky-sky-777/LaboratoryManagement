@@ -1,3 +1,4 @@
+import { validCount } from "../utils/workflow";
 import { useMemo, useState } from "react";
 import { EquipmentApi } from "../api/EquipmentApi";
 import type {
@@ -71,7 +72,11 @@ export function CreateEquipmentModal({
     }
 
     const parsedQty =
-      trackingType === "INDIVIDUAL" ? 1 : Math.max(0, Number(quantity) || 0);
+      trackingType === "INDIVIDUAL" ? 1 : Number(quantity);
+    if (trackingType !== "INDIVIDUAL" && !validCount(quantity)) {
+      setError("Số lượng phải là số nguyên không âm.");
+      return;
+    }
 
     setLoading(true);
     setError(null);

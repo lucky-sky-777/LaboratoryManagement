@@ -15,7 +15,8 @@ public class GlobalException extends RuntimeException {
 	int code = 200;
 
 	public GlobalException(Type type) {
-		super();
+		super(type.name());
+		this.code = type.getCode();
 	}
 
 	public GlobalException(
@@ -49,6 +50,7 @@ public class GlobalException extends RuntimeException {
 	public enum Type {
 
 		NOT_FOUND(HttpStatus.NOT_FOUND.value()),
+		CONFLICT(HttpStatus.CONFLICT.value()),
 		ALREADY_EXISTS(HttpStatus.CONFLICT.value()),
 		INVALID_AUTHENTICATION(HttpStatus.UNAUTHORIZED.value()),
 		FORBIDDEN(HttpStatus.FORBIDDEN.value()),

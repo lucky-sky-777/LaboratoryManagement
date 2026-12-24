@@ -721,7 +721,7 @@ export function OrgEquipmentsTab({
         onViewDetail={(eq) => setDetailEquipment(eq)}
         onEdit={(eq) => setEditingEquipment(eq)}
         onChanged={async () => {
-          await Promise.all([onRefresh(), onRefreshBorrows()]);
+          await onRefreshBorrows();
         }}
       />
 

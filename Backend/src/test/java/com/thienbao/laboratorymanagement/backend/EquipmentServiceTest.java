@@ -74,6 +74,7 @@ class EquipmentServiceTest {
 	void setUp() {
 		equipmentMapper = Mappers.getMapper(EquipmentMapper.class);
 		equipmentService = new EquipmentService(
+				org.mockito.Mockito.mock(com.thienbao.laboratorymanagement.backend.domain.workflow.WorkflowGuard.class),
 				equipmentRepository,
 				equipmentBorrowRepository,
 				laboratoryService,
@@ -107,8 +108,6 @@ class EquipmentServiceTest {
 			return eq;
 		});
 		when(userService.findByIdOrThrow(1L)).thenReturn(manager);
-		when(equipmentBorrowRepository.sumQuantityByEquipmentIdAndStatusIn(eq(300L), any())).thenReturn(0L);
-		when(laboratoryManagerService.isLabOrOrgManager(10L, 100L, 1L)).thenReturn(true);
 
 		EquipmentResponseDto dto = equipmentService.createEquipment(
 				10L,
@@ -182,7 +181,6 @@ class EquipmentServiceTest {
 		when(equipmentRepository.save(any(Equipment.class))).thenAnswer(inv -> inv.getArgument(0));
 		when(userService.findByIdOrThrow(1L)).thenReturn(manager);
 		when(equipmentBorrowRepository.sumQuantityByEquipmentIdAndStatusIn(eq(311L), any())).thenReturn(0L);
-		when(laboratoryManagerService.isLabOrOrgManager(10L, 100L, 1L)).thenReturn(true);
 
 		EquipmentResponseDto updated = equipmentService.regenerateQrCode(10L, 100L, 311L, 1L);
 		assertNotNull(updated.getQrCode());
@@ -316,7 +314,6 @@ class EquipmentServiceTest {
 		when(equipmentBorrowRepository.sumQuantityByEquipmentIdAndStatusIn(eq(305L), any())).thenReturn(2L);
 		when(equipmentRepository.save(any(Equipment.class))).thenAnswer(inv -> inv.getArgument(0));
 		when(userService.findByIdOrThrow(1L)).thenReturn(manager);
-		when(laboratoryManagerService.isLabOrOrgManager(10L, 100L, 1L)).thenReturn(true);
 
 		EquipmentResponseDto updated = equipmentService.updateEquipment(
 				10L,
@@ -388,7 +385,6 @@ class EquipmentServiceTest {
 		when(equipmentBorrowRepository.sumQuantityByEquipmentIdAndStatusIn(eq(307L), any())).thenReturn(0L);
 		when(equipmentRepository.save(any(Equipment.class))).thenAnswer(inv -> inv.getArgument(0));
 		when(userService.findByIdOrThrow(1L)).thenReturn(manager);
-		when(laboratoryManagerService.isLabOrOrgManager(10L, 100L, 1L)).thenReturn(true);
 
 		EquipmentResponseDto allMaint = equipmentService.updateEquipment(
 				10L,

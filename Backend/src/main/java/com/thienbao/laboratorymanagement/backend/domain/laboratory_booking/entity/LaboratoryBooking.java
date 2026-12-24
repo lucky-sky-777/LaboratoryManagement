@@ -67,6 +67,9 @@ public class LaboratoryBooking {
 	@Column(name = "reject_reason", nullable = true)
 	String rejectReason;
 
+	@Column(name = "cancel_reason")
+	String cancelReason;
+
 	@Column(name = "started_at", nullable = true)
 	Instant startedAt;
 

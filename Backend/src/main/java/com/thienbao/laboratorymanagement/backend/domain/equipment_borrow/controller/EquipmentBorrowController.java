@@ -2,7 +2,6 @@ package com.thienbao.laboratorymanagement.backend.domain.equipment_borrow.contro
 
 import com.thienbao.laboratorymanagement.backend.domain.auth.internal.dto.ResponseDTO;
 import com.thienbao.laboratorymanagement.backend.domain.auth.internal.service.AuthService;
-import com.thienbao.laboratorymanagement.backend.domain.auth.internal.service.JwtService;
 import com.thienbao.laboratorymanagement.backend.domain.equipment_borrow.dto.CreateEquipmentBorrowRequestDto;
 import com.thienbao.laboratorymanagement.backend.domain.equipment_borrow.dto.EquipmentBorrowResponseDto;
 import com.thienbao.laboratorymanagement.backend.domain.equipment_borrow.dto.RejectEquipmentBorrowRequestDto;
@@ -13,7 +12,6 @@ import lombok.AccessLevel;
 import lombok.RequiredArgsConstructor;
 import lombok.experimental.FieldDefaults;
 import org.springframework.security.access.prepost.PreAuthorize;
-import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -33,11 +31,9 @@ public class EquipmentBorrowController {
 
 	EquipmentBorrowService equipmentBorrowService;
 	AuthService authService;
-	JwtService jwtService;
 
 	private Long getCurrentUserId() {
-		Authentication authentication = authService.getAuthentication();
-		return jwtService.extractUserIdFromAuthentication(authentication);
+		return authService.getAuthenticatedUserId();
 	}
 
 	@GetMapping("/borrows/my")
@@ -141,4 +137,11 @@ public class EquipmentBorrowController {
 		return ResponseDTO.ok("Return equipment successful", dto);
 	}
 
+
+	@GetMapping("/organizations/{orgId}/equipments/{equipmentId}/availability")
+	public ResponseDTO<EquipmentBorrowService.Availability> availability(
+			@PathVariable("orgId") Long orgId, @PathVariable("equipmentId") Long equipmentId,
+			@RequestParam("start_at") java.time.Instant start, @RequestParam("end_at") java.time.Instant end) {
+		return ResponseDTO.ok("Availability", equipmentBorrowService.availability(orgId, equipmentId, start, end, getCurrentUserId()));
+	}
 }

@@ -70,10 +70,11 @@ create table if not exists public."equipment_borrows" (
   "creator_user_id" bigint not null references public."users"("id") on delete cascade,
   "start_at" timestamptz not null,
   "end_at" timestamptz not null,
-  "status" text not null check ("status" in ('PENDING', 'APPROVED', 'REJECTED', 'CANCELLED', 'HANDED_OVER', 'RETURNED', 'OVERDUE')) default 'PENDING',
+  "status" text not null check ("status" in ('PENDING', 'APPROVED', 'REJECTED', 'CANCELLED', 'HANDED_OVER', 'RETURNED', 'OVERDUE', 'EXPIRED')) default 'PENDING',
   "actor_user_id" bigint null references public."users"("id") on delete set null,
   "acted_at" timestamptz null,
   "reject_reason" text null,
+  "cancel_reason" text null,
   "handed_over_at" timestamptz null,
   "returned_at" timestamptz null,
   "created_at" timestamptz not null default now(),
@@ -94,6 +95,7 @@ create table if not exists public."laboratory_bookings" (
   "actor_user_id" bigint null references public."users"("id") on delete set null,
   "acted_at" timestamptz null,
   "reject_reason" text null,
+  "cancel_reason" text null,
   "started_at" timestamptz null,
   "finished_at" timestamptz null,
   "created_at" timestamptz not null default now(),
@@ -137,85 +139,4 @@ create index if not exists "index_audit_logs_organization_id_created_at"
 create index if not exists "index_audit_logs_entity"
   on public."audit_logs"("entity_type", "entity_id");
 
-do $$
-begin
-  if exists (
-    select 1
-    from pg_proc p
-    join pg_namespace n on n.oid = p.pronamespace
-    where n.nspname = 'cron' and p.proname = 'schedule'
-  ) then
-    perform cron.schedule(
-      'expire-unused-laboratory-bookings',
-      '0 * * * *',
-      $job$
-        with expired as (
-          update public."laboratory_bookings"
-          set "status" = 'EXPIRED'
-          where "status" = 'APPROVED' and "end_at" < now()
-          returning "id", "laboratory_id", "creator_user_id", "start_at", "end_at"
-        ),
-        ins_notif as (
-          insert into public."notifications"("user_id", "type", "content", "ref_type", "ref_id")
-          select
-            e."creator_user_id",
-            'BOOKING_EXPIRED',
-            'Đăng ký phòng "' || l."name" || '" đã hết hạn do không nhận phòng',
-            'LABORATORY_BOOKING',
-            e."id"
-          from expired e
-          join public."laboratories" l on l."id" = e."laboratory_id"
-        )
-        insert into public."audit_logs"("organization_id", "laboratory_id", "actor_user_id", "action", "entity_type", "entity_id", "old_value", "new_value")
-        select
-          l."organization_id",
-          e."laboratory_id",
-          null,
-          'BOOKING_EXPIRED',
-          'LABORATORY_BOOKING',
-          e."id",
-          jsonb_build_object('laboratory_id', e."laboratory_id", 'status', 'APPROVED', 'start_at', e."start_at"::text, 'end_at', e."end_at"::text),
-          jsonb_build_object('laboratory_id', e."laboratory_id", 'status', 'EXPIRED', 'start_at', e."start_at"::text, 'end_at', e."end_at"::text)
-        from expired e
-        join public."laboratories" l on l."id" = e."laboratory_id";
-      $job$
-    );
-
-    perform cron.schedule(
-      'mark-overdue-equipment-borrows',
-      '0 * * * *',
-      $job$
-        with overdue as (
-          update public."equipment_borrows"
-          set "status" = 'OVERDUE'
-          where "status" = 'HANDED_OVER' and "end_at" < now()
-          returning "id", "equipment_id", "quantity", "creator_user_id", "start_at", "end_at"
-        ),
-        ins_notif as (
-          insert into public."notifications"("user_id", "type", "content", "ref_type", "ref_id")
-          select
-            o."creator_user_id",
-            'BORROW_OVERDUE',
-            'Yêu cầu mượn thiết bị "' || eq."name" || '" đã quá hạn trả',
-            'EQUIPMENT_BORROW',
-            o."id"
-          from overdue o
-          join public."equipments" eq on eq."id" = o."equipment_id"
-        )
-        insert into public."audit_logs"("organization_id", "laboratory_id", "actor_user_id", "action", "entity_type", "entity_id", "old_value", "new_value")
-        select
-          l."organization_id",
-          eq."laboratory_id",
-          null,
-          'BORROW_OVERDUE',
-          'EQUIPMENT_BORROW',
-          o."id",
-          jsonb_build_object('equipment_id', o."equipment_id", 'quantity', o."quantity", 'status', 'HANDED_OVER', 'start_at', o."start_at"::text, 'end_at', o."end_at"::text),
-          jsonb_build_object('equipment_id', o."equipment_id", 'quantity', o."quantity", 'status', 'OVERDUE', 'start_at', o."start_at"::text, 'end_at', o."end_at"::text)
-        from overdue o
-        join public."equipments" eq on eq."id" = o."equipment_id"
-        join public."laboratories" l on l."id" = eq."laboratory_id";
-      $job$
-    );
-  end if;
-end $$;
+-- Apply workflow.sql after this file for constraints and expiry processing.

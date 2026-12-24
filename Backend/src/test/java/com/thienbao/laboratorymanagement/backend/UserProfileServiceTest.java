@@ -12,15 +12,18 @@ import com.thienbao.laboratorymanagement.backend.domain.auth.internal.service.Us
 import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.UUID;
 
-@SpringBootTest
 @Transactional
-class UserProfileServiceTest {
+class UserProfileServiceTest extends IsolatedDatabaseTest {
+
+	@org.junit.jupiter.api.BeforeEach
+	void timestampDefault(@Autowired org.springframework.jdbc.core.JdbcTemplate jdbc) {
+		jdbc.execute("alter table users alter column joined_at set default now()");
+	}
 
 	@Autowired
 	UserService userService;

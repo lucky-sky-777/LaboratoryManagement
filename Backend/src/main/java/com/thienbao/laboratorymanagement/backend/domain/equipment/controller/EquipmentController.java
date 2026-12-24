@@ -2,17 +2,16 @@ package com.thienbao.laboratorymanagement.backend.domain.equipment.controller;
 
 import com.thienbao.laboratorymanagement.backend.domain.auth.internal.dto.ResponseDTO;
 import com.thienbao.laboratorymanagement.backend.domain.auth.internal.service.AuthService;
-import com.thienbao.laboratorymanagement.backend.domain.auth.internal.service.JwtService;
 import com.thienbao.laboratorymanagement.backend.domain.equipment.dto.CreateEquipmentRequestDto;
 import com.thienbao.laboratorymanagement.backend.domain.equipment.dto.EquipmentResponseDto;
 import com.thienbao.laboratorymanagement.backend.domain.equipment.dto.UpdateEquipmentRequestDto;
+import com.thienbao.laboratorymanagement.backend.domain.equipment.dto.UpdateEquipmentStatusRequestDto;
 import com.thienbao.laboratorymanagement.backend.domain.equipment.entity.Equipment;
 import com.thienbao.laboratorymanagement.backend.domain.equipment.service.EquipmentService;
 import lombok.AccessLevel;
 import lombok.RequiredArgsConstructor;
 import lombok.experimental.FieldDefaults;
 import org.springframework.security.access.prepost.PreAuthorize;
-import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PatchMapping;
@@ -35,11 +34,9 @@ public class EquipmentController {
 
 	EquipmentService equipmentService;
 	AuthService authService;
-	JwtService jwtService;
 
 	private Long getCurrentUserId() {
-		Authentication authentication = authService.getAuthentication();
-		return jwtService.extractUserIdFromAuthentication(authentication);
+		return authService.getAuthenticatedUserId();
 	}
 
 	@GetMapping("/equipments")
@@ -114,7 +111,7 @@ public class EquipmentController {
 			@PathVariable("orgId") Long orgId,
 			@PathVariable("labId") Long labId,
 			@PathVariable("equipmentId") Long equipmentId,
-			@RequestBody UpdateEquipmentRequestDto request
+			@RequestBody UpdateEquipmentStatusRequestDto request
 	) {
 		UpdateEquipmentRequestDto statusOnly = UpdateEquipmentRequestDto.builder()
 				.status(request != null ? request.getStatus() : null)

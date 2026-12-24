@@ -3,13 +3,14 @@ import { ACCESS_TOKEN, REFRESH_TOKEN } from "../../../constants/StorageKey";
 import type { SignInRequest, UserProfile } from "../types/AuthType";
 import { AuthApi } from "../api/AuthApi";
 import { tokenStorage } from "../../../utils/TokenStorage";
+import { clearQueryCache } from "../../../lib/queryCache";
 
 interface AuthContextType {
     user: UserProfile | null;
     isInitializing: boolean;
     signin: (credentials: SignInRequest) => Promise<UserProfile>;
     loginWithTokens: (accessToken: string, refreshToken: string) => Promise<UserProfile>;
-    signout: () => void;
+    signout: () => Promise<void>;
     updateUser: (updatedUser: UserProfile) => void;
     refreshUserProfile: () => Promise<UserProfile>;
 }
@@ -38,11 +39,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
             }
 
             try {
-                // 1. Gọi API đăng nhập bằng access token
-                // (Nếu 401 -> HttpService tự gọi refresh -> Nếu refresh 401 -> HttpService tự xóa 2 token & về /login)
-                await AuthApi.validate();
-
-                // 2. Thành công thì gọi tiếp API lấy thông tin user lưu vào phiên
+                // GET /api/auth/user validates access token directly (and refreshes on 401 via HttpService)
                 await fetchUserProfile();
             } catch {
                 setUser(null);
@@ -53,7 +50,10 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
         initAuth();
 
-        const handleLogoutEvent = () => setUser(null);
+        const handleLogoutEvent = () => {
+            clearQueryCache();
+            setUser(null);
+        };
         window.addEventListener("auth:logout", handleLogoutEvent);
         return () => window.removeEventListener("auth:logout", handleLogoutEvent);
     }, [fetchUserProfile]);
@@ -85,7 +85,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 		} finally {
 			// 1. Xóa sạch cả ACCESS_TOKEN và REFRESH_TOKEN trong localStorage
 			tokenStorage.clearTokens();
-	
+			clearQueryCache();
+
 			// 2. Xóa thông tin user đang lưu trong phiên (state)
 			setUser(null);
 		}

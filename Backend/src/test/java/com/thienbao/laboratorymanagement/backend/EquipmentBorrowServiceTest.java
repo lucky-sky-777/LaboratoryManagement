@@ -85,6 +85,8 @@ class EquipmentBorrowServiceTest {
 	void setUp() {
 		equipmentBorrowMapper = Mappers.getMapper(EquipmentBorrowMapper.class);
 		equipmentBorrowService = new EquipmentBorrowService(
+				org.mockito.Mockito.mock(com.thienbao.laboratorymanagement.backend.domain.workflow.WorkflowGuard.class),
+				java.time.Clock.systemUTC(),
 				equipmentBorrowRepository,
 				equipmentRepository,
 				equipmentService,
@@ -212,7 +214,7 @@ class EquipmentBorrowServiceTest {
 				CreateEquipmentBorrowRequestDto.builder().quantity(2).startAt(start).endAt(end).build(),
 				2L
 		));
-		assertEquals(400, ex.getCode());
+		assertEquals(409, ex.getCode());
 	}
 
 	@Test
@@ -235,7 +237,6 @@ class EquipmentBorrowServiceTest {
 		when(equipmentBorrowRepository.sumQuantityByEquipmentIdAndStatusIn(eq(200L), any())).thenReturn(0L);
 		when(userService.findByIdOrThrow(1L)).thenReturn(labManagerUser);
 		when(equipmentBorrowRepository.save(any(EquipmentBorrow.class))).thenAnswer(inv -> inv.getArgument(0));
-		when(laboratoryManagerService.isLabOrOrgManager(10L, 100L, 1L)).thenReturn(true);
 
 		EquipmentBorrowResponseDto handedOver = equipmentBorrowService.handOverBorrow(10L, 600L, 1L);
 		assertEquals(EquipmentBorrow.Status.HANDED_OVER, handedOver.getStatus());
@@ -289,7 +290,6 @@ class EquipmentBorrowServiceTest {
 				.thenReturn(Optional.of(borrow));
 		when(userService.findByIdOrThrow(1L)).thenReturn(labManagerUser);
 		when(equipmentBorrowRepository.save(any(EquipmentBorrow.class))).thenAnswer(inv -> inv.getArgument(0));
-		when(laboratoryManagerService.isLabOrOrgManager(10L, 100L, 1L)).thenReturn(true);
 
 		EquipmentBorrowResponseDto rejected = equipmentBorrowService.rejectBorrow(
 				10L,
@@ -346,7 +346,7 @@ class EquipmentBorrowServiceTest {
 				CreateEquipmentBorrowRequestDto.builder().quantity(1).startAt(start).endAt(end).build(),
 				2L
 		));
-		assertEquals(400, ex.getCode());
+		assertEquals(409, ex.getCode());
 	}
 
 	@Test
@@ -366,7 +366,7 @@ class EquipmentBorrowServiceTest {
 
 		GlobalException ex = assertThrows(GlobalException.class,
 				() -> equipmentBorrowService.approveBorrow(10L, 604L, 1L));
-		assertEquals(400, ex.getCode());
+		assertEquals(409, ex.getCode());
 	}
 
 	@Test
@@ -386,7 +386,7 @@ class EquipmentBorrowServiceTest {
 
 		GlobalException ex = assertThrows(GlobalException.class,
 				() -> equipmentBorrowService.handOverBorrow(10L, 605L, 1L));
-		assertEquals(400, ex.getCode());
+		assertEquals(409, ex.getCode());
 	}
 
 	@Test
@@ -409,7 +409,7 @@ class EquipmentBorrowServiceTest {
 				CreateEquipmentBorrowRequestDto.builder().quantity(8).startAt(start).endAt(end).build(),
 				2L
 		));
-		assertEquals(400, tooMany.getCode());
+		assertEquals(409, tooMany.getCode());
 
 		when(userService.findByIdOrThrow(2L)).thenReturn(borrowerUser);
 		when(equipmentBorrowRepository.save(any(EquipmentBorrow.class))).thenAnswer(inv -> {
@@ -450,7 +450,6 @@ class EquipmentBorrowServiceTest {
 		when(userService.findByIdOrThrow(1L)).thenReturn(labManagerUser);
 		when(equipmentBorrowRepository.save(any(EquipmentBorrow.class))).thenAnswer(inv -> inv.getArgument(0));
 		when(equipmentBorrowRepository.sumQuantityByEquipmentIdAndStatusIn(eq(201L), any())).thenReturn(0L);
-		when(laboratoryManagerService.isLabOrOrgManager(10L, 100L, 1L)).thenReturn(true);
 
 		EquipmentBorrowResponseDto returned = equipmentBorrowService.returnBorrow(
 				10L,

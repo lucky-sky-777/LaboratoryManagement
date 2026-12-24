@@ -16,16 +16,16 @@ import java.io.IOException;
 @Component
 public class CustomAccessDeniedHandler implements AccessDeniedHandler {
 
+	private static final ObjectMapper OBJECT_MAPPER = JsonMapper.builder()
+			.addModule(new JavaTimeModule())
+			.build();
+
 	@Override
 	public void handle(
 			@NonNull HttpServletRequest httpServletRequest,
 			@NonNull HttpServletResponse httpServletResponse,
 			@NonNull AccessDeniedException accessDeniedException
 	) throws IOException {
-		ObjectMapper objectMapper = JsonMapper.builder()
-				.addModule(new JavaTimeModule())
-				.build();
-
 		httpServletResponse.setStatus(HttpServletResponse.SC_FORBIDDEN);
 		httpServletResponse.setContentType("application/json;charset=UTF-8");
 		httpServletResponse.setCharacterEncoding("UTF-8");
@@ -35,7 +35,7 @@ public class CustomAccessDeniedHandler implements AccessDeniedHandler {
 				accessDeniedException.getMessage()
 		);
 
-		httpServletResponse.getWriter().write(objectMapper.writeValueAsString(responseDTO));
+		httpServletResponse.getWriter().write(OBJECT_MAPPER.writeValueAsString(responseDTO));
 	}
 
 }

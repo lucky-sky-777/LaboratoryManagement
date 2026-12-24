@@ -65,7 +65,7 @@ public class OAuthAuthorizationService {
 		return oAuthAuthorizationRepository.save(oAuthAuthorization);
 	}
 
-	@Transactional
+	@Transactional(readOnly = true)
 	public OAuthAuthorization findByOriginAndCodeOrThrow(String origin, String code) {
 		return oAuthAuthorizationRepository
 				.findByOriginAndCode(origin, code)

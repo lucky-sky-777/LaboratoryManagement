@@ -9,11 +9,12 @@ export class AuditLogApi {
       lab_id?: number;
       entity_type?: string;
       entity_id?: number;
-    }
+    },
+    signal?: AbortSignal
   ): Promise<ResponseDTO<AuditLogResponse[]>> {
     return HttpService.get<ResponseDTO<AuditLogResponse[]>>(
       `/api/organizations/${orgId}/audit-logs`,
-      { params: filters }
+      { params: filters, signal }
     );
   }
 }

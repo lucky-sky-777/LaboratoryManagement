@@ -110,12 +110,15 @@ public class LaboratoryManagerService {
 
 	@Transactional(readOnly = true)
 	public boolean isLabOrOrgManager(Long orgId, Long labId, Long userId) {
-		if (organizationUserService.isManager(orgId, userId)) {
-			return true;
-		}
 		return organizationUserRepository.findByOrganizationIdAndUserId(orgId, userId)
-				.map(member -> OrganizationUser.Role.LABORATORY_MANAGER.equals(member.getRole())
-						&& laboratoryManagerRepository.existsByLaboratoryIdAndOrganizationUserUserId(labId, userId))
+				.map(member -> {
+					if (OrganizationUser.Role.OWNER.equals(member.getRole())
+							|| OrganizationUser.Role.ORGANIZATION_MANAGER.equals(member.getRole())) {
+						return true;
+					}
+					return OrganizationUser.Role.LABORATORY_MANAGER.equals(member.getRole())
+							&& laboratoryManagerRepository.existsByLaboratoryIdAndOrganizationUserUserId(labId, userId);
+				})
 				.orElse(false);
 	}
 

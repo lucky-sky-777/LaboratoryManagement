@@ -74,8 +74,12 @@ export function Header({
 
   useEffect(() => {
     let active = true;
+    let controller: AbortController | null = null;
     const loadCount = () => {
-      NotificationApi.getUnreadCount()
+      if (document.visibilityState === "hidden") return;
+      controller?.abort();
+      controller = new AbortController();
+      NotificationApi.getUnreadCount(controller.signal)
         .then((res) => {
           if (active && res.success && res.data) {
             setUnreadCount(res.data.unread_count);
@@ -85,12 +89,20 @@ export function Header({
           // Ignore
         });
     };
+    const handleVisibilityChange = () => {
+      if (document.visibilityState === "visible") {
+        loadCount();
+      }
+    };
     const initTimer = setTimeout(loadCount, 0);
     const interval = setInterval(loadCount, 30000);
+    document.addEventListener("visibilitychange", handleVisibilityChange);
     return () => {
       active = false;
+      controller?.abort();
       clearTimeout(initTimer);
       clearInterval(interval);
+      document.removeEventListener("visibilitychange", handleVisibilityChange);
     };
   }, []);
 
@@ -318,8 +330,13 @@ export function Header({
                     <button
                       type="button"
                       onClick={async () => {
-                        await NotificationApi.markAllAsRead();
-                        await fetchNotifications();
+                        const res = await NotificationApi.markAllAsRead();
+                        if (res.success) {
+                          setNotifications((prev) =>
+                            prev.map((item) => ({ ...item, is_read: true }))
+                          );
+                          setUnreadCount(0);
+                        }
                       }}
                       className="cursor-pointer text-ui-subhead font-medium text-accent-strong hover:underline"
                     >
@@ -336,8 +353,17 @@ export function Header({
                         type="button"
                         onClick={async () => {
                           if (!n.is_read) {
-                            await NotificationApi.markAsRead(n.id);
-                            await fetchNotifications();
+                            const res = await NotificationApi.markAsRead(n.id);
+                            if (res.success) {
+                              setNotifications((prev) =>
+                                prev.map((item) =>
+                                  item.id === n.id
+                                    ? { ...item, is_read: true }
+                                    : item
+                                )
+                              );
+                              setUnreadCount((prev) => Math.max(0, prev - 1));
+                            }
                           }
                         }}
                         className={`w-full cursor-pointer rounded-ui-control px-2.5 py-2.5 text-left transition-colors hover:bg-ink/[0.04] ${

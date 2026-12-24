@@ -188,6 +188,7 @@ export function EditLaboratoryModal({
                     className="text-warning-text"
                   />
                   <span>Tạm ngưng</span>
+                  <span className="block text-ui-caption text-ink-2">Các phiếu đặt phòng và mượn thiết bị chưa nhận sẽ bị hủy.</span>
                 </div>
                 <div className="mt-0.5 text-ui-subhead text-ink-2">
                   Tạm đóng để bảo trì hoặc kiểm kê

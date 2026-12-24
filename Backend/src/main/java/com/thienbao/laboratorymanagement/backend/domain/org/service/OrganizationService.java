@@ -1,5 +1,6 @@
 package com.thienbao.laboratorymanagement.backend.domain.org.service;
 
+import com.thienbao.laboratorymanagement.backend.domain.workflow.WorkflowGuard;
 import com.thienbao.laboratorymanagement.backend.common.exception.entity.GlobalException;
 import com.thienbao.laboratorymanagement.backend.domain.auth.internal.entity.User;
 import com.thienbao.laboratorymanagement.backend.domain.auth.internal.service.UserService;
@@ -23,6 +24,8 @@ import org.springframework.transaction.annotation.Transactional;
 @RequiredArgsConstructor
 @Service
 public class OrganizationService {
+
+	WorkflowGuard workflow;
 
 	OrganizationRepository organizationRepository;
 	OrganizationUserRepository organizationUserRepository;
@@ -58,8 +61,15 @@ public class OrganizationService {
 	}
 
 	@Transactional(readOnly = true)
-	public OrganizationResponseDto getById(Long id) {
+	public OrganizationResponseDto getById(Long id, Long currentUserId) {
 		Organization organization = findByIdOrThrow(id);
+		if (Organization.Privacy.PRIVATE.equals(organization.getPrivacy())
+				&& !organizationUserRepository.existsByOrganizationIdAndUserId(id, currentUserId)) {
+			throw new GlobalException(
+					GlobalException.Type.FORBIDDEN,
+					"You do not have access to this private organization"
+			);
+		}
 		return organizationMapper.toOrganizationResponseDto(organization);
 	}
 
@@ -71,7 +81,7 @@ public class OrganizationService {
 
 	@Transactional(readOnly = true)
 	public Page<OrganizationResponseDto> getAll(Pageable pageable) {
-		return organizationRepository.findAll(pageable)
+		return organizationRepository.findAllByPrivacy(Organization.Privacy.PUBLIC, pageable)
 				.map(organizationMapper::toOrganizationResponseDto);
 	}
 
@@ -125,6 +135,7 @@ public class OrganizationService {
 
 	@Transactional
 	public void deleteById(Long id, Long currentUserId) {
+		workflow.organization(id);
 		Organization organization = findByIdOrThrow(id);
 
 		OrganizationUser membership = organizationUserRepository
@@ -136,6 +147,7 @@ public class OrganizationService {
 			throw new GlobalException(GlobalException.Type.FORBIDDEN, "Only the owner can delete this organization");
 		}
 
+		workflow.beforeDelete(id, null, null);
 		organizationRepository.delete(organization);
 	}
 
@@ -172,14 +184,16 @@ public class OrganizationService {
 		return organizationRepository.existsByCode(code);
 	}
 
+	@Transactional(readOnly = true)
 	public void throwIfNotExistsById(Long id) {
-		if (!existsById(id)) {
+		if (!organizationRepository.existsById(id)) {
 			throw new GlobalException(GlobalException.Type.NOT_FOUND, "Organization not found with ID: " + id);
 		}
 	}
 
+	@Transactional(readOnly = true)
 	public void throwIfExistsByCode(String code) {
-		if (existsByCode(code)) {
+		if (organizationRepository.existsByCode(code)) {
 			throw new GlobalException(GlobalException.Type.ALREADY_EXISTS, "Organization code already exists: " + code);
 		}
 	}

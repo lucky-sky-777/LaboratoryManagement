@@ -13,11 +13,12 @@ export class LaboratoryApi {
    */
   public static async getByOrganization(
     orgId: number,
-    status?: LaboratoryStatus
+    status?: LaboratoryStatus,
+    signal?: AbortSignal
   ): Promise<ResponseDTO<LaboratoryResponse[]>> {
     return HttpService.get<ResponseDTO<LaboratoryResponse[]>>(
       `/api/organizations/${orgId}/laboratories`,
-      { params: status ? { status } : undefined }
+      { params: status ? { status } : undefined, signal }
     );
   }
 

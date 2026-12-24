@@ -1,4 +1,5 @@
-import { useEffect, useMemo, useState } from "react";
+import { allows, useWorkflowTime, invalidateWorkflow } from "../utils/workflow";
+import { useMemo, useState } from "react";
 import { SearchField, SegmentedControl, UICard } from "@/components/lg";
 import { EquipmentBorrowApi } from "../api/EquipmentBorrowApi";
 import {
@@ -33,6 +34,7 @@ const STATUS_FILTERS: Array<{
   { value: "PENDING", label: "Chờ duyệt" },
   { value: "APPROVED", label: "Đã duyệt" },
   { value: "HANDED_OVER", label: "Đang mượn" },
+  { value: "EXPIRED", label: "Hết hạn" },
   { value: "OVERDUE", label: "Quá hạn" },
   { value: "RETURNED", label: "Đã trả" },
   { value: "REJECTED", label: "Từ chối" },
@@ -53,12 +55,9 @@ export function MyBorrowsView({
   >("ALL");
   const [searchQuery, setSearchQuery] = useState("");
   const [cancellingId, setCancellingId] = useState<number | null>(null);
-  const [nowMs, setNowMs] = useState(() => Date.now());
+  const nowMs = useWorkflowTime(borrows, onRefresh);
 
-  useEffect(() => {
-    const timer = setInterval(() => setNowMs(Date.now()), 60000);
-    return () => clearInterval(timer);
-  }, []);
+
 
   const filteredBorrows = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
@@ -82,6 +81,7 @@ export function MyBorrowsView({
           `Đã hủy yêu cầu mượn thiết bị "${b.equipment_name}".`,
           "info"
         );
+        invalidateWorkflow(b.organization_id);
         await onRefresh();
       } else {
         onShowToast(res.message || "Hủy yêu cầu thất bại.", "error");
@@ -189,10 +189,7 @@ export function MyBorrowsView({
                   <tbody>
                     {filteredBorrows.map((b) => {
                       const badge = getBorrowStatusMeta(b.status);
-                      const canCancel =
-                        b.status === "PENDING" ||
-                        (b.status === "APPROVED" &&
-                          new Date(b.start_at).getTime() > nowMs);
+                      const canCancel = allows(b, "CANCEL", nowMs);
 
                       return (
                         <tr key={b.id}>
@@ -240,6 +237,7 @@ export function MyBorrowsView({
                             <Badge tone={badge.tone} icon={badge.icon}>
                               {badge.label}
                             </Badge>
+                          {b.cancel_reason && <span className="text-ui-caption text-ink-2">{b.cancel_reason}</span>}
                           </td>
                           <td data-align="end">
                             <div className="inline-flex items-center gap-1.5">
@@ -275,10 +273,7 @@ export function MyBorrowsView({
               <div className="divide-y divide-hairline md:hidden">
                 {filteredBorrows.map((b) => {
                   const badge = getBorrowStatusMeta(b.status);
-                  const canCancel =
-                    b.status === "PENDING" ||
-                    (b.status === "APPROVED" &&
-                      new Date(b.start_at).getTime() > nowMs);
+                  const canCancel = allows(b, "CANCEL", nowMs);
 
                   return (
                     <div key={b.id} className="space-y-2.5 p-card-ui">
@@ -289,6 +284,7 @@ export function MyBorrowsView({
                         <Badge tone={badge.tone} icon={badge.icon}>
                           {badge.label}
                         </Badge>
+                          {b.cancel_reason && <span className="text-ui-caption text-ink-2">{b.cancel_reason}</span>}
                       </div>
                       <div className="flex flex-wrap items-center gap-2 text-ui-callout text-ink-2">
                         <Badge tone="neutral">SL: {b.quantity}</Badge>

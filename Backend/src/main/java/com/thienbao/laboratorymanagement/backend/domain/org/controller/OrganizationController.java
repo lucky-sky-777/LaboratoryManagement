@@ -2,11 +2,12 @@ package com.thienbao.laboratorymanagement.backend.domain.org.controller;
 
 import com.thienbao.laboratorymanagement.backend.domain.auth.internal.dto.ResponseDTO;
 import com.thienbao.laboratorymanagement.backend.domain.auth.internal.service.AuthService;
-import com.thienbao.laboratorymanagement.backend.domain.auth.internal.service.JwtService;
 import com.thienbao.laboratorymanagement.backend.domain.org.dto.request.CreateOrganizationRequestDto;
 import com.thienbao.laboratorymanagement.backend.domain.org.dto.request.UpdateOrganizationRequestDto;
 import com.thienbao.laboratorymanagement.backend.domain.org.dto.response.OrganizationResponseDto;
+import com.thienbao.laboratorymanagement.backend.domain.org.dto.response.OrganizationSummaryResponseDto;
 import com.thienbao.laboratorymanagement.backend.domain.org.service.OrganizationService;
+import com.thienbao.laboratorymanagement.backend.domain.org.service.OrganizationSummaryService;
 import lombok.AccessLevel;
 import lombok.RequiredArgsConstructor;
 import lombok.experimental.FieldDefaults;
@@ -15,7 +16,6 @@ import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Sort;
 import org.springframework.data.web.PageableDefault;
 import org.springframework.security.access.prepost.PreAuthorize;
-import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -32,12 +32,11 @@ import org.springframework.web.bind.annotation.RestController;
 public class OrganizationController {
 
 	OrganizationService organizationService;
+	OrganizationSummaryService organizationSummaryService;
 	AuthService authService;
-	JwtService jwtService;
 
 	private Long getCurrentUserId() {
-		Authentication authentication = authService.getAuthentication();
-		return jwtService.extractUserIdFromAuthentication(authentication);
+		return authService.getAuthenticatedUserId();
 	}
 
 	@PreAuthorize("@TokenSecurity.isValid()")
@@ -51,15 +50,27 @@ public class OrganizationController {
 		return ResponseDTO.ok("Create organization successful", response);
 	}
 
+	@PreAuthorize("@TokenSecurity.isValid()")
+	@GetMapping("/{id}/summary")
+	public ResponseDTO<OrganizationSummaryResponseDto> getSummary(
+			@PathVariable Long id
+	) {
+		OrganizationSummaryResponseDto response = organizationSummaryService.getOrganizationSummary(id, getCurrentUserId());
+
+		return ResponseDTO.ok("Get organization summary successful", response);
+	}
+
+	@PreAuthorize("@TokenSecurity.isValid()")
 	@GetMapping("/{id}")
 	public ResponseDTO<OrganizationResponseDto> getById(
 			@PathVariable Long id
 	) {
-		OrganizationResponseDto response = organizationService.getById(id);
+		OrganizationResponseDto response = organizationService.getById(id, getCurrentUserId());
 
 		return ResponseDTO.ok("Get organization successful", response);
 	}
 
+	@PreAuthorize("@TokenSecurity.isValid()")
 	@GetMapping("/code/{code}")
 	public ResponseDTO<OrganizationResponseDto> getByCode(
 			@PathVariable String code
@@ -69,6 +80,7 @@ public class OrganizationController {
 		return ResponseDTO.ok("Get organization by code successful", response);
 	}
 
+	@PreAuthorize("@TokenSecurity.isValid()")
 	@GetMapping
 	public ResponseDTO<Page<OrganizationResponseDto>> getAll(
 			@PageableDefault(page = 0, size = 10, sort = "createdAt", direction = Sort.Direction.DESC) Pageable pageable

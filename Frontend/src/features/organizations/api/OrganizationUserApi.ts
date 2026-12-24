@@ -13,21 +13,26 @@ export class OrganizationUserApi {
    * Lấy danh sách thành viên của một tổ chức
    */
   public static async getMembers(
-    orgId: number
+    orgId: number,
+    signal?: AbortSignal
   ): Promise<ResponseDTO<OrganizationUserResponse[]>> {
     return HttpService.get<ResponseDTO<OrganizationUserResponse[]>>(
-      `/api/organizations/${orgId}/members`
+      `/api/organizations/${orgId}/members`,
+      { signal }
     );
   }
 
   /**
    * Lấy danh sách tổ chức mà user hiện tại đang tham gia (kèm vai trò)
    */
-  public static async getJoinedOrganizations(): Promise<
+  public static async getJoinedOrganizations(
+    signal?: AbortSignal
+  ): Promise<
     ResponseDTO<OrganizationUserResponse[]>
   > {
     return HttpService.get<ResponseDTO<OrganizationUserResponse[]>>(
-      "/api/organizations/joined"
+      "/api/organizations/joined",
+      { signal }
     );
   }
 

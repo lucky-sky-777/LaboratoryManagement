@@ -1,0 +1,377 @@
+-- LaboratoryManagement | PostgreSQL 16 | Khởi tạo lại cơ sở dữ liệu
+-- CẢNH BÁO: Chạy toàn bộ tệp sẽ xóa schema public và dữ liệu trong đó.
+-- Việc cài lại pg_cron cũng xóa các lịch đã đăng ký, kể cả lịch của ứng dụng khác.
+-- Chỉ dùng trên database riêng cần đặt lại. Sao lưu trước khi chạy.
+-- Nếu cần giữ dữ liệu, xem docs/docker.md và các migration tại Backend/src/main/resources/db/.
+-- Cần quyền tạo schema và extension btree_gist. Hibernate sử dụng ddl-auto=validate.
+
+begin;
+
+DROP SCHEMA public CASCADE;
+CREATE SCHEMA public;
+
+create extension if not exists btree_gist;
+
+-- PostgreSQL không có pg_cron vẫn chạy được nhờ ExpiryJob của Spring.
+do $extensions$
+begin
+  if exists (select from pg_available_extensions where name = 'pg_cron'
+             and (installed_version is not null or current_setting('shared_preload_libraries') like '%pg_cron%')) then
+    drop extension if exists pg_cron;
+    create extension if not exists pg_cron;
+  end if;
+end $extensions$;
+
+-- Người dùng
+drop table if exists public."users" cascade;
+create table if not exists public."users" (
+  "id" bigint not null generated always as identity primary key,
+
+  "provider" text not null check("provider" in ('GOOGLE', 'MEZON', 'INTERNAL')) default 'INTERNAL',
+  "provider_id" text null unique,
+
+  "username" text not null unique,
+  "password_hash" text null,
+
+  "display_name" text null,
+  "avatar_url" text null,
+
+  "email" text null,
+  "email_verified" boolean not null default false,
+
+  "joined_at" timestamptz not null default now()
+);
+
+-- Mã xác minh email
+drop table if exists public."email_verifications" cascade;
+create table if not exists public."email_verifications" (
+  "id" bigint not null generated always as identity primary key,
+  "user_id" bigint not null references public."users"("id") on delete cascade,
+  "email" text not null,
+  "code" varchar(10) not null,
+  "expires_at" timestamptz not null,
+  "verified" boolean not null default false,
+  "created_at" timestamptz not null default now()
+);
+
+-- Tổ chức
+drop table if exists public."organizations" cascade;
+create table if not exists public."organizations" (
+  "id" bigint not null generated always as identity primary key,
+
+  "name" text not null,
+  "description" text null,
+  "code" varchar(10) not null unique,
+
+  "privacy" text not null check("privacy" in ('PUBLIC', 'PRIVATE')) default 'PRIVATE',
+
+  "creator_user_id" bigint not null references public."users"("id") on delete cascade,
+  "created_at" timestamptz not null default now()
+);
+
+-- Thành viên tổ chức
+drop table if exists public."organization_users" cascade;
+create table if not exists public."organization_users" (
+  "id" bigint not null generated always as identity primary key,
+
+  "organization_id" bigint not null references public."organizations"("id") on delete cascade,
+  "user_id" bigint not null references public."users"("id") on delete cascade,
+  unique("organization_id", "user_id"),
+
+  "role" text not null check("role" in ('OWNER', 'ORGANIZATION_MANAGER', 'LABORATORY_MANAGER', 'MEMBER')) default 'MEMBER',
+
+  "joined_at" timestamptz not null default now()
+);
+
+-- Yêu cầu tham gia tổ chức
+drop table if exists public."organization_join_requests" cascade;
+create table if not exists public."organization_join_requests" (
+  "id" bigint not null generated always as identity primary key,
+
+  "organization_id" bigint not null references public."organizations"("id") on delete cascade,
+
+  "message" text null,
+
+  "creator_user_id" bigint null references public."users"("id") on delete set null,
+  "created_at" timestamptz not null default now(),
+
+  "status" text not null check ("status" in ('PENDING', 'APPROVED', 'REJECTED', 'CANCELLED')) default 'PENDING',
+  "actor_user_id" bigint null references public."users"("id") on delete set null,
+  "acted_at" timestamptz null,
+
+  "reject_reason" text null
+);
+create unique index "unique_pending_join_request_org_creator"
+on public."organization_join_requests"("organization_id", "creator_user_id")
+where "status" = 'PENDING';
+
+-- Lời mời tham gia tổ chức
+drop table if exists public."organization_invites" cascade;
+create table if not exists public."organization_invites" (
+  "id" bigint not null generated always as identity primary key,
+  "organization_id" bigint not null references public."organizations"("id") on delete cascade,
+  "sender_user_id" bigint not null references public."users"("id") on delete cascade,
+  "sent_at" timestamptz not null default now(),
+  "status" text not null check ("status" in ('PENDING', 'APPROVED', 'REJECTED', 'CANCELLED')) default 'PENDING',
+  "receiver_user_id" bigint not null references public."users"("id") on delete cascade,
+  "responded_at" timestamptz null
+);
+
+create unique index "unique_pending_invite_org_receiver"
+  on public."organization_invites"("organization_id", "receiver_user_id")
+  where "status" = 'PENDING';
+
+-- Phòng thí nghiệm
+drop table if exists public."laboratories" cascade;
+create table if not exists public."laboratories" (
+  "id" bigint not null generated always as identity primary key,
+  "organization_id" bigint not null references public."organizations"("id") on delete cascade,
+  "name" text not null,
+  "description" text null,
+  "location" text null,
+  "status" text not null check ("status" in ('ACTIVE', 'INACTIVE')) default 'ACTIVE',
+  "creator_user_id" bigint not null references public."users"("id") on delete restrict,
+  "created_at" timestamptz not null default now()
+);
+
+-- Phân công quản lý phòng
+drop table if exists public."laboratory_managers" cascade;
+create table if not exists public."laboratory_managers" (
+  "id" bigint not null generated always as identity primary key,
+  "laboratory_id" bigint not null references public."laboratories"("id") on delete cascade,
+  "organization_user_id" bigint not null references public."organization_users"("id") on delete cascade,
+  "assigned_by_user_id" bigint null references public."users"("id") on delete set null,
+  "assigned_at" timestamptz not null default now(),
+  constraint "unique_laboratory_managers_lab_org_user" unique ("laboratory_id", "organization_user_id")
+);
+
+-- Access token đã vô hiệu hóa
+drop table if exists public."invalidated_access_tokens" cascade;
+create table if not exists public."invalidated_access_tokens" (
+  "id" bigint not null generated always as identity primary key,
+  "jti" text not null unique,
+  "expiry_date" timestamptz not null
+);
+create index "index_invalidated_access_tokens_jti" on public."invalidated_access_tokens"("jti");
+create index "index_invalidated_access_tokens_expiry_date" on public."invalidated_access_tokens"("expiry_date");
+
+-- Refresh token
+drop table if exists public."refresh_tokens" cascade;
+create table if not exists public."refresh_tokens" (
+  "id" bigint not null generated always as identity primary key,
+  "jti" text not null unique,
+  "expiry_date" timestamptz not null,
+  "revoked" boolean not null default false
+);
+
+create index "index_refresh_tokens_jti" on public."refresh_tokens"("jti");
+create index "index_refresh_tokens_expiry_date" on public."refresh_tokens"("expiry_date");
+
+-- Mã ủy quyền OAuth dùng một lần
+drop table if exists public."oauth_authorizations" cascade;
+create table if not exists public."oauth_authorizations" (
+  "code" text not null primary key,
+  "origin" text not null,
+  "provider" text not null check("provider" in ('GOOGLE', 'MEZON')),
+  "access_token" text not null,
+  "refresh_token" text not null,
+  "expiry_date" timestamptz not null,
+  "used" boolean not null default false
+);
+
+-- Danh mục riêng của từng phòng
+create table if not exists public."equipment_categories" (
+  "id" bigint not null generated always as identity primary key,
+  "laboratory_id" bigint not null references public."laboratories"("id") on delete cascade,
+  "name" text not null,
+  "created_at" timestamptz not null default now(),
+  unique("laboratory_id", "name")
+);
+
+-- Thiết bị theo cá thể hoặc số lượng
+-- Backend tính tồn kho từ các phiếu HANDED_OVER và OVERDUE.
+-- Số dùng được = quantity - maintenance_quantity - broken_quantity.
+-- Số có thể đăng ký phụ thuộc mức chiếm dụng đồng thời lớn nhất trong khung giờ.
+create table if not exists public."equipments" (
+  "id" bigint not null generated always as identity primary key,
+  "laboratory_id" bigint not null references public."laboratories"("id") on delete cascade,
+  "category_id" bigint null references public."equipment_categories"("id") on delete set null,
+  "name" text not null,
+  "description" text null,
+  "tracking_type" text not null check ("tracking_type" in ('INDIVIDUAL', 'QUANTITY')) default 'INDIVIDUAL',
+  "quantity" integer not null default 1 check ("quantity" >= 0),
+  "maintenance_quantity" integer not null default 0 check ("maintenance_quantity" >= 0),
+  "broken_quantity" integer not null default 0 check ("broken_quantity" >= 0),
+  "status" text not null check ("status" in ('AVAILABLE', 'BORROWED', 'MAINTENANCE', 'BROKEN')) default 'AVAILABLE',
+  "qr_code" text not null unique default gen_random_uuid()::text,
+  "created_at" timestamptz not null default now(),
+  check ("tracking_type" = 'QUANTITY' or "quantity" = 1),
+  constraint "check_equipments_status_quantities" check ("maintenance_quantity" + "broken_quantity" <= "quantity")
+);
+create index if not exists "index_equipments_laboratory_id" on public."equipments"("laboratory_id");
+
+-- Phiếu mượn thiết bị
+create table if not exists public."equipment_borrows" (
+  "id" bigint not null generated always as identity primary key,
+  "equipment_id" bigint not null references public."equipments"("id") on delete cascade,
+  "quantity" integer not null default 1 check ("quantity" > 0),
+  "creator_user_id" bigint not null references public."users"("id") on delete cascade,
+  "start_at" timestamptz not null,
+  "end_at" timestamptz not null,
+  "status" text not null check ("status" in ('PENDING', 'APPROVED', 'REJECTED', 'CANCELLED', 'HANDED_OVER', 'RETURNED', 'OVERDUE', 'EXPIRED')) default 'PENDING',
+  "actor_user_id" bigint null references public."users"("id") on delete set null,
+  "acted_at" timestamptz null,
+  "reject_reason" text null,
+  "cancel_reason" text null,
+  "handed_over_at" timestamptz null,
+  "returned_at" timestamptz null,
+  "created_at" timestamptz not null default now(),
+  check ("end_at" > "start_at")
+);
+create index if not exists "index_equipment_borrows_equipment_id_start_at_end_at"
+  on public."equipment_borrows"("equipment_id", "start_at", "end_at");
+create index if not exists "index_equipment_borrows_creator_user_id"
+  on public."equipment_borrows"("creator_user_id");
+
+-- Đăng ký phòng
+-- Backend kiểm tra cả PENDING. PostgreSQL chặn trùng lịch APPROVED và IN_USE.
+-- Hai khoảng [start_at, end_at) liền kề được phép dùng chung mốc kết thúc/bắt đầu.
+create table if not exists public."laboratory_bookings" (
+  "id" bigint not null generated always as identity primary key,
+  "laboratory_id" bigint not null references public."laboratories"("id") on delete cascade,
+  "creator_user_id" bigint not null references public."users"("id") on delete cascade,
+  "start_at" timestamptz not null,
+  "end_at" timestamptz not null,
+  "status" text not null check ("status" in ('PENDING', 'APPROVED', 'REJECTED', 'CANCELLED', 'IN_USE', 'COMPLETED', 'EXPIRED')) default 'PENDING',
+  "actor_user_id" bigint null references public."users"("id") on delete set null,
+  "acted_at" timestamptz null,
+  "reject_reason" text null,
+  "cancel_reason" text null,
+  "started_at" timestamptz null,
+  "finished_at" timestamptz null,
+  "created_at" timestamptz not null default now(),
+  constraint room_no_overlap exclude using gist
+    (laboratory_id with =, tstzrange(start_at, end_at, '[)') with &&)
+    where (status in ('APPROVED', 'IN_USE')),
+  check ("end_at" > "start_at")
+);
+create index if not exists "index_laboratory_bookings_laboratory_id_start_at_end_at"
+  on public."laboratory_bookings"("laboratory_id", "start_at", "end_at");
+create unique index if not exists "unique_index_laboratory_bookings_laboratory_id_start_at_end_at"
+  on public."laboratory_bookings"("laboratory_id", "start_at", "end_at")
+  where "status" in ('APPROVED', 'IN_USE');
+create index if not exists "index_laboratory_bookings_creator_user_id"
+  on public."laboratory_bookings"("creator_user_id");
+
+create unique index one_in_use_per_lab on public.laboratory_bookings(laboratory_id)
+  where status = 'IN_USE';
+
+-- Thông báo
+create table if not exists public."notifications" (
+  "id" bigint not null generated always as identity primary key,
+  "user_id" bigint not null references public."users"("id") on delete cascade,
+  "type" text not null,
+  "content" text not null,
+  "ref_type" text null,
+  "ref_id" bigint null,
+  "is_read" boolean not null default false,
+  "created_at" timestamptz not null default now()
+);
+create index if not exists "index_notifications_user_id_is_read"
+  on public."notifications"("user_id", "is_read");
+
+-- Nhật ký hoạt động
+create table if not exists public."audit_logs" (
+  "id" bigint not null generated always as identity primary key,
+  "organization_id" bigint not null references public."organizations"("id") on delete cascade,
+  "laboratory_id" bigint null references public."laboratories"("id") on delete set null,
+  "actor_user_id" bigint null references public."users"("id") on delete set null,
+  "action" text not null,
+  "entity_type" text not null,
+  "entity_id" bigint not null,
+  "old_value" jsonb null,
+  "new_value" jsonb null,
+  "created_at" timestamptz not null default now()
+);
+create index if not exists "index_audit_logs_organization_id_created_at"
+  on public."audit_logs"("organization_id", "created_at");
+create index if not exists "index_audit_logs_entity"
+  on public."audit_logs"("entity_type", "entity_id");
+
+-- Hàm dùng chung với Backend/src/main/resources/db/workflow.sql.
+-- PENDING và APPROVED chưa nhận chuyển sang EXPIRED khi đến end_at.
+-- HANDED_OVER quá giờ chuyển sang OVERDUE. IN_USE chỉ kết thúc khi trả phòng.
+create or replace function public.advance_lab_workflows() returns void language plpgsql as $function$
+declare cutoff timestamptz := statement_timestamp();
+begin
+  with due as (
+    select id, status from public.laboratory_bookings
+    where status in ('PENDING','APPROVED') and end_at<=cutoff for update skip locked
+  ), changed as (
+    update public.laboratory_bookings b set status='EXPIRED' from due d where b.id=d.id
+    returning b.*, d.status previous
+  ), notices as (
+    insert into public.notifications(user_id,type,content,ref_type,ref_id)
+    select creator_user_id,'BOOKING_EXPIRED','Đăng ký phòng #' || id || ' đã hết hạn','LABORATORY_BOOKING',id from changed
+  )
+  insert into public.audit_logs(organization_id,laboratory_id,action,entity_type,entity_id,old_value,new_value)
+  select l.organization_id,l.id,'BOOKING_EXPIRED','LABORATORY_BOOKING',b.id,
+    jsonb_build_object('status',previous,'laboratory_id',l.id,'start_at',b.start_at,'end_at',b.end_at),
+    jsonb_build_object('status',b.status,'laboratory_id',l.id,'start_at',b.start_at,'end_at',b.end_at)
+  from changed b join public.laboratories l on l.id=b.laboratory_id;
+
+  with due as (
+    select id, status from public.equipment_borrows
+    where status in ('PENDING','APPROVED','HANDED_OVER') and end_at<=cutoff for update skip locked
+  ), changed as (
+    update public.equipment_borrows b set status=case when d.status='HANDED_OVER' then 'OVERDUE' else 'EXPIRED' end
+    from due d where b.id=d.id returning b.*, d.status previous
+  ), notices as (
+    insert into public.notifications(user_id,type,content,ref_type,ref_id)
+    select creator_user_id,'BORROW_' || status,'Phiếu mượn #' || id ||
+      case when status='EXPIRED' then ' đã hết hạn' else ' đã quá hạn trả' end,'EQUIPMENT_BORROW',id from changed
+  )
+  insert into public.audit_logs(organization_id,laboratory_id,action,entity_type,entity_id,old_value,new_value)
+  select l.organization_id,l.id,'BORROW_' || b.status,'EQUIPMENT_BORROW',b.id,
+    jsonb_build_object('status',previous,'equipment_id',e.id,'quantity',b.quantity,'start_at',b.start_at,'end_at',b.end_at),
+    jsonb_build_object('status',b.status,'equipment_id',e.id,'quantity',b.quantity,'start_at',b.start_at,'end_at',b.end_at)
+  from changed b join public.equipments e on e.id=b.equipment_id join public.laboratories l on l.id=e.laboratory_id;
+end $function$;
+
+-- Nếu không có pg_cron, Spring gọi advance_lab_workflows() mỗi phút.
+-- Ba lịch dọn dữ liệu xác thực bên dưới chỉ được cài khi có pg_cron.
+do $jobs$
+begin
+  if exists (select from pg_extension where extname = 'pg_cron') then
+    perform cron.schedule('advance-lab-workflows', '* * * * *', 'select public.advance_lab_workflows()');
+
+    perform cron.schedule(
+      'delete-expired-access-tokens',
+      '0 * * * *', -- mỗi giờ
+      $$
+        delete from public."invalidated_access_tokens"
+        where "expiry_date" < now();
+      $$
+    );
+
+    perform cron.schedule(
+      'delete-expired-refresh-tokens',
+      '0 * * * *', -- mỗi giờ
+      $$
+        delete from public."refresh_tokens"
+        where "expiry_date" < now() or "revoked" = true;
+      $$
+    );
+
+    perform cron.schedule(
+      'delete-expired-oauth-authorizations',
+      '0 * * * *', -- mỗi giờ
+      $$
+        delete from public."oauth_authorizations"
+        where "expiry_date" < now() or "used" = true;
+      $$
+    );
+  end if;
+end $jobs$;
+
+commit;

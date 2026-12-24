@@ -7,6 +7,7 @@ import com.thienbao.laboratorymanagement.backend.domain.auth.oauth2.service.Goog
 import com.thienbao.laboratorymanagement.backend.domain.auth.oauth2.service.MezonOAuthService;
 import com.thienbao.laboratorymanagement.backend.domain.auth.oauth2.service.OAuthAuthorizationService;
 import com.thienbao.laboratorymanagement.backend.domain.auth.oauth2.strategy.OAuthStrategy;
+import com.thienbao.laboratorymanagement.backend.common.constant.ClientConstant;
 import com.thienbao.laboratorymanagement.backend.common.constant.WarningConstant;
 import com.thienbao.laboratorymanagement.backend.domain.auth.internal.dto.ResponseDTO;
 import com.thienbao.laboratorymanagement.backend.domain.auth.internal.dto.signin.SignInResponseDto;
@@ -26,6 +27,9 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 import java.io.IOException;
+import java.net.URI;
+import java.net.URLEncoder;
+import java.nio.charset.StandardCharsets;
 import java.util.UUID;
 
 @SuppressWarnings({WarningConstant.SPELL_CHECKING_INSPECTION})
@@ -41,6 +45,32 @@ public class OAuthController {
 
 	GoogleOAuthService googleOAuthService;
 	MezonOAuthService mezonOAuthService;
+
+	private String resolveSafeRedirectOrigin(String state) {
+		String fallbackOrigin = ClientConstant.ALLOWED_ORIGIN_LIST.get(0);
+		if (state == null || state.isBlank()) {
+			return fallbackOrigin;
+		}
+		String trimmed = state.trim().replaceAll("/+$", "");
+		if (ClientConstant.ALLOWED_ORIGIN_LIST.contains(trimmed)) {
+			return trimmed;
+		}
+		try {
+			URI uri = URI.create(trimmed);
+			String scheme = uri.getScheme();
+			String host = uri.getHost();
+			if (("http".equalsIgnoreCase(scheme) || "https".equalsIgnoreCase(scheme))
+					&& host != null
+					&& ("localhost".equalsIgnoreCase(host) || "127.0.0.1".equals(host))) {
+				return uri.getPort() > 0
+						? scheme + "://" + host + ":" + uri.getPort()
+						: scheme + "://" + host;
+			}
+		} catch (IllegalArgumentException ignored) {
+			// Fall back to default origin
+		}
+		return fallbackOrigin;
+	}
 
 	@PostMapping("/signin")
 	public void signin(
@@ -66,6 +96,7 @@ public class OAuthController {
 			HttpServletResponse response
 	) {
 		OAuthStrategy strategy = oAuthFactory.getStrategy(provider);
+		String safeOrigin = resolveSafeRedirectOrigin(state);
 
 		SignInResponseDto signInResponseDto;
 
@@ -75,7 +106,7 @@ public class OAuthController {
 			String accessToken = null;
 
 			if (OAuthStrategy.MEZON.equals(strategy.getName())) {
-				accessToken = mezonOAuthService.exchangeCodeForToken(code, state);
+				accessToken = mezonOAuthService.exchangeCodeForToken(code, safeOrigin);
 
 			}
 			if (OAuthStrategy.GOOGLE.equals(strategy.getName())) {
@@ -89,23 +120,24 @@ public class OAuthController {
 
 			OAuthAuthorization oAuthAuthorization = oAuthAuthorizationService.create(
 					oauthAuthorizationCode,
-					state,
+					safeOrigin,
 					provider,
 					signInResponseDto.getAccessToken(),
 					signInResponseDto.getRefreshToken()
 			);
 
 			clientRedirectUrl =
-					state
+					safeOrigin
 							+ "/oauth2-signin-redirect?authorization-code="
-							+ oAuthAuthorization.getCode()
+							+ URLEncoder.encode(oAuthAuthorization.getCode(), StandardCharsets.UTF_8)
 							+ "&provider="
-							+ provider;
+							+ URLEncoder.encode(provider, StandardCharsets.UTF_8);
 		} catch (Exception e) {
+			String errMsg = e.getMessage() != null ? e.getMessage() : "Authentication failed";
 			clientRedirectUrl =
-					state
+					safeOrigin
 							+ "/oauth2-signin-redirect?error-message="
-							+ e.getMessage();
+							+ URLEncoder.encode(errMsg, StandardCharsets.UTF_8);
 		}
 
 		try {

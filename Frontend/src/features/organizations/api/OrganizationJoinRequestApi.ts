@@ -26,11 +26,12 @@ export class OrganizationJoinRequestApi {
    */
   public static async getOrgJoinRequests(
     orgId: number,
-    status?: JoinRequestStatus
+    status?: JoinRequestStatus,
+    signal?: AbortSignal
   ): Promise<ResponseDTO<JoinRequestResponse[]>> {
     return HttpService.get<ResponseDTO<JoinRequestResponse[]>>(
       `/api/organizations/${orgId}/join-requests`,
-      { params: status ? { status } : undefined }
+      { params: status ? { status } : undefined, signal }
     );
   }
 
@@ -39,20 +40,22 @@ export class OrganizationJoinRequestApi {
    */
   public static async getByOrganization(
     orgId: number,
-    status?: JoinRequestStatus
+    status?: JoinRequestStatus,
+    signal?: AbortSignal
   ): Promise<ResponseDTO<JoinRequestResponse[]>> {
-    return this.getOrgJoinRequests(orgId, status);
+    return this.getOrgJoinRequests(orgId, status, signal);
   }
 
   /**
    * Lấy danh sách các yêu cầu gia nhập do chính mình gửi
    */
   public static async getMyJoinRequests(
-    status?: JoinRequestStatus
+    status?: JoinRequestStatus,
+    signal?: AbortSignal
   ): Promise<ResponseDTO<JoinRequestResponse[]>> {
     return HttpService.get<ResponseDTO<JoinRequestResponse[]>>(
       "/api/organizations/join-requests/my",
-      { params: status ? { status } : undefined }
+      { params: status ? { status } : undefined, signal }
     );
   }
 
