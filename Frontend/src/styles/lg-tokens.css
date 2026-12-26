@@ -142,7 +142,7 @@
     --lg-surface-2: 28 28 31;
   }
 
-  /* Increased contrast (system setting): Apple's "accessible" variants + stronger lines */
+  /* Increased contrast (system setting or user preference): Apple's "accessible" variants + stronger lines */
   @media (prefers-contrast: more) {
     :root,
     [data-theme="light"] {
@@ -163,6 +163,119 @@
       --lg-hairline: rgb(255 255 255 / 0.24);
       --lg-hairline-strong: rgb(255 255 255 / 0.38);
     }
+  }
+
+  /* User-selected high contrast override */
+  [data-contrast="more"],
+  [data-contrast="more"][data-theme="light"] {
+    --lg-ink-2: 60 60 66;
+    --lg-ink-3: 82 82 91;
+    --lg-success-text: 0 110 40;
+    --lg-warning-text: 160 66 0;
+    --lg-danger-text: 190 0 30;
+    --lg-hairline: rgb(0 0 0 / 0.22);
+    --lg-hairline-strong: rgb(0 0 0 / 0.36);
+  }
+  [data-contrast="more"][data-theme="dark"] {
+    --lg-ink-2: 212 212 216;
+    --lg-ink-3: 180 180 188;
+    --lg-hairline: rgb(255 255 255 / 0.26);
+    --lg-hairline-strong: rgb(255 255 255 / 0.42);
+  }
+
+  /* User-selected accent palette (monochrome chrome + single WCAG AA+ accent) */
+  [data-accent="cobalt"],
+  [data-accent="cobalt"][data-theme="light"] {
+    --lg-accent: 37 99 235;
+    --lg-accent-strong: 29 78 216;
+    --lg-accent-fill: 37 99 235;
+    --lg-accent-ink: 255 255 255;
+  }
+  [data-accent="cobalt"][data-theme="dark"],
+  [data-theme="dark"] [data-accent="cobalt"] {
+    --lg-accent: 96 165 250;
+    --lg-accent-strong: 96 165 250;
+    --lg-accent-fill: 37 99 235;
+    --lg-accent-ink: 255 255 255;
+  }
+
+  [data-accent="teal"],
+  [data-accent="teal"][data-theme="light"] {
+    --lg-accent: 13 148 136;
+    --lg-accent-strong: 15 118 110;
+    --lg-accent-fill: 15 118 110;
+    --lg-accent-ink: 255 255 255;
+  }
+  [data-accent="teal"][data-theme="dark"],
+  [data-theme="dark"] [data-accent="teal"] {
+    --lg-accent: 45 212 191;
+    --lg-accent-strong: 45 212 191;
+    --lg-accent-fill: 15 118 110;
+    --lg-accent-ink: 255 255 255;
+  }
+
+  [data-accent="indigo"],
+  [data-accent="indigo"][data-theme="light"] {
+    --lg-accent: 79 70 229;
+    --lg-accent-strong: 67 56 202;
+    --lg-accent-fill: 79 70 229;
+    --lg-accent-ink: 255 255 255;
+  }
+  [data-accent="indigo"][data-theme="dark"],
+  [data-theme="dark"] [data-accent="indigo"] {
+    --lg-accent: 129 140 248;
+    --lg-accent-strong: 165 180 252;
+    --lg-accent-fill: 79 70 229;
+    --lg-accent-ink: 255 255 255;
+  }
+
+  [data-accent="slate"],
+  [data-accent="slate"][data-theme="light"] {
+    --lg-accent: 51 65 85;
+    --lg-accent-strong: 30 41 59;
+    --lg-accent-fill: 51 65 85;
+    --lg-accent-ink: 255 255 255;
+  }
+  [data-accent="slate"][data-theme="dark"],
+  [data-theme="dark"] [data-accent="slate"] {
+    --lg-accent: 203 213 225;
+    --lg-accent-strong: 226 232 240;
+    --lg-accent-fill: 71 85 105;
+    --lg-accent-ink: 255 255 255;
+  }
+
+  /* User-selected product font scale */
+  [data-font-scale="sm"] {
+    --lg-ui-large-title: 1.5rem;    --lg-ui-large-title-lh: 1.875rem;
+    --lg-ui-title-1: 1.25rem;       --lg-ui-title-1-lh: 1.625rem;
+    --lg-ui-title-2: 1rem;          --lg-ui-title-2-lh: 1.375rem;
+    --lg-ui-title-3: 0.875rem;      --lg-ui-title-3-lh: 1.1875rem;
+    --lg-ui-headline: 0.8125rem;    --lg-ui-headline-lh: 1.1875rem;
+    --lg-ui-body: 0.8125rem;        --lg-ui-body-lh: 1.1875rem;
+    --lg-ui-callout: 0.75rem;       --lg-ui-callout-lh: 1.0625rem;
+    --lg-ui-subhead: 0.6875rem;     --lg-ui-subhead-lh: 0.9375rem;
+    --lg-ui-caption: 0.6875rem;     --lg-ui-caption-lh: 0.875rem;
+  }
+  [data-font-scale="lg"] {
+    --lg-ui-large-title: 1.75rem;   --lg-ui-large-title-lh: 2.125rem;
+    --lg-ui-title-1: 1.5rem;        --lg-ui-title-1-lh: 1.875rem;
+    --lg-ui-title-2: 1.1875rem;     --lg-ui-title-2-lh: 1.625rem;
+    --lg-ui-title-3: 1rem;          --lg-ui-title-3-lh: 1.375rem;
+    --lg-ui-headline: 0.9375rem;    --lg-ui-headline-lh: 1.375rem;
+    --lg-ui-body: 0.9375rem;        --lg-ui-body-lh: 1.375rem;
+    --lg-ui-callout: 0.875rem;      --lg-ui-callout-lh: 1.25rem;
+    --lg-ui-subhead: 0.8125rem;     --lg-ui-subhead-lh: 1.125rem;
+    --lg-ui-caption: 0.75rem;       --lg-ui-caption-lh: 1rem;
+  }
+
+  /* User-selected reduced motion */
+  [data-reduced-motion="true"] *,
+  [data-reduced-motion="true"] *::before,
+  [data-reduced-motion="true"] *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
   }
 
   /* --------------------------------------------------------------------------

@@ -1,6 +1,8 @@
 package com.thienbao.laboratorymanagement.backend.domain.laboratory_manager.service;
 
+import com.thienbao.laboratorymanagement.backend.common.dto.PageResponseDto;
 import com.thienbao.laboratorymanagement.backend.common.exception.entity.GlobalException;
+import com.thienbao.laboratorymanagement.backend.common.util.PaginationUtils;
 import com.thienbao.laboratorymanagement.backend.domain.auth.internal.entity.User;
 import com.thienbao.laboratorymanagement.backend.domain.auth.internal.service.UserService;
 import com.thienbao.laboratorymanagement.backend.domain.laboratory.entity.Laboratory;
@@ -17,15 +19,20 @@ import com.thienbao.laboratorymanagement.backend.domain.org_user.service.Organiz
 import lombok.AccessLevel;
 import lombok.RequiredArgsConstructor;
 import lombok.experimental.FieldDefaults;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-import java.util.List;
+import java.util.Set;
 
 @FieldDefaults(level = AccessLevel.PRIVATE, makeFinal = true)
 @RequiredArgsConstructor
 @Service
 public class LaboratoryManagerService {
+
+	private static final Set<String> ALLOWED_SORTS = Set.of("assignedAt", "id");
 
 	LaboratoryManagerRepository laboratoryManagerRepository;
 	LaboratoryService laboratoryService;
@@ -36,14 +43,26 @@ public class LaboratoryManagerService {
 	LaboratoryManagerMapper laboratoryManagerMapper;
 
 	@Transactional(readOnly = true)
-	public List<LaboratoryManagerResponseDto> getLabManagers(Long orgId, Long labId, Long currentUserId) {
+	public PageResponseDto<LaboratoryManagerResponseDto> getLabManagers(
+			Long orgId,
+			Long labId,
+			Long currentUserId,
+			Pageable pageable
+	) {
 		organizationService.throwIfNotExistsById(orgId);
 		if (!organizationUserService.isUserInOrganization(orgId, currentUserId)) {
 			throw new GlobalException(GlobalException.Type.FORBIDDEN, "You must be a member of this organization to view laboratory managers");
 		}
 		laboratoryService.findByIdAndOrganizationIdOrThrow(labId, orgId);
-		List<LaboratoryManager> managers = laboratoryManagerRepository.findAllByLaboratoryIdOrderByAssignedAtDesc(labId);
-		return laboratoryManagerMapper.toDtoList(managers);
+		Pageable normalized = PaginationUtils.normalize(
+				pageable,
+				PaginationUtils.DEFAULT_SIZE,
+				PaginationUtils.MAX_SIZE,
+				Sort.by(Sort.Direction.DESC, "assignedAt"),
+				ALLOWED_SORTS
+		);
+		Page<LaboratoryManager> managers = laboratoryManagerRepository.findAllByLaboratoryId(labId, normalized);
+		return PageResponseDto.of(managers, laboratoryManagerMapper.toDtoList(managers.getContent()));
 	}
 
 	@Transactional

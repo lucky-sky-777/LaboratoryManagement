@@ -1,14 +1,21 @@
 import type { ResponseDTO } from "../../../dto/ResponseDTO";
 import { HttpService } from "../../../services/http/HttpService";
-import type { LaboratoryManagerResponse } from "../types/OrganizationType";
+import type {
+  LaboratoryManagerResponse,
+  Page,
+  PageQueryParams,
+} from "../types/OrganizationType";
 
 export class LaboratoryManagerApi {
   public static async getByLab(
     orgId: number,
-    labId: number
-  ): Promise<ResponseDTO<LaboratoryManagerResponse[]>> {
-    return HttpService.get<ResponseDTO<LaboratoryManagerResponse[]>>(
-      `/api/organizations/${orgId}/laboratories/${labId}/managers`
+    labId: number,
+    params?: PageQueryParams,
+    signal?: AbortSignal
+  ): Promise<ResponseDTO<Page<LaboratoryManagerResponse>>> {
+    return HttpService.get<ResponseDTO<Page<LaboratoryManagerResponse>>>(
+      `/api/organizations/${orgId}/laboratories/${labId}/managers`,
+      { params, signal }
     );
   }
 

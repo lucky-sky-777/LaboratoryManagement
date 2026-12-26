@@ -4,6 +4,8 @@ import type {
   CreateInviteRequest,
   InviteStatus,
   OrganizationInviteResponse,
+  Page,
+  PageQueryParams,
 } from "../types/OrganizationType";
 
 export class OrganizationInviteApi {
@@ -21,29 +23,29 @@ export class OrganizationInviteApi {
   }
 
   /**
-   * Lấy danh sách lời mời đã gửi của một tổ chức
+   * Lấy danh sách lời mời đã gửi của một tổ chức (phân trang)
    */
   public static async getByOrganization(
     orgId: number,
-    status?: InviteStatus,
+    params?: PageQueryParams & { status?: InviteStatus },
     signal?: AbortSignal
-  ): Promise<ResponseDTO<OrganizationInviteResponse[]>> {
-    return HttpService.get<ResponseDTO<OrganizationInviteResponse[]>>(
+  ): Promise<ResponseDTO<Page<OrganizationInviteResponse>>> {
+    return HttpService.get<ResponseDTO<Page<OrganizationInviteResponse>>>(
       `/api/organizations/${orgId}/invites`,
-      { params: status ? { status } : undefined, signal }
+      { params, signal }
     );
   }
 
   /**
-   * Lấy danh sách lời mời tham gia tổ chức mà người dùng hiện tại nhận được
+   * Lấy danh sách lời mời tham gia tổ chức mà người dùng hiện tại nhận được (phân trang)
    */
   public static async getMyInvites(
-    status?: InviteStatus,
+    params?: PageQueryParams & { status?: InviteStatus },
     signal?: AbortSignal
-  ): Promise<ResponseDTO<OrganizationInviteResponse[]>> {
-    return HttpService.get<ResponseDTO<OrganizationInviteResponse[]>>(
+  ): Promise<ResponseDTO<Page<OrganizationInviteResponse>>> {
+    return HttpService.get<ResponseDTO<Page<OrganizationInviteResponse>>>(
       "/api/organizations/invites/my",
-      { params: status ? { status } : undefined, signal }
+      { params, signal }
     );
   }
 

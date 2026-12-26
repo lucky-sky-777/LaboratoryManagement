@@ -1,8 +1,14 @@
 package com.thienbao.laboratorymanagement.backend.domain.laboratory_booking.repository;
 
 import com.thienbao.laboratorymanagement.backend.domain.laboratory_booking.entity.LaboratoryBooking;
+import org.jspecify.annotations.NonNull;
+import org.jspecify.annotations.Nullable;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.jpa.domain.Specification;
 import org.springframework.data.jpa.repository.EntityGraph;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.JpaSpecificationExecutor;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
@@ -13,7 +19,26 @@ import java.util.List;
 import java.util.Optional;
 
 @Repository
-public interface LaboratoryBookingRepository extends JpaRepository<LaboratoryBooking, Long> {
+public interface LaboratoryBookingRepository
+		extends JpaRepository<LaboratoryBooking, Long>, JpaSpecificationExecutor<LaboratoryBooking> {
+
+	@Override
+	@EntityGraph(attributePaths = {"laboratory", "laboratory.organization", "creator", "actor"})
+	@NonNull
+	Page<LaboratoryBooking> findAll(@Nullable Specification<LaboratoryBooking> spec, @NonNull Pageable pageable);
+
+	long countByCreatorId(Long creatorId);
+
+	@Query("""
+			select count(b)
+			from LaboratoryBooking b
+			where b.creator.id = :userId
+			  and (b.status = com.thienbao.laboratorymanagement.backend.domain.laboratory_booking.entity.LaboratoryBooking$Status.IN_USE
+			       or (b.status in (com.thienbao.laboratorymanagement.backend.domain.laboratory_booking.entity.LaboratoryBooking$Status.PENDING,
+			                        com.thienbao.laboratorymanagement.backend.domain.laboratory_booking.entity.LaboratoryBooking$Status.APPROVED)
+			           and b.endAt > :now))
+			""")
+	long countActiveByCreatorId(@Param("userId") Long userId, @Param("now") Instant now);
 
 	@EntityGraph(attributePaths = {"laboratory", "laboratory.organization", "creator", "actor"})
 	List<LaboratoryBooking> findAllByLaboratoryIdAndStatusIn(

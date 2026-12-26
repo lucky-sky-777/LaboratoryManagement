@@ -1,6 +1,8 @@
 package com.thienbao.laboratorymanagement.backend.domain.org_invite.service;
 
+import com.thienbao.laboratorymanagement.backend.common.dto.PageResponseDto;
 import com.thienbao.laboratorymanagement.backend.common.exception.entity.GlobalException;
+import com.thienbao.laboratorymanagement.backend.common.util.PaginationUtils;
 import com.thienbao.laboratorymanagement.backend.domain.auth.internal.entity.User;
 import com.thienbao.laboratorymanagement.backend.domain.auth.internal.service.UserService;
 import com.thienbao.laboratorymanagement.backend.domain.org.entity.Organization;
@@ -15,15 +17,20 @@ import com.thienbao.laboratorymanagement.backend.domain.org_user.service.Organiz
 import lombok.AccessLevel;
 import lombok.RequiredArgsConstructor;
 import lombok.experimental.FieldDefaults;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-import java.util.List;
+import java.util.Set;
 
 @FieldDefaults(level = AccessLevel.PRIVATE, makeFinal = true)
 @RequiredArgsConstructor
 @Service
 public class OrganizationInviteService {
+
+	private static final Set<String> ALLOWED_SORTS = Set.of("sentAt", "id");
 
 	OrganizationInviteRepository organizationInviteRepository;
 	OrganizationService organizationService;
@@ -73,37 +80,47 @@ public class OrganizationInviteService {
 	}
 
 	@Transactional(readOnly = true)
-	public List<OrganizationInviteResponseDto> getOrganizationInvites(
+	public PageResponseDto<OrganizationInviteResponseDto> getOrganizationInvites(
 			Long orgId,
 			OrganizationInvite.Status status,
-			Long currentUserId
+			Long currentUserId,
+			Pageable pageable
 	) {
 		organizationService.throwIfNotExistsById(orgId);
 		organizationUserService.requireManager(orgId, currentUserId);
 
-		List<OrganizationInvite> invites;
-		if (status != null) {
-			invites = organizationInviteRepository.findAllByOrganizationIdAndStatusOrderBySentAtDesc(orgId, status);
-		} else {
-			invites = organizationInviteRepository.findAllByOrganizationIdOrderBySentAtDesc(orgId);
-		}
+		Pageable normalized = PaginationUtils.normalize(
+				pageable,
+				PaginationUtils.DEFAULT_SIZE,
+				PaginationUtils.MAX_SIZE,
+				Sort.by(Sort.Direction.DESC, "sentAt"),
+				ALLOWED_SORTS
+		);
+		Page<OrganizationInvite> invites = status != null
+				? organizationInviteRepository.findAllByOrganizationIdAndStatus(orgId, status, normalized)
+				: organizationInviteRepository.findAllByOrganizationId(orgId, normalized);
 
-		return organizationInviteMapper.toDtoList(invites);
+		return PageResponseDto.of(invites, organizationInviteMapper.toDtoList(invites.getContent()));
 	}
 
 	@Transactional(readOnly = true)
-	public List<OrganizationInviteResponseDto> getMyInvites(
+	public PageResponseDto<OrganizationInviteResponseDto> getMyInvites(
 			OrganizationInvite.Status status,
-			Long currentUserId
+			Long currentUserId,
+			Pageable pageable
 	) {
-		List<OrganizationInvite> invites;
-		if (status != null) {
-			invites = organizationInviteRepository.findAllByReceiverIdAndStatusOrderBySentAtDesc(currentUserId, status);
-		} else {
-			invites = organizationInviteRepository.findAllByReceiverIdOrderBySentAtDesc(currentUserId);
-		}
+		Pageable normalized = PaginationUtils.normalize(
+				pageable,
+				PaginationUtils.DEFAULT_SIZE,
+				PaginationUtils.MAX_SIZE,
+				Sort.by(Sort.Direction.DESC, "sentAt"),
+				ALLOWED_SORTS
+		);
+		Page<OrganizationInvite> invites = status != null
+				? organizationInviteRepository.findAllByReceiverIdAndStatus(currentUserId, status, normalized)
+				: organizationInviteRepository.findAllByReceiverId(currentUserId, normalized);
 
-		return organizationInviteMapper.toDtoList(invites);
+		return PageResponseDto.of(invites, organizationInviteMapper.toDtoList(invites.getContent()));
 	}
 
 	@Transactional

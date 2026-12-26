@@ -4,6 +4,10 @@ import { useNavigate, useParams } from "react-router";
 import { UICard, UICardHeader } from "@/components/lg";
 import { isAbortError } from "@/lib/queryCache";
 import { useTheme } from "../../../hooks/useTheme";
+import { getSystemSettings } from "../../settings/systemSettings";
+import { formatDateTimeSetting } from "../../../utils/dateFormat";
+import { HttpError } from "../../../services/http/HttpError";
+import { RouteStatusView } from "../../../routes/RouteStatusView";
 import { EquipmentApi } from "../api/EquipmentApi";
 import { EquipmentBorrowApi } from "../api/EquipmentBorrowApi";
 import { EquipmentCategoryApi } from "../api/EquipmentCategoryApi";
@@ -25,7 +29,7 @@ import {
 import {
   Badge,
   Button,
-  EmptyState,
+  ConfirmDialog,
   Icon,
   IconButton,
   Select,
@@ -66,6 +70,9 @@ export function QrEquipmentPage() {
   const [error, setError] = useState<string | null>(
     qrCode ? null : "Mã QR không hợp lệ."
   );
+  const [errorStatus, setErrorStatus] = useState<number | null>(
+    qrCode ? null : 404
+  );
 
   const [isBorrowOpen, setIsBorrowOpen] = useState(false);
   const [isEditOpen, setIsEditOpen] = useState(false);
@@ -73,6 +80,11 @@ export function QrEquipmentPage() {
   const [isHistoryOpen, setIsHistoryOpen] = useState(false);
   const [actionBusyId, setActionBusyId] = useState<number | null>(null);
   const [statusBusy, setStatusBusy] = useState(false);
+  const [pendingStatusAction, setPendingStatusAction] = useState<
+    | { type: "single"; nextStatus: EquipmentStatus }
+    | { type: "breakdown"; maintQty: number; brokenQty: number }
+    | null
+  >(null);
   const [returnStatusMap, setReturnStatusMap] = useState<
     Record<number, EquipmentStatus>
   >({});
@@ -96,7 +108,9 @@ export function QrEquipmentPage() {
 
   useEffect(() => {
     if (!toast) return;
-    const timer = window.setTimeout(() => setToast(null), 4000);
+    const durationSec = getSystemSettings().toastDurationSec;
+    if (durationSec <= 0) return;
+    const timer = window.setTimeout(() => setToast(null), durationSec * 1000);
     return () => window.clearTimeout(timer);
   }, [toast]);
 
@@ -119,24 +133,25 @@ export function QrEquipmentPage() {
             EquipmentCategoryApi.getByLaboratory(
               eq.organization_id,
               eq.laboratory_id,
+              { page: 0, size: 100 },
               signal
             ),
             EquipmentBorrowApi.getByOrganization(
               eq.organization_id,
-              { equipment_id: eq.id },
+              {
+                equipment_id: eq.id,
+                statuses: ["APPROVED", "HANDED_OVER", "OVERDUE"],
+                page: 0,
+                size: 20,
+              },
               signal
             ),
           ]);
           if (catRes.success && catRes.data) {
-            nextCategories = catRes.data;
+            nextCategories = catRes.data.content;
           }
           if (borrowRes.success && borrowRes.data) {
-            nextBorrows = borrowRes.data.filter(
-              (b) =>
-                b.status === "APPROVED" ||
-                b.status === "HANDED_OVER" ||
-                b.status === "OVERDUE"
-            );
+            nextBorrows = borrowRes.data.content;
           }
         }
         return { eq, qrUrl, nextCategories, nextBorrows, errorMessage: null };
@@ -156,6 +171,7 @@ export function QrEquipmentPage() {
     async (code: string, background = false) => {
       if (!background) setLoading(true);
       setError(null);
+      setErrorStatus(null);
       try {
         const outcome = await fetchEquipmentData(code);
         if (outcome.eq) {
@@ -174,8 +190,10 @@ export function QrEquipmentPage() {
           });
         } else {
           setError(outcome.errorMessage);
+          setErrorStatus(404);
         }
       } catch (err: unknown) {
+        setErrorStatus(err instanceof HttpError ? err.status : null);
         setError(
           err instanceof Error
             ? err.message
@@ -202,6 +220,7 @@ export function QrEquipmentPage() {
           setCategories(outcome.nextCategories);
           setBorrows(outcome.nextBorrows);
           setError(null);
+          setErrorStatus(null);
           setReturnStatusMap((prev) => {
             const next = { ...prev };
             for (const b of outcome.nextBorrows) {
@@ -211,10 +230,12 @@ export function QrEquipmentPage() {
           });
         } else {
           setError(outcome.errorMessage);
+          setErrorStatus(404);
         }
       })
       .catch((err: unknown) => {
         if (isAbortError(err) || controller.signal.aborted) return;
+        setErrorStatus(err instanceof HttpError ? err.status : null);
         setError(
           err instanceof Error
             ? err.message
@@ -233,7 +254,7 @@ export function QrEquipmentPage() {
     if (equipment) return loadEquipment(equipment.qr_code, true);
   });
 
-  const handleQuickStatusChange = async (nextStatus: EquipmentStatus) => {
+  const executeQuickStatusChange = async (nextStatus: EquipmentStatus) => {
     if (!equipment || nextStatus === equipment.status) return;
     setStatusBusy(true);
     try {
@@ -261,21 +282,23 @@ export function QrEquipmentPage() {
     }
   };
 
-  const handleQuickStatusBreakdownSave = async () => {
+  const handleQuickStatusChange = (nextStatus: EquipmentStatus) => {
+    if (!equipment || nextStatus === equipment.status) return;
+    if (
+      equipment.status === "AVAILABLE" &&
+      (nextStatus === "MAINTENANCE" || nextStatus === "BROKEN")
+    ) {
+      setPendingStatusAction({ type: "single", nextStatus });
+      return;
+    }
+    void executeQuickStatusChange(nextStatus);
+  };
+
+  const executeQuickStatusBreakdownSave = async (
+    mQty: number,
+    bQty: number
+  ) => {
     if (!equipment) return;
-    if (!validCount(quickMaintQty) || !validCount(quickBrokenQty)) {
-      showToast("Số lượng phải là số nguyên không âm.", "error");
-      return;
-    }
-    const mQty = Number(quickMaintQty);
-    const bQty = Number(quickBrokenQty);
-    if (equipment.borrowed_quantity + mQty + bQty > equipment.quantity) {
-      showToast(
-        `Tổng số đang mượn (${equipment.borrowed_quantity}) + bảo trì (${mQty}) + hư hỏng (${bQty}) không được vượt quá ${equipment.quantity}.`,
-        "error"
-      );
-      return;
-    }
     setStatusBusy(true);
     try {
       const res = await EquipmentApi.updateStatusBreakdown(
@@ -305,6 +328,39 @@ export function QrEquipmentPage() {
     } finally {
       setStatusBusy(false);
     }
+  };
+
+  const handleQuickStatusBreakdownSave = async () => {
+    if (!equipment) return;
+    if (!validCount(quickMaintQty) || !validCount(quickBrokenQty)) {
+      showToast("Số lượng phải là số nguyên không âm.", "error");
+      return;
+    }
+    const mQty = Number(quickMaintQty);
+    const bQty = Number(quickBrokenQty);
+    if (equipment.borrowed_quantity + mQty + bQty > equipment.quantity) {
+      showToast(
+        `Tổng số đang mượn (${equipment.borrowed_quantity}) + bảo trì (${mQty}) + hư hỏng (${bQty}) không được vượt quá ${equipment.quantity}.`,
+        "error"
+      );
+      return;
+    }
+    const prevUsable = Math.max(
+      0,
+      equipment.quantity -
+        (equipment.maintenance_quantity ?? 0) -
+        (equipment.broken_quantity ?? 0)
+    );
+    const nextUsable = Math.max(0, equipment.quantity - mQty - bQty);
+    if (nextUsable < prevUsable) {
+      setPendingStatusAction({
+        type: "breakdown",
+        maintQty: mQty,
+        brokenQty: bQty,
+      });
+      return;
+    }
+    await executeQuickStatusBreakdownSave(mQty, bQty);
   };
 
   const handleHandOver = async (borrow: EquipmentBorrowResponse) => {
@@ -394,32 +450,52 @@ export function QrEquipmentPage() {
   }
 
   if (error || !equipment) {
+    const isForbidden = errorStatus === 403;
+    const isNotFound = errorStatus === 404 || (!error && !equipment);
+    const kind = isForbidden ? "forbidden" : isNotFound ? "not_found" : "error";
+    const qrPath = qrCode ? `/qr/${qrCode}` : "/qr";
+
     return (
-      <div
-        className="lg-root flex min-h-dvh items-center justify-center bg-canvas-subtle p-4 text-ink"
-        data-density="product"
-      >
-        <UICard className="w-full max-w-md">
-          <EmptyState
-            icon="qr_code"
-            tone="danger"
-            title="Không tìm thấy thiết bị"
-            description={
-              error ||
-              "Mã QR không tồn tại hoặc bạn không thuộc tổ chức sở hữu thiết bị này."
-            }
-            actions={
+      <RouteStatusView
+        layout="page"
+        kind={kind}
+        title={
+          isForbidden
+            ? "Không có quyền truy cập thiết bị"
+            : isNotFound
+            ? "Không tìm thấy thiết bị"
+            : "Không thể tải thông tin thiết bị"
+        }
+        description={
+          isForbidden
+            ? error ||
+              "Thiết bị này thuộc tổ chức mà tài khoản của bạn chưa tham gia."
+            : isNotFound
+            ? error || "Mã QR không tồn tại hoặc thiết bị đã bị xóa khỏi hệ thống."
+            : error || "Đã xảy ra sự cố khi tra cứu thiết bị từ mã QR."
+        }
+        path={qrPath}
+        actions={
+          !isForbidden && !isNotFound && qrCode ? (
+            <>
+              <Button
+                variant="outlined"
+                icon="refresh"
+                onClick={() => void loadEquipment(qrCode)}
+              >
+                Thử lại
+              </Button>
               <Button
                 variant="filled"
-                icon="arrow_back"
+                icon="home"
                 onClick={() => navigate("/")}
               >
                 Về trang chủ
               </Button>
-            }
-          />
-        </UICard>
-      </div>
+            </>
+          ) : undefined
+        }
+      />
     );
   }
 
@@ -640,8 +716,9 @@ export function QrEquipmentPage() {
                               </Badge>
                             </div>
                             <div className="text-ui-caption tabular-nums text-ink-2">
-                              Số lượng: {borrow.quantity} · Bắt đầu {new Date(borrow.start_at).toLocaleString("vi-VN")} · Hạn trả:{" "}
-                              {new Date(borrow.end_at).toLocaleString("vi-VN")}
+                              Số lượng: {borrow.quantity} · Bắt đầu{" "}
+                              {formatDateTimeSetting(borrow.start_at)} · Hạn trả:{" "}
+                              {formatDateTimeSetting(borrow.end_at)}
                             </div>
                           </div>
 
@@ -916,6 +993,28 @@ export function QrEquipmentPage() {
         equipments={[equipment]}
         categories={categories}
         onClose={() => setIsHistoryOpen(false)}
+      />
+
+      <ConfirmDialog
+        isOpen={pendingStatusAction !== null}
+        onClose={() => setPendingStatusAction(null)}
+        onConfirm={async () => {
+          if (!pendingStatusAction) return;
+          if (pendingStatusAction.type === "single") {
+            await executeQuickStatusChange(pendingStatusAction.nextStatus);
+          } else {
+            await executeQuickStatusBreakdownSave(
+              pendingStatusAction.maintQty,
+              pendingStatusAction.brokenQty
+            );
+          }
+          setPendingStatusAction(null);
+        }}
+        title="Xác nhận cập nhật trạng thái thiết bị"
+        description="Khi chuyển sang Bảo trì/Hư hỏng hoặc giảm số lượng dùng được, hệ thống sẽ tự động hủy các phiếu mượn chưa nhận không còn đủ số lượng."
+        confirmLabel="Xác nhận cập nhật"
+        tone="warning"
+        loading={statusBusy}
       />
 
       {toast && (

@@ -1,25 +1,33 @@
-import { useState, useMemo } from "react";
-import { SegmentedControl, UICard } from "@/components/lg";
+import { useState } from "react";
+import { UICard } from "@/components/lg";
+import { formatDateTimeSetting } from "../../../utils/dateFormat";
 import type {
   InviteStatus,
   OrganizationInviteResponse,
+  Page,
 } from "../types/OrganizationType";
 import {
   Avatar,
   Badge,
   Button,
+  ConfirmDialog,
   EmptyState,
   FilterChip,
   PageHeader,
+  Pagination,
   Spinner,
   type BadgeTone,
 } from "../../../components/ui";
 
 interface MyInvitesViewProps {
-  invites: OrganizationInviteResponse[];
+  invitesPage: Page<OrganizationInviteResponse>;
   isLoading: boolean;
+  statusFilter: InviteStatus | "ALL";
+  onStatusFilterChange: (status: InviteStatus | "ALL") => void;
+  pendingCount?: number;
+  onPageChange: (page: number) => void;
+  onPageSizeChange: (size: number) => void;
   onBack: () => void;
-  onSwitchTab?: (tab: "requests" | "invites") => void;
   onApprove: (inviteId: number) => Promise<void>;
   onReject: (inviteId: number) => Promise<void>;
 }
@@ -50,27 +58,21 @@ function getStatusBadgeMeta(status: InviteStatus): {
 }
 
 export function MyInvitesView({
-  invites,
+  invitesPage,
   isLoading,
+  statusFilter,
+  onStatusFilterChange,
+  pendingCount = 0,
+  onPageChange,
+  onPageSizeChange,
   onBack,
-  onSwitchTab,
   onApprove,
   onReject,
 }: MyInvitesViewProps) {
-  const [statusFilter, setStatusFilter] = useState<InviteStatus | "ALL">(
-    "PENDING"
-  );
   const [actingInviteId, setActingInviteId] = useState<number | null>(null);
-
-  const pendingCount = useMemo(
-    () => invites.filter((inv) => inv.status === "PENDING").length,
-    [invites]
-  );
-
-  const filteredInvites = useMemo(() => {
-    if (statusFilter === "ALL") return invites;
-    return invites.filter((inv) => inv.status === statusFilter);
-  }, [invites, statusFilter]);
+  const [rejectTarget, setRejectTarget] =
+    useState<OrganizationInviteResponse | null>(null);
+  const filteredInvites = invitesPage.content;
 
   const handleAction = async (
     inviteId: number,
@@ -87,51 +89,46 @@ export function MyInvitesView({
   return (
     <div className="space-y-5">
       <PageHeader
-        title="Hộp thư tổ chức"
+        title="Lời mời tham gia"
         description="Xem và phản hồi các lời mời tham gia phòng thí nghiệm được gửi tới bạn"
         actions={
-          <div className="flex flex-wrap items-center gap-2">
-            {onSwitchTab && (
-              <SegmentedControl<"requests" | "invites">
-                aria-label="Chuyển mục hộp thư"
-                size="sm"
-                value="invites"
-                onChange={(val) => onSwitchTab(val)}
-                options={[
-                  { value: "requests", label: "Yêu cầu gia nhập" },
-                  { value: "invites", label: "Lời mời tham gia" },
-                ]}
-              />
-            )}
-            <Button
-              variant="outlined"
-              size="sm"
-              icon="arrow_back"
-              onClick={onBack}
-            >
-              Tổng quan
-            </Button>
-          </div>
+          <Button
+            variant="outlined"
+            size="sm"
+            icon="arrow_back"
+            onClick={onBack}
+          >
+            Tổng quan
+          </Button>
         }
       />
 
       <div className="space-y-3">
         <div className="flex flex-wrap items-center gap-1.5">
-          {STATUS_FILTERS.map((filter) => {
-            const count =
-              filter.value === "ALL"
-                ? invites.length
-                : invites.filter((inv) => inv.status === filter.value).length;
-            return (
-              <FilterChip
-                key={filter.value}
-                label={`${filter.label} (${count})`}
-                selected={statusFilter === filter.value}
-                onClick={() => setStatusFilter(filter.value)}
-              />
-            );
-          })}
+          {STATUS_FILTERS.map((filter) => (
+            <FilterChip
+              key={filter.value}
+              label={
+                filter.value === "PENDING" && pendingCount > 0
+                  ? `${filter.label} (${pendingCount})`
+                  : filter.label
+              }
+              selected={statusFilter === filter.value}
+              onClick={() => onStatusFilterChange(filter.value)}
+            />
+          ))}
         </div>
+
+        <Pagination
+          page={invitesPage.number}
+          totalPages={invitesPage.totalPages}
+          totalElements={invitesPage.totalElements}
+          pageSize={invitesPage.size}
+          disabled={isLoading}
+          onPageChange={onPageChange}
+          onPageSizeChange={onPageSizeChange}
+          itemLabel="lời mời"
+        />
 
         <UICard padded={false}>
           {isLoading ? (
@@ -150,13 +147,7 @@ export function MyInvitesView({
                   invite.sender_display_name ||
                   invite.sender_username ||
                   `Người dùng #${invite.sender_user_id}`;
-                const sentDate = new Date(invite.sent_at).toLocaleString(
-                  "vi-VN",
-                  {
-                    dateStyle: "short",
-                    timeStyle: "short",
-                  }
-                );
+                const sentDate = formatDateTimeSetting(invite.sent_at);
 
                 return (
                   <div
@@ -201,41 +192,53 @@ export function MyInvitesView({
                             <span>
                               {" "}
                               · Phản hồi lúc:{" "}
-                              {new Date(invite.responded_at).toLocaleString(
-                                "vi-VN",
-                                {
-                                  dateStyle: "short",
-                                  timeStyle: "short",
-                                }
-                              )}
+                              {formatDateTimeSetting(invite.responded_at)}
                             </span>
                           )}
                         </div>
                       </div>
                     </div>
 
-                    {invite.status === "PENDING" && (
-                      <div className="flex shrink-0 items-center gap-2 self-end sm:self-center">
-                        <Button
-                          variant="outlined"
-                          size="sm"
-                          disabled={isActing}
-                          onClick={() => handleAction(invite.id, onReject)}
-                        >
-                          Từ chối
-                        </Button>
-                        <Button
-                          variant="filled"
-                          size="sm"
-                          icon="check"
-                          loading={isActing}
-                          disabled={isActing}
-                          onClick={() => handleAction(invite.id, onApprove)}
-                        >
-                          Chấp nhận
-                        </Button>
-                      </div>
-                    )}
+                    <div className="flex shrink-0 items-center gap-2 self-end sm:self-center">
+                      <Button
+                        variant="outlined"
+                        size="sm"
+                        disabled={
+                          invite.status !== "PENDING" || actingInviteId !== null
+                        }
+                        title={
+                          invite.status !== "PENDING"
+                            ? "Lời mời này đã được xử lý"
+                            : undefined
+                        }
+                        onClick={() => {
+                          if (invite.status !== "PENDING") return;
+                          setRejectTarget(invite);
+                        }}
+                      >
+                        Từ chối
+                      </Button>
+                      <Button
+                        variant="filled"
+                        size="sm"
+                        icon="check"
+                        loading={isActing}
+                        disabled={
+                          invite.status !== "PENDING" || actingInviteId !== null
+                        }
+                        title={
+                          invite.status !== "PENDING"
+                            ? "Lời mời này đã được xử lý"
+                            : undefined
+                        }
+                        onClick={() => {
+                          if (invite.status !== "PENDING") return;
+                          handleAction(invite.id, onApprove);
+                        }}
+                      >
+                        Chấp nhận
+                      </Button>
+                    </div>
                   </div>
                 );
               })}
@@ -257,6 +260,25 @@ export function MyInvitesView({
           )}
         </UICard>
       </div>
+
+      <ConfirmDialog
+        isOpen={rejectTarget !== null}
+        onClose={() => setRejectTarget(null)}
+        onConfirm={async () => {
+          if (!rejectTarget) return;
+          await handleAction(rejectTarget.id, onReject);
+          setRejectTarget(null);
+        }}
+        title="Từ chối lời mời tham gia?"
+        description={
+          rejectTarget
+            ? `Bạn có chắc chắn muốn từ chối lời mời tham gia tổ chức "${rejectTarget.organization_name}"?`
+            : ""
+        }
+        confirmLabel="Từ chối"
+        tone="danger"
+        loading={rejectTarget !== null && actingInviteId === rejectTarget.id}
+      />
     </div>
   );
 }

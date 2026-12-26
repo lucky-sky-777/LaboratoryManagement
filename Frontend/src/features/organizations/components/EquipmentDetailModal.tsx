@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { formatDateVN } from "../../../utils/dateFormat";
 import type {
   EquipmentResponse,
   EquipmentStatus,
@@ -263,8 +264,7 @@ export function EquipmentDetailModal({
         <div className="flex items-center justify-between text-ui-caption tabular-nums text-ink-2">
           <span>Phòng: {equipment.laboratory_name}</span>
           <span>
-            Ngày tạo:{" "}
-            {new Date(equipment.created_at).toLocaleDateString("vi-VN")}
+            Ngày tạo: {formatDateVN(equipment.created_at)}
           </span>
         </div>
       </div>

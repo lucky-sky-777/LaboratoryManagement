@@ -6,6 +6,8 @@ import type {
   EquipmentBorrowResponse,
   EquipmentBorrowStatus,
   EquipmentStatus,
+  Page,
+  PageQueryParams,
 } from "../types/OrganizationType";
 
 export class EquipmentBorrowApi {
@@ -16,12 +18,26 @@ export class EquipmentBorrowApi {
   }
 
   public static async getMyBorrowsAcrossOrgs(
-    status?: EquipmentBorrowStatus,
+    filters?: PageQueryParams & {
+      status?: EquipmentBorrowStatus;
+      statuses?: EquipmentBorrowStatus[];
+      keyword?: string;
+    },
     signal?: AbortSignal
-  ): Promise<ResponseDTO<EquipmentBorrowResponse[]>> {
-    return HttpService.get<ResponseDTO<EquipmentBorrowResponse[]>>(
+  ): Promise<ResponseDTO<Page<EquipmentBorrowResponse>>> {
+    const params = filters
+      ? {
+          status: filters.status,
+          statuses: filters.statuses?.length ? filters.statuses.join(",") : undefined,
+          keyword: filters.keyword,
+          page: filters.page,
+          size: filters.size,
+          sort: filters.sort,
+        }
+      : undefined;
+    return HttpService.get<ResponseDTO<Page<EquipmentBorrowResponse>>>(
       "/api/borrows/my",
-      { params: status ? { status } : undefined, signal }
+      { params, signal }
     );
   }
 
@@ -38,17 +54,32 @@ export class EquipmentBorrowApi {
 
   public static async getByOrganization(
     orgId: number,
-    filters?: {
+    filters?: PageQueryParams & {
       lab_id?: number;
       equipment_id?: number;
       status?: EquipmentBorrowStatus;
+      statuses?: EquipmentBorrowStatus[];
       mine_only?: boolean;
+      keyword?: string;
     },
     signal?: AbortSignal
-  ): Promise<ResponseDTO<EquipmentBorrowResponse[]>> {
-    return HttpService.get<ResponseDTO<EquipmentBorrowResponse[]>>(
+  ): Promise<ResponseDTO<Page<EquipmentBorrowResponse>>> {
+    const params = filters
+      ? {
+          lab_id: filters.lab_id,
+          equipment_id: filters.equipment_id,
+          status: filters.status,
+          statuses: filters.statuses?.length ? filters.statuses.join(",") : undefined,
+          mine_only: filters.mine_only,
+          keyword: filters.keyword,
+          page: filters.page,
+          size: filters.size,
+          sort: filters.sort,
+        }
+      : undefined;
+    return HttpService.get<ResponseDTO<Page<EquipmentBorrowResponse>>>(
       `/api/organizations/${orgId}/borrows`,
-      { params: filters, signal }
+      { params, signal }
     );
   }
 

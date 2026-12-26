@@ -139,4 +139,13 @@ create index if not exists "index_audit_logs_organization_id_created_at"
 create index if not exists "index_audit_logs_entity"
   on public."audit_logs"("entity_type", "entity_id");
 
+create table if not exists public."user_settings" (
+  "user_id" bigint not null primary key references public."users"("id") on delete cascade,
+  "theme_mode" text not null default 'system' check ("theme_mode" in ('light', 'dark', 'system')),
+  "settings" jsonb not null default '{}'::jsonb,
+  "pinned_org_ids" jsonb not null default '[]'::jsonb,
+  "version" integer not null default 1 check ("version" >= 1),
+  "updated_at" timestamptz not null default now()
+);
+
 -- Apply workflow.sql after this file for constraints and expiry processing.

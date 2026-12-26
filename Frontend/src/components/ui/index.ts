@@ -10,6 +10,7 @@ export * from "./Icon";
 export * from "./IconButton";
 export * from "./Modal";
 export * from "./PageHeader";
+export * from "./Pagination";
 export * from "./Select";
 export * from "./Spinner";
 export * from "./TextField";

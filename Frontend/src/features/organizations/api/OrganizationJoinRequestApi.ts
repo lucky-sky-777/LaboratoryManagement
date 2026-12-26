@@ -5,6 +5,8 @@ import type {
   JoinRequestResponse,
   JoinRequestStatus,
   JoinResultResponse,
+  Page,
+  PageQueryParams,
   RejectJoinRequest,
 } from "../types/OrganizationType";
 
@@ -22,16 +24,16 @@ export class OrganizationJoinRequestApi {
   }
 
   /**
-   * Lấy danh sách yêu cầu gia nhập của tổ chức (dành cho quản lý)
+   * Lấy danh sách yêu cầu gia nhập của tổ chức (dành cho quản lý, phân trang)
    */
   public static async getOrgJoinRequests(
     orgId: number,
-    status?: JoinRequestStatus,
+    params?: PageQueryParams & { status?: JoinRequestStatus },
     signal?: AbortSignal
-  ): Promise<ResponseDTO<JoinRequestResponse[]>> {
-    return HttpService.get<ResponseDTO<JoinRequestResponse[]>>(
+  ): Promise<ResponseDTO<Page<JoinRequestResponse>>> {
+    return HttpService.get<ResponseDTO<Page<JoinRequestResponse>>>(
       `/api/organizations/${orgId}/join-requests`,
-      { params: status ? { status } : undefined, signal }
+      { params, signal }
     );
   }
 
@@ -40,22 +42,35 @@ export class OrganizationJoinRequestApi {
    */
   public static async getByOrganization(
     orgId: number,
-    status?: JoinRequestStatus,
+    params?: PageQueryParams & { status?: JoinRequestStatus },
     signal?: AbortSignal
-  ): Promise<ResponseDTO<JoinRequestResponse[]>> {
-    return this.getOrgJoinRequests(orgId, status, signal);
+  ): Promise<ResponseDTO<Page<JoinRequestResponse>>> {
+    return this.getOrgJoinRequests(orgId, params, signal);
   }
 
   /**
-   * Lấy danh sách các yêu cầu gia nhập do chính mình gửi
+   * Lấy danh sách yêu cầu gia nhập chờ duyệt trên tất cả tổ chức mình quản lý (phân trang)
+   */
+  public static async getManagedJoinRequests(
+    params?: PageQueryParams & { status?: JoinRequestStatus },
+    signal?: AbortSignal
+  ): Promise<ResponseDTO<Page<JoinRequestResponse>>> {
+    return HttpService.get<ResponseDTO<Page<JoinRequestResponse>>>(
+      "/api/organizations/join-requests/managed",
+      { params, signal }
+    );
+  }
+
+  /**
+   * Lấy danh sách các yêu cầu gia nhập do chính mình gửi (phân trang)
    */
   public static async getMyJoinRequests(
-    status?: JoinRequestStatus,
+    params?: PageQueryParams & { status?: JoinRequestStatus },
     signal?: AbortSignal
-  ): Promise<ResponseDTO<JoinRequestResponse[]>> {
-    return HttpService.get<ResponseDTO<JoinRequestResponse[]>>(
+  ): Promise<ResponseDTO<Page<JoinRequestResponse>>> {
+    return HttpService.get<ResponseDTO<Page<JoinRequestResponse>>>(
       "/api/organizations/join-requests/my",
-      { params: status ? { status } : undefined, signal }
+      { params, signal }
     );
   }
 

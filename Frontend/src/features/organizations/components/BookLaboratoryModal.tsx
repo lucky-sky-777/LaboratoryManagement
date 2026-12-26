@@ -2,6 +2,8 @@ import { conflicts, invalidateWorkflow, useWorkflowTime } from "../utils/workflo
 import { useEffect, useMemo, useState } from "react";
 import { isAbortError } from "@/lib/queryCache";
 import { LaboratoryBookingApi } from "../api/LaboratoryBookingApi";
+import { getSystemSettings } from "../../settings/systemSettings";
+import { formatDateTimeSetting } from "../../../utils/dateFormat";
 import {
   getBookingStatusMeta,
   type LaboratoryBookingResponse,
@@ -59,11 +61,18 @@ export function BookLaboratoryModal({
   }, [laboratory, labs, selectedLabId]);
 
   const [startAt, setStartAt] = useState(() => {
-    const d = new Date(Date.now() + 15 * 60 * 1000);
+    const { defaultStartOffsetMinutes } = getSystemSettings();
+    const d = new Date(Date.now() + defaultStartOffsetMinutes * 60 * 1000);
     return toLocalDateTimeInput(d);
   });
   const [endAt, setEndAt] = useState(() => {
-    const d = new Date(Date.now() + 2 * 60 * 60 * 1000);
+    const { defaultStartOffsetMinutes, defaultBookingDurationHours } =
+      getSystemSettings();
+    const d = new Date(
+      Date.now() +
+        defaultStartOffsetMinutes * 60 * 1000 +
+        defaultBookingDurationHours * 60 * 60 * 1000
+    );
     return toLocalDateTimeInput(d);
   });
   const [loadedLab, setLoadedLab] = useState<number>();
@@ -87,12 +96,13 @@ export function BookLaboratoryModal({
       LaboratoryBookingApi.getLaboratorySchedule(
         organizationId,
         targetLabId,
+        { page: 0, size: 100 },
         controller.signal
       )
         .then((res) => {
           if (controller.signal.aborted) return;
           if (res.success && res.data) {
-            setSchedule(res.data);
+            setSchedule(res.data.content);
             setLoadedLab(targetLabId);
           } else {
             setScheduleError(true);
@@ -321,15 +331,8 @@ export function BookLaboratoryModal({
                       className="flex flex-wrap items-center justify-between gap-2 rounded-ui-control bg-surface px-2.5 py-1.5 text-ui-caption border border-hairline"
                     >
                       <span className="font-medium tabular-nums text-ink">
-                        {new Date(slot.start_at).toLocaleString("vi-VN", {
-                          dateStyle: "short",
-                          timeStyle: "short",
-                        })}{" "}
-                        –{" "}
-                        {new Date(slot.end_at).toLocaleString("vi-VN", {
-                          dateStyle: "short",
-                          timeStyle: "short",
-                        })}
+                        {formatDateTimeSetting(slot.start_at)} –{" "}
+                        {formatDateTimeSetting(slot.end_at)}
                       </span>
                       <Badge tone={meta.tone} icon={meta.icon}>
                         {meta.label}

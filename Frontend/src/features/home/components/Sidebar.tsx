@@ -1,9 +1,11 @@
 import { useEffect, useRef, useState } from "react";
 import { cn } from "@/lib/cn";
+import { useTheme } from "../../../hooks/useTheme";
+import type { UserProfile } from "../../auth/types/AuthType";
 import type { OrganizationItemDTO } from "../types/organization";
 import { getRoleLabel } from "../types/organization";
 import type { OrganizationDetailTab } from "../../organizations/components/OrganizationDetailView";
-import { Divider, Icon, IconButton } from "../../../components/ui";
+import { Avatar, Badge, Divider, Icon, IconButton } from "../../../components/ui";
 
 export type SidebarView =
   | "all"
@@ -25,6 +27,8 @@ export interface OrgNavCounts {
 }
 
 interface SidebarProps {
+  user: UserProfile | null;
+  onLogout: () => void;
   organizations: OrganizationItemDTO[];
   isOpen: boolean;
   onCloseMobile: () => void;
@@ -43,6 +47,8 @@ interface SidebarProps {
   totalPendingInvites?: number;
   totalActiveBorrows?: number;
   totalActiveBookings?: number;
+  showNavCounts?: boolean;
+  showPendingBadges?: boolean;
 }
 
 function getInitials(name: string): string {
@@ -56,6 +62,8 @@ function getInitials(name: string): string {
 }
 
 export function Sidebar({
+  user,
+  onLogout,
   organizations,
   isOpen,
   onCloseMobile,
@@ -74,9 +82,19 @@ export function Sidebar({
   totalPendingInvites = 0,
   totalActiveBorrows = 0,
   totalActiveBookings = 0,
+  showNavCounts = true,
+  showPendingBadges = true,
 }: SidebarProps) {
+  const { isDark, toggleTheme } = useTheme();
   const [switcherOpen, setSwitcherOpen] = useState(false);
+  const [accountMenuOpen, setAccountMenuOpen] = useState(false);
   const switcherRef = useRef<HTMLDivElement>(null);
+  const accountMenuRef = useRef<HTMLDivElement>(null);
+
+  const displayName =
+    user?.display_name || user?.username || "Nghiên cứu viên";
+  const secondaryIdentity =
+    user?.email || (user?.username ? `@${user.username}` : "");
 
   const isOrgContext = Boolean(activeOrg && activeView === "all");
   const canManageOrg =
@@ -84,15 +102,39 @@ export function Sidebar({
     activeOrg?.user_role === "ORGANIZATION_MANAGER";
 
   useEffect(() => {
-    if (!isOpen) return;
+    if (!isOpen && !accountMenuOpen && !switcherOpen) return;
     const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === "Escape" && window.innerWidth < 1024) {
-        onCloseMobile();
+      if (e.key === "Escape") {
+        if (accountMenuOpen) {
+          setAccountMenuOpen(false);
+          return;
+        }
+        if (switcherOpen) {
+          setSwitcherOpen(false);
+          return;
+        }
+        if (isOpen && window.innerWidth < 1024) {
+          onCloseMobile();
+        }
       }
     };
     document.addEventListener("keydown", handleKeyDown);
     return () => document.removeEventListener("keydown", handleKeyDown);
-  }, [isOpen, onCloseMobile]);
+  }, [isOpen, accountMenuOpen, switcherOpen, onCloseMobile]);
+
+  useEffect(() => {
+    if (!accountMenuOpen) return;
+    const handleClickOutside = (e: MouseEvent) => {
+      if (
+        accountMenuRef.current &&
+        !accountMenuRef.current.contains(e.target as Node)
+      ) {
+        setAccountMenuOpen(false);
+      }
+    };
+    document.addEventListener("mousedown", handleClickOutside);
+    return () => document.removeEventListener("mousedown", handleClickOutside);
+  }, [accountMenuOpen]);
 
   useEffect(() => {
     if (!switcherOpen) return;
@@ -250,7 +292,7 @@ export function Sidebar({
   ];
 
   const renderCount = (count?: number) => {
-    if (count === undefined || count <= 0) return null;
+    if (!showNavCounts || count === undefined || count <= 0) return null;
     return (
       <span className="shrink-0 rounded bg-ink/[0.06] px-1.5 py-0.5 text-ui-caption font-medium tabular-nums text-ink-2">
         {count}
@@ -313,21 +355,25 @@ export function Sidebar({
 
   return (
     <>
-      {isOpen && (
-        <div
-          className="fixed inset-0 z-nav bg-scrim lg:hidden"
-          onClick={onCloseMobile}
-          aria-hidden="true"
-        />
-      )}
+      <div
+        className={cn(
+          "fixed inset-0 z-overlay bg-scrim transition-opacity duration-base ease-lg-out lg:hidden",
+          isOpen
+            ? "opacity-100 pointer-events-auto"
+            : "opacity-0 pointer-events-none"
+        )}
+        onClick={onCloseMobile}
+        aria-hidden="true"
+      />
 
       <aside
         aria-label="Thanh điều hướng chính"
+        data-collapsed={!isOpen ? "true" : "false"}
         className={cn(
-          "fixed inset-y-0 left-0 z-nav flex w-sidebar flex-col border-r border-hairline bg-surface transition-[transform,opacity] duration-base ease-lg-out lg:sticky lg:top-0 lg:h-dvh lg:shrink-0 lg:translate-x-0 lg:opacity-100",
+          "lg-sidebar fixed inset-y-0 left-0 flex w-sidebar flex-col border-r border-hairline bg-surface lg:sticky lg:top-0 lg:z-nav lg:h-dvh lg:shrink-0 lg:translate-x-0 lg:opacity-100 lg:pointer-events-auto",
           isOpen
-            ? "translate-x-0 opacity-100"
-            : "-translate-x-full opacity-0 pointer-events-none lg:hidden"
+            ? "z-overlay translate-x-0 opacity-100"
+            : "z-nav -translate-x-full opacity-0 pointer-events-none lg:w-sidebar-collapsed"
         )}
       >
         {/* Top Brand / Workspace Switcher */}
@@ -341,24 +387,27 @@ export function Sidebar({
               onClick={() => setSwitcherOpen((prev) => !prev)}
               aria-expanded={switcherOpen}
               aria-haspopup="listbox"
-              className="flex min-w-0 flex-1 cursor-pointer items-center gap-2.5 rounded-ui-control px-1.5 py-1 text-left transition-colors hover:bg-ink/[0.05] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-strong"
+              title={!isOpen ? `${activeOrg.name} (${activeOrg.code})` : undefined}
+              className="flex min-w-0 flex-1 cursor-pointer items-center rounded-ui-control px-1.5 py-1 text-left transition-colors hover:bg-ink/[0.05] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-strong"
             >
               <span className="flex size-7 shrink-0 items-center justify-center rounded-ui-control bg-accent-fill text-ui-caption font-semibold text-accent-ink">
                 {getInitials(activeOrg.name)}
               </span>
-              <span className="min-w-0 flex-1">
-                <span className="block truncate text-ui-headline leading-tight text-ink">
-                  {activeOrg.name}
+              <span className="lg-sidebar__text">
+                <span className="min-w-0 flex-1">
+                  <span className="block truncate text-ui-headline leading-tight text-ink">
+                    {activeOrg.name}
+                  </span>
+                  <span className="block truncate font-mono text-ui-caption text-ink-3">
+                    {activeOrg.code}
+                  </span>
                 </span>
-                <span className="block truncate font-mono text-ui-caption text-ink-3">
-                  {activeOrg.code}
-                </span>
+                <Icon
+                  name="expand_more"
+                  size={15}
+                  className="shrink-0 text-ink-3"
+                />
               </span>
-              <Icon
-                name="expand_more"
-                size={15}
-                className="shrink-0 text-ink-3"
-              />
             </button>
           ) : (
             <button
@@ -369,13 +418,16 @@ export function Sidebar({
                   onSelectView("all");
                 })
               }
-              className="flex min-w-0 cursor-pointer items-center gap-2 rounded-ui-control px-1.5 py-1 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-strong"
+              title={!isOpen ? "HikariLab — Tổng quan" : undefined}
+              className="flex min-w-0 w-full cursor-pointer items-center rounded-ui-control px-1.5 py-1 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-strong"
             >
               <span className="flex size-7 shrink-0 items-center justify-center rounded-ui-control bg-accent-fill text-accent-ink">
                 <Icon name="science" size={16} />
               </span>
-              <span className="truncate text-ui-title-3 font-semibold text-ink" translate="no">
-                HikariLab
+              <span className="lg-sidebar__text">
+                <span className="truncate text-ui-title-3 font-semibold text-ink" translate="no">
+                  HikariLab
+                </span>
               </span>
             </button>
           )}
@@ -393,7 +445,11 @@ export function Sidebar({
             <div
               role="listbox"
               aria-label="Chuyển nhanh tổ chức"
-              className="absolute top-full left-2 right-2 z-popover mt-1.5 max-h-80 overflow-y-auto rounded-ui-card border border-hairline-strong bg-surface p-1.5 shadow-elev-2"
+              className={cn(
+                "lg-sidebar__popover absolute top-full left-2 right-2 z-popover mt-1.5 max-h-80 overflow-y-auto rounded-ui-card border border-hairline-strong bg-surface p-1.5 shadow-elev-2",
+                !isOpen &&
+                  "lg:right-auto lg:left-full lg:top-2 lg:mt-0 lg:ml-2 lg:w-64"
+              )}
             >
               <button
                 type="button"
@@ -453,7 +509,7 @@ export function Sidebar({
         </div>
 
         {/* Navigation Body */}
-        <div className="flex flex-1 flex-col overflow-y-auto overscroll-contain px-2.5 py-3">
+        <div className="lg-sidebar__nav flex flex-1 flex-col overflow-y-auto overflow-x-hidden overscroll-contain px-2.5 py-3">
           {isOrgContext && activeOrg ? (
             <div className="space-y-1">
               <button
@@ -464,10 +520,17 @@ export function Sidebar({
                     onSelectView("all");
                   })
                 }
-                className="mb-2 flex w-full cursor-pointer items-center gap-2 rounded-ui-control px-2.5 py-1.5 text-left text-ui-callout font-medium text-ink-2 transition-colors hover:bg-ink/[0.05] hover:text-ink"
+                title={!isOpen ? "Tất cả tổ chức" : undefined}
+                className="lg-sidebar__item mb-1 w-full cursor-pointer text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-strong"
               >
-                <Icon name="arrow_back" size={15} />
-                <span>Tất cả tổ chức</span>
+                <span className="lg-sidebar__icon relative flex size-5 shrink-0 items-center justify-center">
+                  <Icon name="arrow_back" size={18} />
+                </span>
+                <span className="lg-sidebar__text">
+                  <span className="min-w-0 flex-1 truncate">
+                    Tất cả tổ chức
+                  </span>
+                </span>
               </button>
 
               {orgNavGroups.map((group, gi) => {
@@ -476,28 +539,55 @@ export function Sidebar({
                 return (
                   <div key={group.title ?? `org-grp-${gi}`}>
                     {group.title && (
-                      <div className="lg-sidebar__section-title">
-                        {group.title}
-                      </div>
+                      <>
+                        <div
+                          className="lg-sidebar__collapsed-sep"
+                          aria-hidden="true"
+                        />
+                        <div className="lg-sidebar__section-title lg-sidebar__section-head">
+                          {group.title}
+                        </div>
+                      </>
                     )}
                     <nav className="grid grid-cols-1 gap-0.5">
                       {visibleItems.map((item) => {
                         const isActive = activeTab === item.tab;
+                        const hasCount =
+                          showNavCounts &&
+                          item.count !== undefined &&
+                          item.count > 0;
                         return (
                           <button
                             key={item.tab}
                             type="button"
                             aria-current={isActive ? "page" : undefined}
+                            title={
+                              !isOpen
+                                ? hasCount
+                                  ? `${item.label} (${item.count})`
+                                  : item.label
+                                : undefined
+                            }
                             onClick={() =>
                               handleNavigate(() => onSelectOrgTab(item.tab))
                             }
                             className="lg-sidebar__item w-full cursor-pointer text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-strong"
                           >
-                            <Icon name={item.icon} size={18} />
-                            <span className="flex-1 truncate">
-                              {item.label}
+                            <span className="lg-sidebar__icon relative flex size-5 shrink-0 items-center justify-center">
+                              <Icon name={item.icon} size={18} />
+                              {hasCount && (
+                                <span
+                                  aria-hidden="true"
+                                  className="lg-sidebar__dot pointer-events-none absolute -top-0.5 -right-0.5 size-1.5 rounded-pill bg-accent-fill"
+                                />
+                              )}
                             </span>
-                            {renderCount(item.count)}
+                            <span className="lg-sidebar__text">
+                              <span className="min-w-0 flex-1 truncate">
+                                {item.label}
+                              </span>
+                              {renderCount(item.count)}
+                            </span>
                           </button>
                         );
                       })}
@@ -511,39 +601,75 @@ export function Sidebar({
               {personalNavGroups.map((group, gi) => (
                 <div key={group.title ?? `pers-grp-${gi}`}>
                   {group.title && (
-                    <div className="lg-sidebar__section-title">
-                      {group.title}
-                    </div>
+                    <>
+                      <div
+                        className="lg-sidebar__collapsed-sep"
+                        aria-hidden="true"
+                      />
+                      <div className="lg-sidebar__section-title lg-sidebar__section-head">
+                        {group.title}
+                      </div>
+                    </>
                   )}
                   <nav className="grid grid-cols-1 gap-0.5">
-                    {group.items.map((item) => (
-                      <button
-                        key={item.view}
-                        type="button"
-                        aria-current={item.isActive ? "page" : undefined}
-                        onClick={() =>
-                          handleNavigate(() => {
-                            if (item.view === "all") onSelectOrg(null);
-                            onSelectView(item.view);
-                          })
-                        }
-                        className="lg-sidebar__item w-full cursor-pointer text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-strong"
-                      >
-                        <Icon name={item.icon} size={18} />
-                        <span className="flex-1 truncate">{item.label}</span>
-                        {renderCount(item.count)}
-                      </button>
-                    ))}
+                    {group.items.map((item) => {
+                      const hasCount =
+                        showNavCounts &&
+                        item.count !== undefined &&
+                        item.count > 0;
+                      return (
+                        <button
+                          key={item.view}
+                          type="button"
+                          aria-current={item.isActive ? "page" : undefined}
+                          title={
+                            !isOpen
+                              ? hasCount
+                                ? `${item.label} (${item.count})`
+                                : item.label
+                              : undefined
+                          }
+                          onClick={() =>
+                            handleNavigate(() => {
+                              if (item.view === "all") onSelectOrg(null);
+                              onSelectView(item.view);
+                            })
+                          }
+                          className="lg-sidebar__item w-full cursor-pointer text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-strong"
+                        >
+                          <span className="lg-sidebar__icon relative flex size-5 shrink-0 items-center justify-center">
+                            <Icon name={item.icon} size={18} />
+                            {hasCount && (
+                              <span
+                                aria-hidden="true"
+                                className="lg-sidebar__dot pointer-events-none absolute -top-0.5 -right-0.5 size-1.5 rounded-pill bg-accent-fill"
+                              />
+                            )}
+                          </span>
+                          <span className="lg-sidebar__text">
+                            <span className="min-w-0 flex-1 truncate">
+                              {item.label}
+                            </span>
+                            {renderCount(item.count)}
+                          </span>
+                        </button>
+                      );
+                    })}
                   </nav>
                 </div>
               ))}
 
               {/* Organizations Quick Access */}
               <div className="pt-2">
-                <div className="lg-sidebar__section-title flex items-center justify-between">
+                <div
+                  className="lg-sidebar__collapsed-sep"
+                  aria-hidden="true"
+                />
+                <div className="lg-sidebar__section-title lg-sidebar__section-head flex items-center justify-between">
                   <span>Tổ chức ({organizations.length})</span>
                   <button
                     type="button"
+                    tabIndex={!isOpen ? -1 : undefined}
                     onClick={() => handleNavigate(onOpenCreateModal)}
                     title="Tạo tổ chức mới"
                     className="cursor-pointer rounded p-0.5 text-ink-3 hover:bg-ink/[0.06] hover:text-ink"
@@ -554,52 +680,72 @@ export function Sidebar({
 
                 {organizations.length > 0 ? (
                   <div className="grid grid-cols-1 gap-0.5">
-                    {organizations.slice(0, 8).map((org) => (
-                      <button
-                        key={org.id}
-                        type="button"
-                        onClick={() =>
-                          handleNavigate(() => onSelectOrg(org.id))
-                        }
-                        title={`${org.name} (${org.code}) — ${getRoleLabel(
-                          org.user_role
-                        )}`}
-                        className="lg-sidebar__item w-full cursor-pointer text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-strong"
-                      >
-                        <span className="flex size-5 shrink-0 items-center justify-center rounded bg-surface-3 text-[10px] font-semibold text-ink-2">
-                          {getInitials(org.name)}
-                        </span>
-                        <span className="min-w-0 flex-1 truncate">
-                          {org.name}
-                        </span>
-                        {org.pending_requests_count &&
-                        org.pending_requests_count > 0 ? (
-                          renderCount(org.pending_requests_count)
-                        ) : null}
-                      </button>
-                    ))}
+                    {organizations.slice(0, 8).map((org) => {
+                      const hasPending = Boolean(
+                        showPendingBadges &&
+                          org.pending_requests_count &&
+                          org.pending_requests_count > 0
+                      );
+                      return (
+                        <button
+                          key={org.id}
+                          type="button"
+                          onClick={() =>
+                            handleNavigate(() => onSelectOrg(org.id))
+                          }
+                          title={`${org.name} (${org.code}) — ${getRoleLabel(
+                            org.user_role
+                          )}`}
+                          className="lg-sidebar__item w-full cursor-pointer text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-strong"
+                        >
+                          <span className="lg-sidebar__icon relative flex size-5 shrink-0 items-center justify-center">
+                            <span className="flex size-5 shrink-0 items-center justify-center rounded bg-surface-3 text-[10px] font-semibold text-ink-2">
+                              {getInitials(org.name)}
+                            </span>
+                            {hasPending && (
+                              <span
+                                aria-hidden="true"
+                                className="lg-sidebar__dot pointer-events-none absolute -top-0.5 -right-0.5 size-1.5 rounded-pill bg-accent-fill"
+                              />
+                            )}
+                          </span>
+                          <span className="lg-sidebar__text">
+                            <span className="min-w-0 flex-1 truncate">
+                              {org.name}
+                            </span>
+                            {hasPending
+                              ? renderCount(org.pending_requests_count)
+                              : null}
+                          </span>
+                        </button>
+                      );
+                    })}
                     {organizations.length > 8 && (
-                      <button
-                        type="button"
-                        onClick={() =>
-                          handleNavigate(() => {
-                            onSelectOrg(null);
-                            onSelectView("all");
-                          })
-                        }
-                        className="px-2.5 py-1.5 text-left text-ui-caption font-medium text-accent-strong hover:underline cursor-pointer"
-                      >
-                        Xem tất cả {organizations.length} tổ chức →
-                      </button>
+                      <div className="lg-sidebar__collapsible-block">
+                        <button
+                          type="button"
+                          tabIndex={!isOpen ? -1 : undefined}
+                          onClick={() =>
+                            handleNavigate(() => {
+                              onSelectOrg(null);
+                              onSelectView("all");
+                            })
+                          }
+                          className="px-2.5 py-1.5 text-left text-ui-caption font-medium text-accent-strong hover:underline cursor-pointer"
+                        >
+                          Xem tất cả {organizations.length} tổ chức →
+                        </button>
+                      </div>
                     )}
                   </div>
                 ) : (
-                  <div className="space-y-1 px-2.5 py-1.5">
+                  <div className="lg-sidebar__collapsible-block space-y-1 px-2.5 py-1.5">
                     <p className="text-ui-caption text-ink-3">
                       Chưa tham gia tổ chức nào
                     </p>
                     <button
                       type="button"
+                      tabIndex={!isOpen ? -1 : undefined}
                       onClick={() => handleNavigate(onOpenJoinModal)}
                       className="cursor-pointer text-ui-caption font-medium text-accent-strong hover:underline"
                     >
@@ -612,27 +758,166 @@ export function Sidebar({
           )}
         </div>
 
-        {/* Sticky Bottom Account Links */}
-        <div className="grid shrink-0 grid-cols-1 gap-0.5 border-t border-hairline p-2.5">
+        {/* Sticky Bottom Account Menu */}
+        <div
+          ref={accountMenuRef}
+          className="relative shrink-0 border-t border-hairline p-2.5"
+        >
           <button
             type="button"
-            aria-current={activeView === "profile" ? "page" : undefined}
-            onClick={() => handleNavigate(() => onSelectView("profile"))}
-            className="lg-sidebar__item w-full cursor-pointer text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-strong"
+            onClick={() => {
+              setSwitcherOpen(false);
+              setAccountMenuOpen((prev) => !prev);
+            }}
+            aria-haspopup="menu"
+            aria-expanded={accountMenuOpen}
+            aria-label="Mở menu tài khoản người dùng"
+            title={
+              !isOpen
+                ? secondaryIdentity
+                  ? `${displayName} (${secondaryIdentity})`
+                  : displayName
+                : undefined
+            }
+            className={cn(
+              "flex w-full cursor-pointer items-center rounded-ui-control px-1.5 py-2 text-left transition-colors duration-fast focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-strong",
+              accountMenuOpen ||
+                activeView === "profile" ||
+                activeView === "settings"
+                ? "bg-ink/[0.06]"
+                : "hover:bg-ink/[0.05]"
+            )}
           >
-            <Icon name="person" size={18} />
-            <span className="truncate">Hồ sơ cá nhân</span>
+            <Avatar src={user?.avatar_url} name={displayName} size="sm" />
+            <span className="lg-sidebar__text">
+              <span className="min-w-0 flex-1">
+                <span className="block truncate text-ui-subhead font-semibold leading-tight text-ink">
+                  {displayName}
+                </span>
+                {secondaryIdentity && (
+                  <span className="mt-0.5 block truncate text-ui-caption leading-tight text-ink-2">
+                    {secondaryIdentity}
+                  </span>
+                )}
+              </span>
+              <Icon
+                name={accountMenuOpen ? "expand_more" : "expand_less"}
+                size={16}
+                className="shrink-0 text-ink-3"
+              />
+            </span>
           </button>
 
-          <button
-            type="button"
-            aria-current={activeView === "settings" ? "page" : undefined}
-            onClick={() => handleNavigate(() => onSelectView("settings"))}
-            className="lg-sidebar__item w-full cursor-pointer text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-strong"
-          >
-            <Icon name="settings" size={18} />
-            <span className="truncate">Cài đặt hệ thống</span>
-          </button>
+          {accountMenuOpen && (
+            <div
+              role="menu"
+              aria-label="Tài khoản người dùng"
+              className={cn(
+                "lg-menu lg-sidebar__popover absolute inset-x-2.5 bottom-full z-popover mb-2 max-h-[calc(100dvh-6rem)] overflow-y-auto overscroll-contain rounded-ui-card border border-hairline-strong bg-surface p-1.5 shadow-elev-2",
+                !isOpen &&
+                  "lg:inset-x-auto lg:left-full lg:bottom-2.5 lg:mb-0 lg:ml-2 lg:w-64"
+              )}
+            >
+              <div className="flex items-center gap-3 border-b border-hairline px-2 py-2.5">
+                <Avatar src={user?.avatar_url} name={displayName} size="lg" />
+                <div className="min-w-0 flex-1">
+                  <p className="truncate text-ui-headline text-ink">
+                    {displayName}
+                  </p>
+                  <p className="truncate text-ui-caption text-ink-2">
+                    {user?.email || `@${user?.username || "user"}`}
+                  </p>
+                  <div className="mt-1">
+                    <Badge tone="neutral">Nghiên cứu viên</Badge>
+                  </div>
+                </div>
+              </div>
+
+              {/* Mobile-only quick actions moved out of the cramped top bar */}
+              <div className="pt-1.5 sm:hidden">
+                <button
+                  type="button"
+                  role="menuitem"
+                  onClick={() => {
+                    setAccountMenuOpen(false);
+                    handleNavigate(onOpenJoinModal);
+                  }}
+                  className="lg-menu__item cursor-pointer"
+                >
+                  <Icon name="group_add" size={17} />
+                  <span>Tham gia bằng mã</span>
+                </button>
+                <button
+                  type="button"
+                  role="menuitem"
+                  onClick={() => {
+                    setAccountMenuOpen(false);
+                    handleNavigate(onOpenCreateModal);
+                  }}
+                  className="lg-menu__item cursor-pointer"
+                >
+                  <Icon name="add_business" size={17} />
+                  <span>Tạo tổ chức mới</span>
+                </button>
+                <button
+                  type="button"
+                  role="menuitem"
+                  onClick={() => {
+                    setAccountMenuOpen(false);
+                    toggleTheme();
+                  }}
+                  className="lg-menu__item cursor-pointer"
+                >
+                  <Icon name={isDark ? "sun" : "moon"} size={17} />
+                  <span>{isDark ? "Giao diện sáng" : "Giao diện tối"}</span>
+                </button>
+                <div className="lg-menu__sep" role="separator" />
+              </div>
+
+              <div className="pt-1.5">
+                <button
+                  type="button"
+                  role="menuitem"
+                  onClick={() => {
+                    setAccountMenuOpen(false);
+                    handleNavigate(() => onSelectView("profile"));
+                  }}
+                  className="lg-menu__item cursor-pointer"
+                >
+                  <Icon name="person" size={17} />
+                  <span>Hồ sơ cá nhân</span>
+                </button>
+                <button
+                  type="button"
+                  role="menuitem"
+                  onClick={() => {
+                    setAccountMenuOpen(false);
+                    handleNavigate(() => onSelectView("settings"));
+                  }}
+                  className="lg-menu__item cursor-pointer"
+                >
+                  <Icon name="settings" size={17} />
+                  <span>Cài đặt hệ thống</span>
+                </button>
+              </div>
+
+              <div className="lg-menu__sep" role="separator" />
+
+              <button
+                type="button"
+                role="menuitem"
+                data-destructive=""
+                onClick={() => {
+                  setAccountMenuOpen(false);
+                  handleNavigate(onLogout);
+                }}
+                className="lg-menu__item cursor-pointer"
+              >
+                <Icon name="logout" size={17} />
+                <span>Đăng xuất</span>
+              </button>
+            </div>
+          )}
         </div>
       </aside>
 

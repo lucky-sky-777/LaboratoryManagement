@@ -22,7 +22,9 @@ import lombok.experimental.FieldDefaults;
 		"pending_bookings_count",
 		"pending_borrows_count",
 		"pending_requests_count",
-		"pending_invites_count"
+		"pending_invites_count",
+		"my_role",
+		"my_joined_at"
 })
 @JsonInclude(value = JsonInclude.Include.NON_NULL)
 @FieldDefaults(level = AccessLevel.PRIVATE)
@@ -63,5 +65,11 @@ public class OrganizationSummaryResponseDto {
 
 	@JsonProperty("pending_invites_count")
 	long pendingInvitesCount;
+
+	@JsonProperty("my_role")
+	String myRole;
+
+	@JsonProperty("my_joined_at")
+	java.time.Instant myJoinedAt;
 
 }

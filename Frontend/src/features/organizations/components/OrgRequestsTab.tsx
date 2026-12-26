@@ -1,27 +1,35 @@
-import { useMemo, useState } from "react";
+import { useState } from "react";
 import { UICard, UICardHeader } from "@/components/lg";
+import { formatDateTimeSetting } from "../../../utils/dateFormat";
 import {
   Avatar,
   Badge,
   Button,
   EmptyState,
   FilterChip,
+  Pagination,
   Spinner,
-  TextField,
   type BadgeTone,
 } from "../../../components/ui";
+import { RejectReasonModal } from "./RejectReasonModal";
 import type {
   JoinRequestStatus,
   OrganizationJoinRequestEntity,
 } from "../../home/types/organization";
+import type { Page } from "../types/OrganizationType";
 
 interface OrgRequestsTabProps {
   organizationName: string;
-  requests: OrganizationJoinRequestEntity[];
+  requestsPage: Page<OrganizationJoinRequestEntity>;
+  pendingCount?: number;
+  statusFilter: JoinRequestStatus | "ALL";
+  onStatusFilterChange: (status: JoinRequestStatus | "ALL") => void;
+  onPageChange: (page: number) => void;
+  onPageSizeChange: (size: number) => void;
   loading: boolean;
   onBackToOverview: () => void;
   onApprove: (requestId: number) => void;
-  onReject: (requestId: number, reason?: string) => void;
+  onReject: (requestId: number, reason: string) => void | Promise<boolean | void>;
 }
 
 const STATUS_FILTERS: Array<{ value: JoinRequestStatus | "ALL"; label: string }> = [
@@ -51,22 +59,21 @@ function getStatusBadgeMeta(status: JoinRequestStatus): {
 
 export function OrgRequestsTab({
   organizationName,
-  requests,
+  requestsPage,
+  pendingCount = 0,
+  statusFilter,
+  onStatusFilterChange,
+  onPageChange,
+  onPageSizeChange,
   loading,
   onBackToOverview,
   onApprove,
   onReject,
 }: OrgRequestsTabProps) {
-  const [statusFilter, setStatusFilter] = useState<JoinRequestStatus | "ALL">(
-    "PENDING"
-  );
-  const [rejectingId, setRejectingId] = useState<number | null>(null);
-  const [rejectReason, setRejectReason] = useState("");
-
-  const filteredRequests = useMemo(() => {
-    if (statusFilter === "ALL") return requests;
-    return requests.filter((r) => r.status === statusFilter);
-  }, [requests, statusFilter]);
+  const [rejectTarget, setRejectTarget] =
+    useState<OrganizationJoinRequestEntity | null>(null);
+  const [isRejecting, setIsRejecting] = useState(false);
+  const filteredRequests = requestsPage.content;
 
   return (
     <div className="space-y-4">
@@ -90,29 +97,38 @@ export function OrgRequestsTab({
       </div>
 
       <div className="flex flex-wrap items-center gap-2">
-        {STATUS_FILTERS.map((filter) => {
-          const count =
-            filter.value === "ALL"
-              ? requests.length
-              : requests.filter((r) => r.status === filter.value).length;
-          return (
-            <FilterChip
-              key={filter.value}
-              label={`${filter.label} (${count})`}
-              selected={statusFilter === filter.value}
-              onClick={() => setStatusFilter(filter.value)}
-            />
-          );
-        })}
+        {STATUS_FILTERS.map((filter) => (
+          <FilterChip
+            key={filter.value}
+            label={
+              filter.value === "PENDING" && pendingCount > 0
+                ? `${filter.label} (${pendingCount})`
+                : filter.label
+            }
+            selected={statusFilter === filter.value}
+            onClick={() => onStatusFilterChange(filter.value)}
+          />
+        ))}
       </div>
 
-      <UICard padded={false}>
-        <div className="border-b border-hairline px-card-ui py-3.5">
+      <div className="space-y-3">
+        <div className="px-0.5">
           <UICardHeader
-            title={`Danh sách yêu cầu (${filteredRequests.length})`}
+            title={`Danh sách yêu cầu (${requestsPage.totalElements})`}
             className="mb-0"
           />
         </div>
+        <Pagination
+          page={requestsPage.number}
+          totalPages={requestsPage.totalPages}
+          totalElements={requestsPage.totalElements}
+          pageSize={requestsPage.size}
+          disabled={loading}
+          onPageChange={onPageChange}
+          onPageSizeChange={onPageSizeChange}
+          itemLabel="yêu cầu"
+        />
+        <UICard padded={false}>
         {loading ? (
           <div className="flex flex-col items-center justify-center space-y-2 py-12 text-ink-2">
             <Spinner size="md" className="text-accent-strong" />
@@ -144,18 +160,12 @@ export function OrgRequestsTab({
                         </div>
                         <div className="mt-0.5 text-ui-subhead tabular-nums text-ink-2">
                           Gửi yêu cầu lúc:{" "}
-                          {new Date(req.created_at).toLocaleString("vi-VN", {
-                            dateStyle: "short",
-                            timeStyle: "short",
-                          })}
+                          {formatDateTimeSetting(req.created_at)}
                           {req.acted_at && (
                             <span>
                               {" "}
                               · Xử lý lúc:{" "}
-                              {new Date(req.acted_at).toLocaleString("vi-VN", {
-                                dateStyle: "short",
-                                timeStyle: "short",
-                              })}
+                              {formatDateTimeSetting(req.acted_at)}
                             </span>
                           )}
                         </div>
@@ -171,64 +181,42 @@ export function OrgRequestsTab({
                       </div>
                     </div>
 
-                    {req.status === "PENDING" && rejectingId !== req.id && (
-                      <div className="flex shrink-0 items-center gap-2 self-end sm:self-center">
-                        <Button
-                          variant="outlined"
-                          size="sm"
-                          onClick={() => setRejectingId(req.id)}
-                        >
-                          Từ chối
-                        </Button>
-                        <Button
-                          variant="filled"
-                          size="sm"
-                          icon="check"
-                          onClick={() => onApprove(req.id)}
-                        >
-                          Phê duyệt
-                        </Button>
-                      </div>
-                    )}
-                  </div>
-
-                  {req.status === "PENDING" && rejectingId === req.id && (
-                    <div className="mt-3 space-y-3 border-t border-hairline pt-3">
-                      <TextField
-                        label="Lý do từ chối"
-                        value={rejectReason}
-                        onChange={(e) => setRejectReason(e.target.value)}
-                        placeholder="Nhập lý do từ chối…"
-                        icon="notes"
-                      />
-                      <div className="flex justify-end gap-2">
-                        <Button
-                          variant="text"
-                          size="sm"
-                          onClick={() => {
-                            setRejectingId(null);
-                            setRejectReason("");
-                          }}
-                        >
-                          Hủy
-                        </Button>
-                        <Button
-                          variant="danger"
-                          size="sm"
-                          onClick={() => {
-                            onReject(
-                              req.id,
-                              rejectReason.trim() || "Từ chối yêu cầu gia nhập"
-                            );
-                            setRejectingId(null);
-                            setRejectReason("");
-                          }}
-                        >
-                          Xác nhận từ chối
-                        </Button>
-                      </div>
+                    <div className="flex shrink-0 items-center gap-2 self-end sm:self-center">
+                      <Button
+                        variant="outlined"
+                        size="sm"
+                        disabled={req.status !== "PENDING" || isRejecting}
+                        title={
+                          req.status !== "PENDING"
+                            ? "Yêu cầu này đã được xử lý"
+                            : undefined
+                        }
+                        onClick={() => {
+                          if (req.status !== "PENDING") return;
+                          setRejectTarget(req);
+                        }}
+                      >
+                        Từ chối
+                      </Button>
+                      <Button
+                        variant="filled"
+                        size="sm"
+                        icon="check"
+                        disabled={req.status !== "PENDING" || isRejecting}
+                        title={
+                          req.status !== "PENDING"
+                            ? "Yêu cầu này đã được xử lý"
+                            : undefined
+                        }
+                        onClick={() => {
+                          if (req.status !== "PENDING") return;
+                          onApprove(req.id);
+                        }}
+                      >
+                        Phê duyệt
+                      </Button>
                     </div>
-                  )}
+                  </div>
                 </div>
               );
             })}
@@ -244,7 +232,36 @@ export function OrgRequestsTab({
             description="Các yêu cầu xin tham gia tổ chức này sẽ hiển thị tại đây."
           />
         )}
-      </UICard>
+        </UICard>
+      </div>
+
+      <RejectReasonModal
+        isOpen={Boolean(rejectTarget)}
+        title="Từ chối yêu cầu gia nhập"
+        subtitle={
+          rejectTarget
+            ? `${
+                rejectTarget.creator_user_name ||
+                `Người dùng #${rejectTarget.creator_user_id}`
+              } · ${organizationName}`
+            : undefined
+        }
+        placeholder="Nhập lý do từ chối yêu cầu gia nhập…"
+        loading={isRejecting}
+        onClose={() => setRejectTarget(null)}
+        onConfirm={async (reason) => {
+          if (!rejectTarget) return;
+          setIsRejecting(true);
+          try {
+            const result = await onReject(rejectTarget.id, reason);
+            if (result !== false) {
+              setRejectTarget(null);
+            }
+          } finally {
+            setIsRejecting(false);
+          }
+        }}
+      />
     </div>
   );
 }

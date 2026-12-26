@@ -1,26 +1,36 @@
-import { allows, useWorkflowTime, invalidateWorkflow } from "../utils/workflow";
-import { useMemo, useState } from "react";
-import { SearchField, SegmentedControl, UICard } from "@/components/lg";
+import { allows, getCancelBlockReason, useWorkflowTime, invalidateWorkflow } from "../utils/workflow";
+import { useState } from "react";
+import { SearchField, UICard } from "@/components/lg";
 import { LaboratoryBookingApi } from "../api/LaboratoryBookingApi";
 import {
   getBookingStatusMeta,
   type LaboratoryBookingResponse,
   type LaboratoryBookingStatus,
+  type Page,
 } from "../types/OrganizationType";
 import {
   Badge,
   Button,
+  ConfirmDialog,
   EmptyState,
   FilterChip,
   PageHeader,
+  Pagination,
   Spinner,
 } from "../../../components/ui";
+import { getSystemSettings } from "../../settings/systemSettings";
+import { formatDateTimeSetting } from "../../../utils/dateFormat";
 
 interface MyBookingsViewProps {
-  bookings: LaboratoryBookingResponse[];
+  bookingsPage: Page<LaboratoryBookingResponse>;
   isLoading: boolean;
+  statusFilter: LaboratoryBookingStatus | "ALL";
+  onStatusFilterChange: (status: LaboratoryBookingStatus | "ALL") => void;
+  searchQuery: string;
+  onSearchChange: (value: string) => void;
+  onPageChange: (page: number) => void;
+  onPageSizeChange: (size: number) => void;
   onBack: () => void;
-  onSwitchTab?: (tab: "borrows" | "bookings") => void;
   onRefresh: () => Promise<void> | void;
   onOpenOrgBookings: (orgId: number) => void;
   onShowToast: (message: string, type?: "success" | "error" | "info") => void;
@@ -41,35 +51,33 @@ const STATUS_FILTERS: Array<{
 ];
 
 export function MyBookingsView({
-  bookings,
+  bookingsPage,
   isLoading,
+  statusFilter,
+  onStatusFilterChange,
+  searchQuery,
+  onSearchChange,
+  onPageChange,
+  onPageSizeChange,
   onBack,
-  onSwitchTab,
   onRefresh,
   onOpenOrgBookings,
   onShowToast,
 }: MyBookingsViewProps) {
-  const [statusFilter, setStatusFilter] = useState<
-    LaboratoryBookingStatus | "ALL"
-  >("ALL");
-  const [searchQuery, setSearchQuery] = useState("");
   const [cancellingId, setCancellingId] = useState<number | null>(null);
-  const nowMs = useWorkflowTime(bookings, onRefresh);
+  const [confirmTarget, setConfirmTarget] =
+    useState<LaboratoryBookingResponse | null>(null);
+  const filteredBookings = bookingsPage.content;
+  const nowMs = useWorkflowTime(filteredBookings, onRefresh);
 
-
-
-  const filteredBookings = useMemo(() => {
-    const q = searchQuery.trim().toLowerCase();
-    return bookings.filter((b) => {
-      if (statusFilter !== "ALL" && b.status !== statusFilter) return false;
-      if (!q) return true;
-      return (
-        b.laboratory_name.toLowerCase().includes(q) ||
-        b.organization_name.toLowerCase().includes(q) ||
-        (b.laboratory_location || "").toLowerCase().includes(q)
-      );
-    });
-  }, [bookings, statusFilter, searchQuery]);
+  const requestCancel = (b: LaboratoryBookingResponse) => {
+    if (!allows(b, "CANCEL", nowMs)) return;
+    if (getSystemSettings().confirmBeforeCancel) {
+      setConfirmTarget(b);
+    } else {
+      void handleCancel(b);
+    }
+  };
 
   const handleCancel = async (b: LaboratoryBookingResponse) => {
     setCancellingId(b.id);
@@ -98,62 +106,52 @@ export function MyBookingsView({
   return (
     <div className="space-y-5">
       <PageHeader
-        title="Hoạt động của tôi"
-        description="Theo dõi toàn bộ phiếu đặt phòng thí nghiệm và mượn thiết bị trên các tổ chức"
+        title="Phiếu đặt phòng"
+        description="Theo dõi toàn bộ phiếu đặt phòng thí nghiệm của bạn trên các tổ chức"
         actions={
-          <div className="flex flex-wrap items-center gap-2">
-            {onSwitchTab && (
-              <SegmentedControl<"borrows" | "bookings">
-                aria-label="Chuyển loại phiếu hoạt động"
-                size="sm"
-                value="bookings"
-                onChange={(val) => onSwitchTab(val)}
-                options={[
-                  { value: "borrows", label: "Mượn thiết bị" },
-                  { value: "bookings", label: "Đặt phòng lab" },
-                ]}
-              />
-            )}
-            <Button
-              variant="outlined"
-              size="sm"
-              icon="arrow_back"
-              onClick={onBack}
-            >
-              Tổng quan
-            </Button>
-          </div>
+          <Button
+            variant="outlined"
+            size="sm"
+            icon="arrow_back"
+            onClick={onBack}
+          >
+            Tổng quan
+          </Button>
         }
       />
 
       <div className="space-y-3">
         <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
           <div className="flex flex-wrap items-center gap-1.5">
-            {STATUS_FILTERS.map((f) => {
-              const count =
-                f.value === "ALL"
-                  ? bookings.length
-                  : bookings.filter((b) => b.status === f.value).length;
-              if (f.value !== "ALL" && count === 0) return null;
-              return (
-                <FilterChip
-                  key={f.value}
-                  label={`${f.label} (${count})`}
-                  selected={statusFilter === f.value}
-                  onClick={() => setStatusFilter(f.value)}
-                />
-              );
-            })}
+            {STATUS_FILTERS.map((f) => (
+              <FilterChip
+                key={f.value}
+                label={f.label}
+                selected={statusFilter === f.value}
+                onClick={() => onStatusFilterChange(f.value)}
+              />
+            ))}
           </div>
 
           <div className="w-full sm:w-64">
             <SearchField
               value={searchQuery}
-              onChange={setSearchQuery}
+              onChange={onSearchChange}
               placeholder="Tìm phòng lab, vị trí, tổ chức…"
             />
           </div>
         </div>
+
+        <Pagination
+          page={bookingsPage.number}
+          totalPages={bookingsPage.totalPages}
+          totalElements={bookingsPage.totalElements}
+          pageSize={bookingsPage.size}
+          disabled={isLoading}
+          onPageChange={onPageChange}
+          onPageSizeChange={onPageSizeChange}
+          itemLabel="phiếu đặt phòng"
+        />
 
         <UICard padded={false}>
           {isLoading ? (
@@ -186,6 +184,7 @@ export function MyBookingsView({
                     {filteredBookings.map((b) => {
                       const badge = getBookingStatusMeta(b.status);
                       const canCancel = allows(b, "CANCEL", nowMs);
+                      const cancelBlockReason = getCancelBlockReason(b, nowMs, true);
 
                       return (
                         <tr key={b.id}>
@@ -208,24 +207,17 @@ export function MyBookingsView({
                             <button
                               type="button"
                               onClick={() => onOpenOrgBookings(b.organization_id)}
-                              className="cursor-pointer font-medium text-accent-strong hover:underline"
+                              className="cursor-pointer text-left font-medium text-accent-strong hover:underline"
                             >
                               {b.organization_name}
                             </button>
                           </td>
                           <td className="tabular-nums text-ui-callout text-ink-2">
                             <div>
-                              {new Date(b.start_at).toLocaleString("vi-VN", {
-                                dateStyle: "short",
-                                timeStyle: "short",
-                              })}
+                              {formatDateTimeSetting(b.start_at)}
                             </div>
                             <div className="text-ui-caption text-ink-3">
-                              Đến:{" "}
-                              {new Date(b.end_at).toLocaleString("vi-VN", {
-                                dateStyle: "short",
-                                timeStyle: "short",
-                              })}
+                              Đến: {formatDateTimeSetting(b.end_at)}
                             </div>
                           </td>
                           <td>
@@ -244,18 +236,17 @@ export function MyBookingsView({
                               >
                                 Mở tổ chức
                               </Button>
-                              {canCancel && (
-                                <Button
-                                  variant="danger-text"
-                                  size="sm"
-                                  icon="close"
-                                  loading={cancellingId === b.id}
-                                  disabled={cancellingId === b.id}
-                                  onClick={() => handleCancel(b)}
-                                >
-                                  Hủy
-                                </Button>
-                              )}
+                              <Button
+                                variant="danger-text"
+                                size="sm"
+                                icon="close"
+                                loading={cancellingId === b.id}
+                                disabled={!canCancel || cancellingId === b.id}
+                                title={cancelBlockReason ?? undefined}
+                                onClick={() => requestCancel(b)}
+                              >
+                                Hủy
+                              </Button>
                             </div>
                           </td>
                         </tr>
@@ -270,6 +261,7 @@ export function MyBookingsView({
                 {filteredBookings.map((b) => {
                   const badge = getBookingStatusMeta(b.status);
                   const canCancel = allows(b, "CANCEL", nowMs);
+                  const cancelBlockReason = getCancelBlockReason(b, nowMs, true);
 
                   return (
                     <div key={b.id} className="space-y-2.5 p-card-ui">
@@ -293,16 +285,8 @@ export function MyBookingsView({
                         )}
                       </div>
                       <div className="text-ui-caption tabular-nums text-ink-2">
-                        Từ:{" "}
-                        {new Date(b.start_at).toLocaleString("vi-VN", {
-                          dateStyle: "short",
-                          timeStyle: "short",
-                        })}{" "}
-                        · Đến:{" "}
-                        {new Date(b.end_at).toLocaleString("vi-VN", {
-                          dateStyle: "short",
-                          timeStyle: "short",
-                        })}
+                        Từ: {formatDateTimeSetting(b.start_at)} · Đến:{" "}
+                        {formatDateTimeSetting(b.end_at)}
                       </div>
                       {b.status === "REJECTED" && b.reject_reason && (
                         <p className="text-ui-caption text-danger-text">
@@ -317,18 +301,17 @@ export function MyBookingsView({
                         >
                           Mở tổ chức
                         </Button>
-                        {canCancel && (
-                          <Button
-                            variant="danger-text"
-                            size="sm"
-                            icon="close"
-                            loading={cancellingId === b.id}
-                            disabled={cancellingId === b.id}
-                            onClick={() => handleCancel(b)}
-                          >
-                            Hủy
-                          </Button>
-                        )}
+                        <Button
+                          variant="danger-text"
+                          size="sm"
+                          icon="close"
+                          loading={cancellingId === b.id}
+                          disabled={!canCancel || cancellingId === b.id}
+                          title={cancelBlockReason ?? undefined}
+                          onClick={() => requestCancel(b)}
+                        >
+                          Hủy
+                        </Button>
                       </div>
                     </div>
                   );
@@ -348,6 +331,25 @@ export function MyBookingsView({
           )}
         </UICard>
       </div>
+
+      <ConfirmDialog
+        isOpen={confirmTarget !== null}
+        onClose={() => setConfirmTarget(null)}
+        onConfirm={async () => {
+          if (!confirmTarget) return;
+          await handleCancel(confirmTarget);
+          setConfirmTarget(null);
+        }}
+        title="Hủy phiếu đặt phòng?"
+        description={
+          confirmTarget
+            ? `Bạn có chắc chắn muốn hủy yêu cầu đặt phòng "${confirmTarget.laboratory_name}"?`
+            : ""
+        }
+        confirmLabel="Hủy phiếu"
+        tone="warning"
+        loading={confirmTarget !== null && cancellingId === confirmTarget.id}
+      />
     </div>
   );
 }

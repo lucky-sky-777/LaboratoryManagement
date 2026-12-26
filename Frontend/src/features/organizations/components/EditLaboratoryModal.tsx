@@ -5,7 +5,13 @@ import type {
   LaboratoryResponse,
   LaboratoryStatus,
 } from "../types/OrganizationType";
-import { Button, Icon, Modal, TextField } from "../../../components/ui";
+import {
+  Button,
+  ConfirmDialog,
+  Icon,
+  Modal,
+  TextField,
+} from "../../../components/ui";
 
 interface EditLaboratoryModalProps {
   isOpen: boolean;
@@ -26,17 +32,12 @@ export function EditLaboratoryModal({
   const [location, setLocation] = useState(laboratory.location ?? "");
   const [description, setDescription] = useState(laboratory.description ?? "");
   const [status, setStatus] = useState<LaboratoryStatus>(laboratory.status);
+  const [confirmSuspendOpen, setConfirmSuspendOpen] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const handleSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
+  const performUpdate = async () => {
     const trimmedName = name.trim();
-    if (!trimmedName) {
-      setError("Vui lòng nhập tên phòng thí nghiệm.");
-      return;
-    }
-
     setLoading(true);
     setError(null);
     try {
@@ -47,12 +48,15 @@ export function EditLaboratoryModal({
         status,
       });
       if (res.success && res.data) {
+        setConfirmSuspendOpen(false);
         onSaved(`Đã cập nhật phòng thí nghiệm "${res.data.name}"!`);
         onClose();
       } else {
+        setConfirmSuspendOpen(false);
         setError(res.message || "Cập nhật phòng thí nghiệm thất bại.");
       }
     } catch (err: unknown) {
+      setConfirmSuspendOpen(false);
       setError(
         err instanceof Error
           ? err.message
@@ -63,10 +67,26 @@ export function EditLaboratoryModal({
     }
   };
 
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!name.trim()) {
+      setError("Vui lòng nhập tên phòng thí nghiệm.");
+      return;
+    }
+
+    if (laboratory.status === "ACTIVE" && status === "INACTIVE") {
+      setConfirmSuspendOpen(true);
+      return;
+    }
+
+    await performUpdate();
+  };
+
   return (
+    <>
     <Modal
       isOpen={isOpen}
-      onClose={loading ? () => {} : onClose}
+      onClose={loading || confirmSuspendOpen ? () => {} : onClose}
       title="Chỉnh sửa phòng thí nghiệm"
       subtitle="Cập nhật thông tin, vị trí và trạng thái hoạt động"
       icon="science"
@@ -188,7 +208,6 @@ export function EditLaboratoryModal({
                     className="text-warning-text"
                   />
                   <span>Tạm ngưng</span>
-                  <span className="block text-ui-caption text-ink-2">Các phiếu đặt phòng và mượn thiết bị chưa nhận sẽ bị hủy.</span>
                 </div>
                 <div className="mt-0.5 text-ui-subhead text-ink-2">
                   Tạm đóng để bảo trì hoặc kiểm kê
@@ -196,6 +215,20 @@ export function EditLaboratoryModal({
               </div>
             </label>
           </div>
+
+          {laboratory.status === "ACTIVE" && status === "INACTIVE" && (
+            <div
+              role="note"
+              className="mt-2.5 flex items-start gap-2 rounded-ui-control bg-warning/[0.12] px-3.5 py-2.5 text-ui-caption text-warning-text"
+            >
+              <Icon name="warning" size={15} className="mt-0.5 shrink-0" />
+              <span>
+                Khi chuyển sang Tạm ngưng, các phiếu đặt phòng và mượn thiết bị
+                chưa nhận sẽ bị hủy. Người đang sử dụng vẫn có thể trả phòng và
+                thiết bị.
+              </span>
+            </div>
+          )}
         </div>
 
         {error && (
@@ -209,5 +242,17 @@ export function EditLaboratoryModal({
         )}
       </form>
     </Modal>
+
+    <ConfirmDialog
+      isOpen={confirmSuspendOpen}
+      onClose={() => setConfirmSuspendOpen(false)}
+      onConfirm={() => void performUpdate()}
+      title="Xác nhận tạm ngưng phòng thí nghiệm"
+      description={`Bạn có chắc chắn muốn tạm ngưng phòng "${laboratory.name}"?\nCác phiếu đặt phòng và mượn thiết bị chưa nhận sẽ bị hủy. Người đang sử dụng vẫn có thể trả phòng và thiết bị.`}
+      confirmLabel="Tạm ngưng"
+      tone="danger"
+      loading={loading}
+    />
+    </>
   );
 }

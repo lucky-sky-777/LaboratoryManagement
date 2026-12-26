@@ -4,21 +4,26 @@ import type {
   CreateLaboratoryRequest,
   LaboratoryResponse,
   LaboratoryStatus,
+  Page,
+  PageQueryParams,
   UpdateLaboratoryRequest,
 } from "../types/OrganizationType";
 
 export class LaboratoryApi {
   /**
-   * Lấy danh sách phòng thí nghiệm thuộc tổ chức
+   * Lấy danh sách phòng thí nghiệm thuộc tổ chức (phân trang)
    */
   public static async getByOrganization(
     orgId: number,
-    status?: LaboratoryStatus,
+    filters?: PageQueryParams & {
+      status?: LaboratoryStatus;
+      keyword?: string;
+    },
     signal?: AbortSignal
-  ): Promise<ResponseDTO<LaboratoryResponse[]>> {
-    return HttpService.get<ResponseDTO<LaboratoryResponse[]>>(
+  ): Promise<ResponseDTO<Page<LaboratoryResponse>>> {
+    return HttpService.get<ResponseDTO<Page<LaboratoryResponse>>>(
       `/api/organizations/${orgId}/laboratories`,
-      { params: status ? { status } : undefined, signal }
+      { params: filters, signal }
     );
   }
 

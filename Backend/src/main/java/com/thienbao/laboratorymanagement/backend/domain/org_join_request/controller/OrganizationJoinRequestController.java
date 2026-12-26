@@ -1,5 +1,6 @@
 package com.thienbao.laboratorymanagement.backend.domain.org_join_request.controller;
 
+import com.thienbao.laboratorymanagement.backend.common.dto.PageResponseDto;
 import com.thienbao.laboratorymanagement.backend.domain.auth.internal.dto.ResponseDTO;
 import com.thienbao.laboratorymanagement.backend.domain.auth.internal.service.AuthService;
 import com.thienbao.laboratorymanagement.backend.domain.org_join_request.dto.CreateJoinRequestDto;
@@ -11,6 +12,9 @@ import com.thienbao.laboratorymanagement.backend.domain.org_join_request.service
 import lombok.AccessLevel;
 import lombok.RequiredArgsConstructor;
 import lombok.experimental.FieldDefaults;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Sort;
+import org.springframework.data.web.PageableDefault;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -19,8 +23,6 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
-
-import java.util.List;
 
 @FieldDefaults(level = AccessLevel.PRIVATE, makeFinal = true)
 @RequiredArgsConstructor
@@ -51,32 +53,58 @@ public class OrganizationJoinRequestController {
 	}
 
 	@GetMapping("/{orgId}/join-requests")
-	public ResponseDTO<List<JoinRequestResponseDto>> getOrganizationJoinRequests(
+	public ResponseDTO<PageResponseDto<JoinRequestResponseDto>> getOrganizationJoinRequests(
 			@PathVariable(name = "orgId") Long orgId,
-			@RequestParam(name = "status", required = false) OrganizationJoinRequest.Status status
+			@RequestParam(name = "status", required = false) OrganizationJoinRequest.Status status,
+			@PageableDefault(page = 0, size = 10, sort = "createdAt", direction = Sort.Direction.DESC) Pageable pageable
 	) {
 		Long currentUserId = getCurrentUserId();
-		List<JoinRequestResponseDto> requests = organizationJoinRequestService.getOrganizationJoinRequests(
+		PageResponseDto<JoinRequestResponseDto> requests = organizationJoinRequestService.getOrganizationJoinRequests(
 				orgId,
 				status,
-				currentUserId
+				currentUserId,
+				pageable
 		);
 
-		return ResponseDTO.<List<JoinRequestResponseDto>>builder()
+		return ResponseDTO.<PageResponseDto<JoinRequestResponseDto>>builder()
 				.success(true)
 				.message("Get organization join requests successful")
 				.data(requests)
 				.build();
 	}
 
-	@GetMapping("/join-requests/my")
-	public ResponseDTO<List<JoinRequestResponseDto>> getMyJoinRequests(
-			@RequestParam(name = "status", required = false) OrganizationJoinRequest.Status status
+	@GetMapping("/join-requests/managed")
+	public ResponseDTO<PageResponseDto<JoinRequestResponseDto>> getManagedJoinRequests(
+			@RequestParam(name = "status", required = false) OrganizationJoinRequest.Status status,
+			@PageableDefault(page = 0, size = 10, sort = "createdAt", direction = Sort.Direction.DESC) Pageable pageable
 	) {
 		Long currentUserId = getCurrentUserId();
-		List<JoinRequestResponseDto> requests = organizationJoinRequestService.getMyJoinRequests(status, currentUserId);
+		PageResponseDto<JoinRequestResponseDto> requests = organizationJoinRequestService.getManagedJoinRequests(
+				status,
+				currentUserId,
+				pageable
+		);
 
-		return ResponseDTO.<List<JoinRequestResponseDto>>builder()
+		return ResponseDTO.<PageResponseDto<JoinRequestResponseDto>>builder()
+				.success(true)
+				.message("Get managed join requests successful")
+				.data(requests)
+				.build();
+	}
+
+	@GetMapping("/join-requests/my")
+	public ResponseDTO<PageResponseDto<JoinRequestResponseDto>> getMyJoinRequests(
+			@RequestParam(name = "status", required = false) OrganizationJoinRequest.Status status,
+			@PageableDefault(page = 0, size = 10, sort = "createdAt", direction = Sort.Direction.DESC) Pageable pageable
+	) {
+		Long currentUserId = getCurrentUserId();
+		PageResponseDto<JoinRequestResponseDto> requests = organizationJoinRequestService.getMyJoinRequests(
+				status,
+				currentUserId,
+				pageable
+		);
+
+		return ResponseDTO.<PageResponseDto<JoinRequestResponseDto>>builder()
 				.success(true)
 				.message("Get my join requests successful")
 				.data(requests)

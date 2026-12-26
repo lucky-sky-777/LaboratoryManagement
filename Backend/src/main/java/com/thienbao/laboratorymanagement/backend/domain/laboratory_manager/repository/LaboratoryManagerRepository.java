@@ -1,6 +1,8 @@
 package com.thienbao.laboratorymanagement.backend.domain.laboratory_manager.repository;
 
 import com.thienbao.laboratorymanagement.backend.domain.laboratory_manager.entity.LaboratoryManager;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.EntityGraph;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
@@ -16,6 +18,9 @@ public interface LaboratoryManagerRepository extends JpaRepository<LaboratoryMan
 
 	@EntityGraph(attributePaths = {"laboratory", "organizationUser", "organizationUser.user", "assignedBy"})
 	List<LaboratoryManager> findAllByLaboratoryIdOrderByAssignedAtDesc(Long laboratoryId);
+
+	@EntityGraph(attributePaths = {"laboratory", "organizationUser", "organizationUser.user", "assignedBy"})
+	Page<LaboratoryManager> findAllByLaboratoryId(Long laboratoryId, Pageable pageable);
 
 	@EntityGraph(attributePaths = {"laboratory", "organizationUser", "organizationUser.user", "assignedBy"})
 	List<LaboratoryManager> findAllByLaboratoryIdInOrderByAssignedAtDesc(List<Long> laboratoryIds);

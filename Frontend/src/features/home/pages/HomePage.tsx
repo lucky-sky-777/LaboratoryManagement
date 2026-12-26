@@ -1,9 +1,10 @@
-import { useState, useMemo, useEffect, useCallback } from "react";
+import { useState, useMemo, useEffect, useCallback, useRef } from "react";
 import { useNavigate, useParams, useLocation } from "react-router";
-import { SearchField, SegmentedControl, Switch, UICard, UICardHeader } from "@/components/lg";
+import { SearchField, SegmentedControl, UICard, UICardHeader } from "@/components/lg";
 import { cn } from "@/lib/cn";
 import {
   STALE_TIMES,
+  buildCacheKey,
   fetchWithCache,
   invalidateQueryCache,
   invalidateQueryKeys,
@@ -11,6 +12,9 @@ import {
   queryKeys,
 } from "@/lib/queryCache";
 import { useTheme } from "../../../hooks/useTheme";
+import { useDebouncedValue } from "../../../hooks/useDebouncedValue";
+import { HttpError } from "../../../services/http/HttpError";
+import { RouteStatusView } from "../../../routes/RouteStatusView";
 import { useAuth } from "../../auth/context/AuthContext";
 import { Header, type BreadcrumbSegment } from "../components/Header";
 import { Sidebar, type OrgNavCounts } from "../components/Sidebar";
@@ -20,6 +24,7 @@ import { CreateOrgModal } from "../components/CreateOrgModal";
 import { JoinOrgModal } from "../components/JoinOrgModal";
 import { JoinRequestsModal } from "../components/JoinRequestsModal";
 import { EditOrgModal } from "../../organizations/components/EditOrgModal";
+import { RejectReasonModal } from "../../organizations/components/RejectReasonModal";
 import { EquipmentQrScannerModal } from "../../organizations/components/EquipmentQrScannerModal";
 import { ProfileView } from "../../auth/components/ProfileView";
 import {
@@ -35,62 +40,52 @@ import { LaboratoryBookingApi } from "../../organizations/api/LaboratoryBookingA
 import { MyInvitesView } from "../../organizations/components/MyInvitesView";
 import { MyBorrowsView } from "../../organizations/components/MyBorrowsView";
 import { MyBookingsView } from "../../organizations/components/MyBookingsView";
+import { SystemSettingsView } from "../../settings/components/SystemSettingsView";
 import {
+  SETTINGS_REMOTE_APPLIED_EVENT,
+  getSystemSettings,
+  loadPinnedOrgIds,
+  savePinnedOrgIds,
+  subscribePinnedOrgIds,
+  useSystemSettings,
+} from "../../settings/systemSettings";
+import { formatDateTimeSetting } from "../../../utils/dateFormat";
+import {
+  createEmptyPage,
   getBookingStatusMeta,
   getBorrowStatusMeta,
+  type EquipmentBorrowResponse,
+  type EquipmentBorrowStatus,
+  type InviteStatus,
+  type JoinRequestResponse,
+  type LaboratoryBookingResponse,
+  type LaboratoryBookingStatus,
+  type OrganizationInviteResponse,
+  type OrganizationItemDTO,
+  type OrganizationPrivacy,
+  type OrganizationRole,
+  type OrganizationUserResponse,
+  type Page,
+  type PersonalWorkspaceSummaryResponse,
 } from "../../organizations/types/OrganizationType";
 import {
   Avatar,
   Badge,
   Button,
+  ConfirmDialog,
   EmptyState,
   Icon,
   PageHeader,
+  Pagination,
   Select,
   Spinner,
   Toast,
   type ToastType,
 } from "../../../components/ui";
-import type {
-  EquipmentBorrowResponse,
-  JoinRequestResponse,
-  LaboratoryBookingResponse,
-  OrganizationInviteResponse,
-  OrganizationItemDTO,
-  OrganizationJoinRequestEntity,
-  OrganizationPrivacy,
-  OrganizationRole,
-} from "../types/organization";
-import { isManagerRole } from "../types/organization";
-
-function canManageOrganization(role: OrganizationRole): boolean {
-  return role === "OWNER" || role === "ORGANIZATION_MANAGER";
-}
-
-interface UiSettings {
-  showPendingBadges: boolean;
-  compactCards: boolean;
-}
-
-const SETTINGS_STORAGE_KEY = "hikarilab_ui_settings";
-
-function loadUiSettings(): UiSettings {
-  try {
-    const raw = localStorage.getItem(SETTINGS_STORAGE_KEY);
-    if (raw) {
-      const parsed = JSON.parse(raw) as Partial<UiSettings>;
-      return {
-        showPendingBadges: parsed.showPendingBadges ?? true,
-        compactCards: parsed.compactCards ?? false,
-      };
-    }
-  } catch {
-    // Ignore
-  }
-  return { showPendingBadges: true, compactCards: false };
-}
+import type { OrganizationJoinRequestEntity } from "../types/organization";
 
 type FilterTab = "all" | "managed" | "joined";
+type RequestsSubTab = "pending" | "sent";
 type SortOption = "name" | "members" | "joined_at";
 
 const THEME_COLORS: Array<NonNullable<OrganizationItemDTO["theme_color"]>> = [
@@ -108,6 +103,18 @@ function getThemeForOrg(
   return THEME_COLORS[Math.abs(orgId) % THEME_COLORS.length];
 }
 
+const VALID_ORG_TABS = new Set<OrganizationDetailTab>([
+  "overview",
+  "labs",
+  "bookings",
+  "equipments",
+  "borrows",
+  "members",
+  "requests",
+  "invites",
+  "settings",
+]);
+
 const ORG_TAB_LABELS: Record<OrganizationDetailTab, string> = {
   overview: "Tổng quan",
   labs: "Phòng thí nghiệm",
@@ -120,15 +127,101 @@ const ORG_TAB_LABELS: Record<OrganizationDetailTab, string> = {
   settings: "Cài đặt",
 };
 
+const ACTIVE_BORROW_STATUSES: EquipmentBorrowStatus[] = [
+  "PENDING",
+  "APPROVED",
+  "HANDED_OVER",
+  "OVERDUE",
+];
+
+const ACTIVE_BOOKING_STATUSES: LaboratoryBookingStatus[] = [
+  "PENDING",
+  "APPROVED",
+  "IN_USE",
+];
+
+const EMPTY_SUMMARY: PersonalWorkspaceSummaryResponse = {
+  joined_orgs_count: 0,
+  managed_orgs_count: 0,
+  member_orgs_count: 0,
+  pending_join_requests_count: 0,
+  pending_invites_count: 0,
+  active_borrows_count: 0,
+  overdue_borrows_count: 0,
+  total_borrows_count: 0,
+  active_bookings_count: 0,
+  total_bookings_count: 0,
+};
+
+function mapJoinedMembershipToOrgItem(
+  m: OrganizationUserResponse
+): OrganizationItemDTO {
+  return {
+    id: m.organization_id,
+    name: m.organization_name || `Tổ chức #${m.organization_id}`,
+    description: m.organization_description || "",
+    code: m.organization_code || "LAB",
+    privacy: m.organization_privacy || "PRIVATE",
+    creator_user_id: m.organization_creator_id || 0,
+    created_at: m.organization_created_at || m.joined_at,
+    user_role: m.role,
+    user_joined_at: m.joined_at,
+    creator_display_name:
+      m.organization_creator_display_name || "Chủ nhiệm phòng",
+    creator_email: "",
+    creator_avatar_url: m.organization_creator_avatar_url || "",
+    members_count: m.member_count ?? 1,
+    pending_requests_count: m.pending_join_request_count ?? 0,
+    theme_color: getThemeForOrg(m.organization_id),
+    is_pinned: false,
+  };
+}
+
+function mapJoinRequestEntity(
+  r: JoinRequestResponse
+): OrganizationJoinRequestEntity {
+  return {
+    id: r.id,
+    organization_id: r.organization_id,
+    creator_user_id: r.creator_user_id,
+    status: r.status,
+    message: r.message,
+    created_at: r.created_at,
+    creator_user_name:
+      r.creator_display_name ||
+      r.creator_username ||
+      `Người dùng #${r.creator_user_id}`,
+    creator_user_email: r.creator_email || "Chưa có email",
+    actor_user_id: r.actor_user_id,
+    actor_username: r.actor_username,
+    actor_display_name: r.actor_display_name,
+    acted_at: r.acted_at,
+    reject_reason: r.reject_reason,
+  };
+}
+
 export function HomePage() {
   const { user, signout } = useAuth();
-  const { isDark, setTheme, toggleTheme } = useTheme();
+  const { isDark, toggleTheme } = useTheme();
   const navigate = useNavigate();
   const location = useLocation();
   const { id, tab } = useParams<{ id?: string; tab?: string }>();
 
-  // Route-derived active states
-  const selectedOrgId = id ? Number(id) : null;
+  const isValidOrgId = useMemo(() => {
+    if (id === undefined) return true;
+    return /^\d+$/.test(id) && Number.isSafeInteger(Number(id)) && Number(id) > 0;
+  }, [id]);
+  const selectedOrgId = useMemo(() => {
+    if (!id || !isValidOrgId) return null;
+    return Number(id);
+  }, [id, isValidOrgId]);
+  const isInvalidOrgRoute = Boolean(id && !isValidOrgId);
+  const isInvalidOrgTab = Boolean(
+    id &&
+      isValidOrgId &&
+      tab !== undefined &&
+      !VALID_ORG_TABS.has(tab as OrganizationDetailTab)
+  );
   const activeView:
     | "all"
     | "requests"
@@ -158,50 +251,148 @@ export function HomePage() {
     return "overview";
   }, [tab]);
 
-  // Core API State
-  const [organizations, setOrganizations] = useState<OrganizationItemDTO[]>([]);
-  const [directOrg, setDirectOrg] = useState<OrganizationItemDTO | null>(null);
+  // Personal summary counts (exact server totals)
+  const [personalSummary, setPersonalSummary] =
+    useState<PersonalWorkspaceSummaryResponse>(EMPTY_SUMMARY);
+  const [sidebarOrgs, setSidebarOrgs] = useState<OrganizationItemDTO[]>([]);
+  const [directOrgLookup, setDirectOrgLookup] = useState<{
+    orgId: number;
+    org: OrganizationItemDTO | null;
+    status: "found" | "forbidden" | "not_found" | "error";
+    message?: string;
+    orgName?: string;
+  } | null>(null);
+  const [directOrgRetry, setDirectOrgRetry] = useState(0);
   const [orgCounts, setOrgCounts] = useState<OrgNavCounts>({});
-  const [joinRequests, setJoinRequests] = useState<
-    OrganizationJoinRequestEntity[]
-  >([]);
-  const [mySentJoinRequests, setMySentJoinRequests] = useState<
-    JoinRequestResponse[]
-  >([]);
-  const [cancellingJoinReqId, setCancellingJoinReqId] = useState<number | null>(
-    null
+  const [pinnedOrgIds, setPinnedOrgIds] = useState<Set<number>>(
+    loadPinnedOrgIds
   );
-  const [myInvites, setMyInvites] = useState<OrganizationInviteResponse[]>([]);
-  const [myBorrows, setMyBorrows] = useState<EquipmentBorrowResponse[]>([]);
-  const [myBookings, setMyBookings] = useState<LaboratoryBookingResponse[]>([]);
-  const [uiSettings, setUiSettings] = useState<UiSettings>(loadUiSettings);
-  const [isLoading, setIsLoading] = useState(true);
+  const { settings: uiSettings } = useSystemSettings();
+  const initialSettings = getSystemSettings();
 
-  // Filters & Layout
+  // Main org directory (server paginated)
+  const [orgsPage, setOrgsPage] = useState<Page<OrganizationItemDTO>>(() =>
+    createEmptyPage(initialSettings.defaultPageSize)
+  );
+  const [orgsPageIndex, setOrgsPageIndex] = useState(0);
+  const [orgsPageSize, setOrgsPageSize] = useState<number>(
+    initialSettings.defaultPageSize
+  );
+  const [loadingOrgs, setLoadingOrgs] = useState(true);
   const [searchQuery, setSearchQuery] = useState("");
-  const [filterTab, setFilterTab] = useState<FilterTab>("all");
+  const debouncedSearchQuery = useDebouncedValue(searchQuery, 300);
+  const [filterTab, setFilterTab] = useState<FilterTab>(
+    initialSettings.defaultOrgFilter
+  );
   const [privacyFilter, setPrivacyFilter] = useState<
     OrganizationPrivacy | "ALL"
   >("ALL");
-  const [sortBy, setSortBy] = useState<SortOption>("name");
+  const [sortBy, setSortBy] = useState<SortOption>(
+    initialSettings.defaultOrgSort
+  );
+
+  // Right-rail active previews (4 items each)
+  const [previewBookings, setPreviewBookings] = useState<
+    LaboratoryBookingResponse[]
+  >([]);
+  const [previewBorrows, setPreviewBorrows] = useState<
+    EquipmentBorrowResponse[]
+  >([]);
+
+  // /requests view (server paginated - both lists)
+  const [requestsSubTab, setRequestsSubTab] =
+    useState<RequestsSubTab>("pending");
+  const [managedRequestsPage, setManagedRequestsPage] = useState<
+    Page<JoinRequestResponse>
+  >(() => createEmptyPage(initialSettings.defaultPageSize));
+  const [managedReqPageIndex, setManagedReqPageIndex] = useState(0);
+  const [managedReqPageSize, setManagedReqPageSize] = useState<number>(
+    initialSettings.defaultPageSize
+  );
+  const [loadingManagedRequests, setLoadingManagedRequests] = useState(false);
+  const [rejectRequestTarget, setRejectRequestTarget] =
+    useState<JoinRequestResponse | null>(null);
+  const [rejectingJoinReqId, setRejectingJoinReqId] = useState<number | null>(
+    null
+  );
+
+  const [myRequestsPage, setMyRequestsPage] = useState<
+    Page<JoinRequestResponse>
+  >(() => createEmptyPage(initialSettings.defaultPageSize));
+  const [myReqPageIndex, setMyReqPageIndex] = useState(0);
+  const [myReqPageSize, setMyReqPageSize] = useState<number>(
+    initialSettings.defaultPageSize
+  );
+  const [loadingMyRequests, setLoadingMyRequests] = useState(false);
+  const [cancellingJoinReqId, setCancellingJoinReqId] = useState<number | null>(
+    null
+  );
+  const [confirmCancelJoinReq, setConfirmCancelJoinReq] =
+    useState<JoinRequestResponse | null>(null);
+  const [confirmLogoutOpen, setConfirmLogoutOpen] = useState(false);
+  const [isLoggingOut, setIsLoggingOut] = useState(false);
+
+  // /invites view (server paginated)
+  const [myInvitesPage, setMyInvitesPage] = useState<
+    Page<OrganizationInviteResponse>
+  >(() => createEmptyPage(initialSettings.defaultPageSize));
+  const [myInvitesPageIndex, setMyInvitesPageIndex] = useState(0);
+  const [myInvitesPageSize, setMyInvitesPageSize] = useState<number>(
+    initialSettings.defaultPageSize
+  );
+  const [myInvitesStatusFilter, setMyInvitesStatusFilter] = useState<
+    InviteStatus | "ALL"
+  >("PENDING");
+  const [loadingMyInvites, setLoadingMyInvites] = useState(false);
+
+  // /borrows view (server paginated)
+  const [myBorrowsPage, setMyBorrowsPage] = useState<
+    Page<EquipmentBorrowResponse>
+  >(() => createEmptyPage(initialSettings.defaultPageSize));
+  const [myBorrowsPageIndex, setMyBorrowsPageIndex] = useState(0);
+  const [myBorrowsPageSize, setMyBorrowsPageSize] = useState<number>(
+    initialSettings.defaultPageSize
+  );
+  const [myBorrowsStatusFilter, setMyBorrowsStatusFilter] = useState<
+    EquipmentBorrowStatus | "ALL"
+  >("ALL");
+  const [myBorrowsSearch, setMyBorrowsSearch] = useState("");
+  const debouncedMyBorrowsSearch = useDebouncedValue(myBorrowsSearch, 300);
+  const [loadingMyBorrows, setLoadingMyBorrows] = useState(false);
+
+  // /bookings view (server paginated)
+  const [myBookingsPage, setMyBookingsPage] = useState<
+    Page<LaboratoryBookingResponse>
+  >(() => createEmptyPage(initialSettings.defaultPageSize));
+  const [myBookingsPageIndex, setMyBookingsPageIndex] = useState(0);
+  const [myBookingsPageSize, setMyBookingsPageSize] = useState<number>(
+    initialSettings.defaultPageSize
+  );
+  const [myBookingsStatusFilter, setMyBookingsStatusFilter] = useState<
+    LaboratoryBookingStatus | "ALL"
+  >("ALL");
+  const [myBookingsSearch, setMyBookingsSearch] = useState("");
+  const debouncedMyBookingsSearch = useDebouncedValue(myBookingsSearch, 300);
+  const [loadingMyBookings, setLoadingMyBookings] = useState(false);
+
+  // UI Settings & Layout
   const [orgLayout, setOrgLayout] = useState<"list" | "grid">(() =>
-    loadUiSettings().compactCards ? "grid" : "list"
+    initialSettings.compactCards ? "grid" : "list"
   );
   const [isSidebarOpen, setIsSidebarOpen] = useState(() =>
-    typeof window !== "undefined" ? window.innerWidth >= 1024 : true
+    typeof window !== "undefined"
+      ? window.innerWidth >= 1024 && initialSettings.sidebarDefaultOpen
+      : true
   );
 
-  // Global Command Palette & QR Scanner
+  // Global Command Palette & QR Scanner & Modals
   const [isCommandOpen, setIsCommandOpen] = useState(false);
   const [isQrScannerOpen, setIsQrScannerOpen] = useState(false);
-
-  // Modals & Feedback
   const [isCreateModalOpen, setIsCreateModalOpen] = useState(false);
   const [isJoinModalOpen, setIsJoinModalOpen] = useState(false);
   const [currentOrgForRequests, setCurrentOrgForRequests] =
     useState<OrganizationItemDTO | null>(null);
   const [isJoinRequestsModalOpen, setIsJoinRequestsModalOpen] = useState(false);
-
   const [currentOrgForEdit, setCurrentOrgForEdit] =
     useState<OrganizationItemDTO | null>(null);
   const [isEditModalOpen, setIsEditModalOpen] = useState(false);
@@ -210,19 +401,59 @@ export function HomePage() {
     message: string;
     type: ToastType;
   } | null>(null);
+  const toastTimerRef = useRef<number | null>(null);
 
   const showToast = useCallback(
     (message: string, type: ToastType = "success") => {
+      if (toastTimerRef.current !== null) {
+        window.clearTimeout(toastTimerRef.current);
+        toastTimerRef.current = null;
+      }
       setToast({ message, type });
-      setTimeout(() => {
-        setToast((prev) => (prev?.message === message ? null : prev));
-      }, 3800);
+      const durationSec = getSystemSettings().toastDurationSec;
+      if (durationSec > 0) {
+        toastTimerRef.current = window.setTimeout(() => {
+          toastTimerRef.current = null;
+          setToast(null);
+        }, durationSec * 1000);
+      }
     },
     []
   );
 
-  // Global Ctrl+K / Cmd+K shortcut for Command Palette
   useEffect(() => {
+    return () => {
+      if (toastTimerRef.current !== null) {
+        window.clearTimeout(toastTimerRef.current);
+      }
+    };
+  }, []);
+
+  useEffect(() => {
+    return subscribePinnedOrgIds(() => {
+      setPinnedOrgIds(loadPinnedOrgIds());
+    });
+  }, []);
+
+  useEffect(() => {
+    const onRemoteApplied = () => {
+      const next = getSystemSettings();
+      setOrgLayout(next.compactCards ? "grid" : "list");
+      setOrgsPageSize(next.defaultPageSize);
+      setSortBy(next.defaultOrgSort);
+      setFilterTab(next.defaultOrgFilter);
+    };
+    window.addEventListener(SETTINGS_REMOTE_APPLIED_EVENT, onRemoteApplied);
+    return () => {
+      window.removeEventListener(
+        SETTINGS_REMOTE_APPLIED_EVENT,
+        onRemoteApplied
+      );
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!uiSettings.enableCommandPaletteShortcut) return;
     const handleKeyDown = (e: KeyboardEvent) => {
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") {
         e.preventDefault();
@@ -231,289 +462,674 @@ export function HomePage() {
     };
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
-  }, []);
+  }, [uiSettings.enableCommandPaletteShortcut]);
 
   const handleLogout = async () => {
-    await signout();
-    navigate("/signin", { replace: true });
+    setIsLoggingOut(true);
+    try {
+      await signout();
+      navigate("/signin", { replace: true });
+    } finally {
+      setIsLoggingOut(false);
+    }
   };
 
-  /**
-   * Fetch joined organizations from enriched endpoint (1 request instead of 2N+1)
-   * and user's cross-org invites/borrows/bookings in parallel.
-   */
-  const mapJoinedMembershipToOrgItem = useCallback(
-    (m: import("../../organizations/types/OrganizationType").OrganizationUserResponse): OrganizationItemDTO => ({
-      id: m.organization_id,
-      name: m.organization_name || `Tổ chức #${m.organization_id}`,
-      description: m.organization_description || "",
-      code: m.organization_code || "LAB",
-      privacy: m.organization_privacy || "PRIVATE",
-      creator_user_id: m.organization_creator_id || 0,
-      created_at: m.organization_created_at || m.joined_at,
-      user_role: m.role,
-      user_joined_at: m.joined_at,
-      creator_display_name: m.organization_creator_display_name || "Chủ nhiệm phòng",
-      creator_email: "",
-      creator_avatar_url: m.organization_creator_avatar_url || "",
-      members_count: m.member_count ?? 1,
-      pending_requests_count: m.pending_join_request_count ?? 0,
-      theme_color: getThemeForOrg(m.organization_id),
-      is_pinned: false,
-    }),
+  // -------- Fetchers --------
+
+  const fetchPersonalSummary = useCallback(
+    async (options?: { forceRefresh?: boolean; signal?: AbortSignal }) => {
+      const { forceRefresh = false, signal } = options ?? {};
+      try {
+        const res = await fetchWithCache(
+          queryKeys.personalSummary(),
+          (s) => OrganizationUserApi.getPersonalWorkspaceSummary(s),
+          { staleTimeMs: STALE_TIMES.MY_LISTS, forceRefresh, signal }
+        );
+        if (!signal?.aborted && res.success && res.data) {
+          setPersonalSummary(res.data);
+        }
+      } catch {
+        // Ignore
+      }
+    },
     []
   );
 
-  const fetchHomeData = useCallback(
+  const fetchSidebarOrgs = useCallback(
     async (options?: { forceRefresh?: boolean; signal?: AbortSignal }) => {
       const { forceRefresh = false, signal } = options ?? {};
-
-      const [joinedRes, invitesRes, borrowsRes, bookingsRes] = await Promise.all([
-        fetchWithCache(
-          queryKeys.joinedOrgs(),
-          (s) => OrganizationUserApi.getJoinedOrganizations(s),
+      try {
+        const params = { page: 0, size: 50, sort_by: "name" as const };
+        const res = await fetchWithCache(
+          buildCacheKey(queryKeys.joinedOrgs(), params),
+          (s) => OrganizationUserApi.getJoinedOrganizations(params, s),
           { staleTimeMs: STALE_TIMES.JOINED_ORGS, forceRefresh, signal }
-        ),
+        );
+        if (!signal?.aborted && res.success && res.data) {
+          setSidebarOrgs(res.data.content.map(mapJoinedMembershipToOrgItem));
+        }
+      } catch {
+        // Ignore
+      }
+    },
+    []
+  );
+
+  const fetchOrganizationsDirectory = useCallback(
+    async (options?: { forceRefresh?: boolean; signal?: AbortSignal }) => {
+      const { forceRefresh = false, signal } = options ?? {};
+      const params = {
+        keyword: debouncedSearchQuery.trim() || undefined,
+        role_group: filterTab === "all" ? undefined : filterTab,
+        privacy: privacyFilter === "ALL" ? undefined : privacyFilter,
+        sort_by: sortBy,
+        page: orgsPageIndex,
+        size: orgsPageSize,
+      };
+      setLoadingOrgs(true);
+      try {
+        const res = await fetchWithCache(
+          buildCacheKey(queryKeys.joinedOrgs(), params),
+          (s) => OrganizationUserApi.getJoinedOrganizations(params, s),
+          { staleTimeMs: STALE_TIMES.JOINED_ORGS, forceRefresh, signal }
+        );
+        if (signal?.aborted) return;
+        if (res.success && res.data) {
+          const mapped = res.data.content.map(mapJoinedMembershipToOrgItem);
+          setOrgsPage({ ...res.data, content: mapped });
+          if (
+            mapped.length === 0 &&
+            orgsPageIndex > 0 &&
+            res.data.totalPages > 0
+          ) {
+            setOrgsPageIndex(res.data.totalPages - 1);
+          }
+        }
+      } catch (err: unknown) {
+        if (isAbortError(err) || signal?.aborted) return;
+        showToast(
+          err instanceof Error
+            ? err.message
+            : "Không thể tải dữ liệu tổ chức.",
+          "error"
+        );
+      } finally {
+        if (!signal?.aborted) setLoadingOrgs(false);
+      }
+    },
+    [
+      debouncedSearchQuery,
+      filterTab,
+      privacyFilter,
+      sortBy,
+      orgsPageIndex,
+      orgsPageSize,
+      showToast,
+    ]
+  );
+
+  const fetchDashboardPreviews = useCallback(
+    async (options?: { forceRefresh?: boolean; signal?: AbortSignal }) => {
+      const { forceRefresh = false, signal } = options ?? {};
+      const bookingParams = {
+        statuses: ACTIVE_BOOKING_STATUSES,
+        page: 0,
+        size: 4,
+      };
+      const borrowParams = {
+        statuses: ACTIVE_BORROW_STATUSES,
+        page: 0,
+        size: 4,
+      };
+      const [bookingsRes, borrowsRes] = await Promise.all([
         fetchWithCache(
-          queryKeys.myInvites(),
-          (s) => OrganizationInviteApi.getMyInvites(undefined, s),
+          buildCacheKey(queryKeys.myBookings(), bookingParams),
+          (s) => LaboratoryBookingApi.getMyBookingsAcrossOrgs(bookingParams, s),
           { staleTimeMs: STALE_TIMES.MY_LISTS, forceRefresh, signal }
         ).catch(() => null),
         fetchWithCache(
-          queryKeys.myBorrows(),
-          (s) => EquipmentBorrowApi.getMyBorrowsAcrossOrgs(undefined, s),
-          { staleTimeMs: STALE_TIMES.MY_LISTS, forceRefresh, signal }
-        ).catch(() => null),
-        fetchWithCache(
-          queryKeys.myBookings(),
-          (s) => LaboratoryBookingApi.getMyBookingsAcrossOrgs(undefined, s),
+          buildCacheKey(queryKeys.myBorrows(), borrowParams),
+          (s) => EquipmentBorrowApi.getMyBorrowsAcrossOrgs(borrowParams, s),
           { staleTimeMs: STALE_TIMES.MY_LISTS, forceRefresh, signal }
         ).catch(() => null),
       ]);
-
-      const memberships =
-        joinedRes.success && joinedRes.data ? joinedRes.data : [];
-      const orgItems = memberships.map(mapJoinedMembershipToOrgItem);
-
-      return {
-        orgItems,
-        invitesData:
-          invitesRes?.success && invitesRes.data ? invitesRes.data : [],
-        myBorrowsData:
-          borrowsRes?.success && borrowsRes.data ? borrowsRes.data : [],
-        myBookingsData:
-          bookingsRes?.success && bookingsRes.data ? bookingsRes.data : [],
-      };
+      if (signal?.aborted) return;
+      if (bookingsRes?.success && bookingsRes.data) {
+        setPreviewBookings(bookingsRes.data.content);
+      }
+      if (borrowsRes?.success && borrowsRes.data) {
+        setPreviewBorrows(borrowsRes.data.content);
+      }
     },
-    [mapJoinedMembershipToOrgItem]
+    []
+  );
+
+  const fetchManagedRequests = useCallback(
+    async (options?: { forceRefresh?: boolean; signal?: AbortSignal }) => {
+      const { forceRefresh = false, signal } = options ?? {};
+      const params = {
+        status: "PENDING" as const,
+        page: managedReqPageIndex,
+        size: managedReqPageSize,
+      };
+      setLoadingManagedRequests(true);
+      try {
+        const res = await fetchWithCache(
+          buildCacheKey(queryKeys.managedJoinRequests(), params),
+          (s) => OrganizationJoinRequestApi.getManagedJoinRequests(params, s),
+          { staleTimeMs: STALE_TIMES.ORG_REQUESTS, forceRefresh, signal }
+        );
+        if (!signal?.aborted && res.success && res.data) {
+          setManagedRequestsPage(res.data);
+          if (
+            res.data.content.length === 0 &&
+            managedReqPageIndex > 0 &&
+            res.data.totalPages > 0
+          ) {
+            setManagedReqPageIndex(res.data.totalPages - 1);
+          }
+        }
+      } catch {
+        // Ignore
+      } finally {
+        if (!signal?.aborted) setLoadingManagedRequests(false);
+      }
+    },
+    [managedReqPageIndex, managedReqPageSize]
+  );
+
+  const fetchMyRequests = useCallback(
+    async (options?: { forceRefresh?: boolean; signal?: AbortSignal }) => {
+      const { forceRefresh = false, signal } = options ?? {};
+      const params = {
+        page: myReqPageIndex,
+        size: myReqPageSize,
+      };
+      setLoadingMyRequests(true);
+      try {
+        const res = await fetchWithCache(
+          buildCacheKey(queryKeys.myJoinRequests(), params),
+          (s) => OrganizationJoinRequestApi.getMyJoinRequests(params, s),
+          { staleTimeMs: STALE_TIMES.MY_LISTS, forceRefresh, signal }
+        );
+        if (!signal?.aborted && res.success && res.data) {
+          setMyRequestsPage(res.data);
+          if (
+            res.data.content.length === 0 &&
+            myReqPageIndex > 0 &&
+            res.data.totalPages > 0
+          ) {
+            setMyReqPageIndex(res.data.totalPages - 1);
+          }
+        }
+      } catch {
+        // Ignore
+      } finally {
+        if (!signal?.aborted) setLoadingMyRequests(false);
+      }
+    },
+    [myReqPageIndex, myReqPageSize]
+  );
+
+  const fetchMyInvites = useCallback(
+    async (options?: { forceRefresh?: boolean; signal?: AbortSignal }) => {
+      const { forceRefresh = false, signal } = options ?? {};
+      const params = {
+        status:
+          myInvitesStatusFilter === "ALL" ? undefined : myInvitesStatusFilter,
+        page: myInvitesPageIndex,
+        size: myInvitesPageSize,
+      };
+      setLoadingMyInvites(true);
+      try {
+        const res = await fetchWithCache(
+          buildCacheKey(queryKeys.myInvites(), params),
+          (s) => OrganizationInviteApi.getMyInvites(params, s),
+          { staleTimeMs: STALE_TIMES.MY_LISTS, forceRefresh, signal }
+        );
+        if (!signal?.aborted && res.success && res.data) {
+          setMyInvitesPage(res.data);
+          if (
+            res.data.content.length === 0 &&
+            myInvitesPageIndex > 0 &&
+            res.data.totalPages > 0
+          ) {
+            setMyInvitesPageIndex(res.data.totalPages - 1);
+          }
+        }
+      } catch {
+        // Ignore
+      } finally {
+        if (!signal?.aborted) setLoadingMyInvites(false);
+      }
+    },
+    [myInvitesStatusFilter, myInvitesPageIndex, myInvitesPageSize]
+  );
+
+  const fetchMyBorrows = useCallback(
+    async (options?: { forceRefresh?: boolean; signal?: AbortSignal }) => {
+      const { forceRefresh = false, signal } = options ?? {};
+      const params = {
+        status:
+          myBorrowsStatusFilter === "ALL" ? undefined : myBorrowsStatusFilter,
+        keyword: debouncedMyBorrowsSearch.trim() || undefined,
+        page: myBorrowsPageIndex,
+        size: myBorrowsPageSize,
+      };
+      setLoadingMyBorrows(true);
+      try {
+        const res = await fetchWithCache(
+          buildCacheKey(queryKeys.myBorrows(), params),
+          (s) => EquipmentBorrowApi.getMyBorrowsAcrossOrgs(params, s),
+          { staleTimeMs: STALE_TIMES.MY_LISTS, forceRefresh, signal }
+        );
+        if (!signal?.aborted && res.success && res.data) {
+          setMyBorrowsPage(res.data);
+          if (
+            res.data.content.length === 0 &&
+            myBorrowsPageIndex > 0 &&
+            res.data.totalPages > 0
+          ) {
+            setMyBorrowsPageIndex(res.data.totalPages - 1);
+          }
+        }
+      } catch {
+        // Ignore
+      } finally {
+        if (!signal?.aborted) setLoadingMyBorrows(false);
+      }
+    },
+    [
+      myBorrowsStatusFilter,
+      debouncedMyBorrowsSearch,
+      myBorrowsPageIndex,
+      myBorrowsPageSize,
+    ]
+  );
+
+  const fetchMyBookings = useCallback(
+    async (options?: { forceRefresh?: boolean; signal?: AbortSignal }) => {
+      const { forceRefresh = false, signal } = options ?? {};
+      const params = {
+        status:
+          myBookingsStatusFilter === "ALL" ? undefined : myBookingsStatusFilter,
+        keyword: debouncedMyBookingsSearch.trim() || undefined,
+        page: myBookingsPageIndex,
+        size: myBookingsPageSize,
+      };
+      setLoadingMyBookings(true);
+      try {
+        const res = await fetchWithCache(
+          buildCacheKey(queryKeys.myBookings(), params),
+          (s) => LaboratoryBookingApi.getMyBookingsAcrossOrgs(params, s),
+          { staleTimeMs: STALE_TIMES.MY_LISTS, forceRefresh, signal }
+        );
+        if (!signal?.aborted && res.success && res.data) {
+          setMyBookingsPage(res.data);
+          if (
+            res.data.content.length === 0 &&
+            myBookingsPageIndex > 0 &&
+            res.data.totalPages > 0
+          ) {
+            setMyBookingsPageIndex(res.data.totalPages - 1);
+          }
+        }
+      } catch {
+        // Ignore
+      } finally {
+        if (!signal?.aborted) setLoadingMyBookings(false);
+      }
+    },
+    [
+      myBookingsStatusFilter,
+      debouncedMyBookingsSearch,
+      myBookingsPageIndex,
+      myBookingsPageSize,
+    ]
   );
 
   const refreshOrganizations = useCallback(async () => {
-    invalidateQueryCache(queryKeys.joinedOrgs());
-    const joinedRes = await fetchWithCache(
-      queryKeys.joinedOrgs(),
-      (s) => OrganizationUserApi.getJoinedOrganizations(s),
-      { staleTimeMs: STALE_TIMES.JOINED_ORGS, forceRefresh: true }
-    );
-    const memberships =
-      joinedRes.success && joinedRes.data ? joinedRes.data : [];
-    setOrganizations(memberships.map(mapJoinedMembershipToOrgItem));
-  }, [mapJoinedMembershipToOrgItem]);
-
-  const refreshMyInvites = useCallback(async () => {
-    invalidateQueryCache(queryKeys.myInvites());
-    const res = await fetchWithCache(
-      queryKeys.myInvites(),
-      (s) => OrganizationInviteApi.getMyInvites(undefined, s),
-      { staleTimeMs: STALE_TIMES.MY_LISTS, forceRefresh: true }
-    );
-    if (res.success && res.data) {
-      setMyInvites(res.data);
-    }
-  }, []);
-
-  const refreshMyBorrows = useCallback(async () => {
-    invalidateQueryCache(queryKeys.myBorrows());
-    const res = await fetchWithCache(
-      queryKeys.myBorrows(),
-      (s) => EquipmentBorrowApi.getMyBorrowsAcrossOrgs(undefined, s),
-      { staleTimeMs: STALE_TIMES.MY_LISTS, forceRefresh: true }
-    );
-    if (res.success && res.data) {
-      setMyBorrows(res.data);
-    }
-  }, []);
-
-  const refreshMyBookings = useCallback(async () => {
-    invalidateQueryCache(queryKeys.myBookings());
-    const res = await fetchWithCache(
-      queryKeys.myBookings(),
-      (s) => LaboratoryBookingApi.getMyBookingsAcrossOrgs(undefined, s),
-      { staleTimeMs: STALE_TIMES.MY_LISTS, forceRefresh: true }
-    );
-    if (res.success && res.data) {
-      setMyBookings(res.data);
-    }
-  }, []);
-
-  const fetchRequestsData = useCallback(
-    async (
-      orgList: OrganizationItemDTO[],
-      options?: { forceRefresh?: boolean; signal?: AbortSignal }
-    ) => {
-      const { forceRefresh = false, signal } = options ?? {};
-      const managedOrgs = orgList.filter((org) =>
-        canManageOrganization(org.user_role)
-      );
-
-      const [sentRes, ...orgReqResults] = await Promise.all([
-        fetchWithCache(
-          queryKeys.myJoinRequests(),
-          (s) => OrganizationJoinRequestApi.getMyJoinRequests(undefined, s),
-          { staleTimeMs: STALE_TIMES.MY_LISTS, forceRefresh, signal }
-        ).catch(() => null),
-        ...managedOrgs.map((org) =>
-          fetchWithCache(
-            queryKeys.orgRequests(org.id),
-            (s) => OrganizationJoinRequestApi.getByOrganization(org.id, undefined, s),
-            { staleTimeMs: STALE_TIMES.ORG_REQUESTS, forceRefresh, signal }
-          ).catch(() => null)
-        ),
-      ]);
-
-      const allRequests: OrganizationJoinRequestEntity[] = [];
-      orgReqResults.forEach((reqRes) => {
-        if (reqRes?.success && reqRes.data) {
-          reqRes.data.forEach((r) => {
-            allRequests.push({
-              id: r.id,
-              organization_id: r.organization_id,
-              creator_user_id: r.creator_user_id,
-              status: r.status,
-              message: r.message,
-              created_at: r.created_at,
-              creator_user_name:
-                r.creator_display_name ||
-                r.creator_username ||
-                `Người dùng #${r.creator_user_id}`,
-              creator_user_email: r.creator_email || "Chưa có email",
-              actor_user_id: r.actor_user_id,
-              actor_username: r.actor_username,
-              actor_display_name: r.actor_display_name,
-              acted_at: r.acted_at,
-              reject_reason: r.reject_reason,
-            });
-          });
-        }
-      });
-
-      return {
-        allRequests,
-        sentRequestsData:
-          sentRes?.success && sentRes.data ? sentRes.data : [],
-      };
-    },
-    []
-  );
+    invalidateQueryKeys([queryKeys.joinedOrgs(), queryKeys.personalSummary()]);
+    await Promise.all([
+      fetchSidebarOrgs({ forceRefresh: true }),
+      fetchOrganizationsDirectory({ forceRefresh: true }),
+      fetchPersonalSummary({ forceRefresh: true }),
+    ]);
+  }, [fetchSidebarOrgs, fetchOrganizationsDirectory, fetchPersonalSummary]);
 
   const loadData = useCallback(async () => {
-    setIsLoading(true);
     invalidateQueryKeys([
       queryKeys.joinedOrgs(),
+      queryKeys.personalSummary(),
       queryKeys.myInvites(),
       queryKeys.myBorrows(),
       queryKeys.myBookings(),
     ]);
-    try {
-      const {
-        orgItems,
-        invitesData,
-        myBorrowsData,
-        myBookingsData,
-      } = await fetchHomeData({ forceRefresh: true });
-      setOrganizations(orgItems);
-      setMyInvites(invitesData);
-      setMyBorrows(myBorrowsData);
-      setMyBookings(myBookingsData);
-    } catch (err: unknown) {
-      const msg =
-        err instanceof Error ? err.message : "Không thể tải dữ liệu tổ chức.";
-      showToast(msg, "error");
-    } finally {
-      setIsLoading(false);
-    }
-  }, [fetchHomeData, showToast]);
+    await Promise.all([
+      fetchSidebarOrgs({ forceRefresh: true }),
+      fetchOrganizationsDirectory({ forceRefresh: true }),
+      fetchPersonalSummary({ forceRefresh: true }),
+      fetchDashboardPreviews({ forceRefresh: true }),
+    ]);
+  }, [
+    fetchSidebarOrgs,
+    fetchOrganizationsDirectory,
+    fetchPersonalSummary,
+    fetchDashboardPreviews,
+  ]);
 
+  // Initial lightweight load: personal summary + sidebar org list
   useEffect(() => {
     const controller = new AbortController();
-    fetchHomeData({ signal: controller.signal })
-      .then(
-        ({
-          orgItems,
-          invitesData,
-          myBorrowsData,
-          myBookingsData,
-        }) => {
-          if (controller.signal.aborted) return;
-          setOrganizations(orgItems);
-          setMyInvites(invitesData);
-          setMyBorrows(myBorrowsData);
-          setMyBookings(myBookingsData);
-        }
-      )
-      .catch((err: unknown) => {
-        if (isAbortError(err) || controller.signal.aborted) return;
-        const msg =
-          err instanceof Error
-            ? err.message
-            : "Không thể tải dữ liệu tổ chức.";
-        showToast(msg, "error");
-      })
-      .finally(() => {
-        if (!controller.signal.aborted) setIsLoading(false);
-      });
+    Promise.resolve().then(() => {
+      if (controller.signal.aborted) return;
+      void fetchPersonalSummary({ signal: controller.signal });
+      void fetchSidebarOrgs({ signal: controller.signal });
+    });
+    return () => controller.abort();
+  }, [fetchPersonalSummary, fetchSidebarOrgs]);
 
+  // Load main org directory when on "/"
+  useEffect(() => {
+    if (selectedOrgId !== null || activeView !== "all") return;
+    const controller = new AbortController();
+    Promise.resolve().then(() => {
+      if (controller.signal.aborted) return;
+      void fetchOrganizationsDirectory({ signal: controller.signal });
+    });
+    return () => controller.abort();
+  }, [selectedOrgId, activeView, fetchOrganizationsDirectory]);
+
+  // Load dashboard active previews when on "/"
+  useEffect(() => {
+    if (selectedOrgId !== null || activeView !== "all") return;
+    const controller = new AbortController();
+    Promise.resolve().then(() => {
+      if (controller.signal.aborted) return;
+      void fetchDashboardPreviews({ signal: controller.signal });
+    });
+    const timer =
+      uiSettings.dataRefreshIntervalSec > 0
+        ? window.setInterval(() => {
+            if (
+              uiSettings.pausePollingWhenHidden &&
+              document.visibilityState === "hidden"
+            ) {
+              return;
+            }
+            void fetchDashboardPreviews({
+              forceRefresh: true,
+              signal: controller.signal,
+            });
+            void fetchPersonalSummary({
+              forceRefresh: true,
+              signal: controller.signal,
+            });
+          }, uiSettings.dataRefreshIntervalSec * 1000)
+        : null;
     return () => {
       controller.abort();
+      if (timer !== null) clearInterval(timer);
     };
-  }, [fetchHomeData, showToast]);
+  }, [
+    selectedOrgId,
+    activeView,
+    fetchDashboardPreviews,
+    fetchPersonalSummary,
+    uiSettings.dataRefreshIntervalSec,
+    uiSettings.pausePollingWhenHidden,
+  ]);
 
+  // Load /requests lists when entering /requests
   useEffect(() => {
-    if (selectedOrgId || !["all", "bookings", "borrows"].includes(activeView)) return;
+    if (activeView !== "requests") return;
     const controller = new AbortController();
-    const refresh = () => {
-      void fetchHomeData({ signal: controller.signal }).then(data => {
-        if (controller.signal.aborted) return;
-        setMyBookings(data.myBookingsData);
-        setMyBorrows(data.myBorrowsData);
-      }).catch(() => undefined);
-    };
-    refresh();
-    const timer = window.setInterval(refresh, 60000);
-    return () => { controller.abort(); clearInterval(timer); };
-  }, [selectedOrgId, activeView, fetchHomeData]);
+    Promise.resolve().then(() => {
+      if (controller.signal.aborted) return;
+      void fetchManagedRequests({ signal: controller.signal });
+      void fetchMyRequests({ signal: controller.signal });
+    });
+    return () => controller.abort();
+  }, [activeView, fetchManagedRequests, fetchMyRequests]);
 
-  // Lazy-load join requests only when user enters the /requests view
+  // Load /invites list when entering /invites
   useEffect(() => {
-    if (activeView !== "requests" || isLoading) {
+    if (activeView !== "invites") return;
+    const controller = new AbortController();
+    Promise.resolve().then(() => {
+      if (controller.signal.aborted) return;
+      void fetchMyInvites({ signal: controller.signal });
+    });
+    return () => controller.abort();
+  }, [activeView, fetchMyInvites]);
+
+  // Load /borrows list when entering /borrows
+  useEffect(() => {
+    if (activeView !== "borrows") return;
+    const controller = new AbortController();
+    Promise.resolve().then(() => {
+      if (controller.signal.aborted) return;
+      void fetchMyBorrows({ signal: controller.signal });
+    });
+    const timer =
+      uiSettings.dataRefreshIntervalSec > 0
+        ? window.setInterval(() => {
+            if (
+              uiSettings.pausePollingWhenHidden &&
+              document.visibilityState === "hidden"
+            ) {
+              return;
+            }
+            void fetchMyBorrows({
+              forceRefresh: true,
+              signal: controller.signal,
+            });
+          }, uiSettings.dataRefreshIntervalSec * 1000)
+        : null;
+    return () => {
+      controller.abort();
+      if (timer !== null) clearInterval(timer);
+    };
+  }, [
+    activeView,
+    fetchMyBorrows,
+    uiSettings.dataRefreshIntervalSec,
+    uiSettings.pausePollingWhenHidden,
+  ]);
+
+  // Load /bookings list when entering /bookings
+  useEffect(() => {
+    if (activeView !== "bookings") return;
+    const controller = new AbortController();
+    Promise.resolve().then(() => {
+      if (controller.signal.aborted) return;
+      void fetchMyBookings({ signal: controller.signal });
+    });
+    const timer =
+      uiSettings.dataRefreshIntervalSec > 0
+        ? window.setInterval(() => {
+            if (
+              uiSettings.pausePollingWhenHidden &&
+              document.visibilityState === "hidden"
+            ) {
+              return;
+            }
+            void fetchMyBookings({
+              forceRefresh: true,
+              signal: controller.signal,
+            });
+          }, uiSettings.dataRefreshIntervalSec * 1000)
+        : null;
+    return () => {
+      controller.abort();
+      if (timer !== null) clearInterval(timer);
+    };
+  }, [
+    activeView,
+    fetchMyBookings,
+    uiSettings.dataRefreshIntervalSec,
+    uiSettings.pausePollingWhenHidden,
+  ]);
+
+  // Direct org lookup by URL without fetching full member list
+  useEffect(() => {
+    if (!selectedOrgId) {
       return;
     }
-    const controller = new AbortController();
-    fetchRequestsData(organizations, { signal: controller.signal })
-      .then(({ allRequests, sentRequestsData }) => {
-        if (controller.signal.aborted) return;
-        setJoinRequests(allRequests);
-        setMySentJoinRequests(sentRequestsData);
-      })
-      .catch(() => {
-        // Ignore aborts / single-call errors
-      });
-    return () => {
-      controller.abort();
-    };
-  }, [activeView, isLoading, organizations, fetchRequestsData]);
+    const found =
+      orgsPage.content.find((o) => o.id === selectedOrgId) ||
+      sidebarOrgs.find((o) => o.id === selectedOrgId);
+    if (found) {
+      return;
+    }
 
-  // Handlers for organization actions
+    const controller = new AbortController();
+    Promise.all([
+      fetchWithCache(
+        queryKeys.orgDetail(selectedOrgId),
+        (s) => OrganizationApi.getById(selectedOrgId, s),
+        { staleTimeMs: STALE_TIMES.ORG_DETAIL, signal: controller.signal }
+      ),
+      fetchWithCache(
+        queryKeys.orgSummary(selectedOrgId),
+        (s) => OrganizationApi.getSummary(selectedOrgId, s),
+        { staleTimeMs: STALE_TIMES.ORG_SUMMARY, signal: controller.signal }
+      )
+        .then((data) => ({ ok: true as const, data }))
+        .catch((err: unknown) => ({ ok: false as const, err })),
+    ])
+      .then(([res, sumOutcome]) => {
+        if (controller.signal.aborted) return;
+        if (!res.success || !res.data) {
+          setDirectOrgLookup({
+            orgId: selectedOrgId,
+            org: null,
+            status: "not_found",
+            message: res.message,
+          });
+          return;
+        }
+
+        const orgData = res.data;
+        if (!sumOutcome.ok) {
+          if (isAbortError(sumOutcome.err)) return;
+          if (
+            sumOutcome.err instanceof HttpError &&
+            sumOutcome.err.status === 403
+          ) {
+            setDirectOrgLookup({
+              orgId: selectedOrgId,
+              org: null,
+              status: "forbidden",
+              orgName: orgData.name,
+              message:
+                "Bạn chưa là thành viên của tổ chức này nên không thể truy cập không gian làm việc bên trong.",
+            });
+            return;
+          }
+        }
+
+        const summaryData =
+          sumOutcome.ok && sumOutcome.data.success
+            ? sumOutcome.data.data
+            : null;
+        setDirectOrgLookup({
+          orgId: selectedOrgId,
+          status: "found",
+          org: {
+            id: orgData.id,
+            name: orgData.name,
+            description: orgData.description || "",
+            code: orgData.code,
+            privacy: orgData.privacy || "PRIVATE",
+            creator_user_id: orgData.creator_id || 0,
+            created_at: orgData.created_at,
+            user_role: (summaryData?.my_role as OrganizationRole) || "MEMBER",
+            user_joined_at:
+              summaryData?.my_joined_at || new Date().toISOString(),
+            creator_display_name:
+              orgData.creator?.display_name ||
+              orgData.creator?.username ||
+              "Chủ nhiệm phòng",
+            creator_email: orgData.creator?.email || "",
+            creator_avatar_url: orgData.creator?.avatar_url || "",
+            members_count: summaryData?.members_count ?? 1,
+            pending_requests_count: summaryData?.pending_requests_count ?? 0,
+            theme_color: getThemeForOrg(orgData.id),
+            is_pinned: false,
+          },
+        });
+      })
+      .catch((err: unknown) => {
+        if (isAbortError(err) || controller.signal.aborted) return;
+        if (err instanceof HttpError && err.status === 403) {
+          setDirectOrgLookup({
+            orgId: selectedOrgId,
+            org: null,
+            status: "forbidden",
+            message:
+              "Đây là tổ chức riêng tư và tài khoản của bạn chưa được cấp quyền truy cập.",
+          });
+          return;
+        }
+        if (err instanceof HttpError && err.status === 404) {
+          setDirectOrgLookup({
+            orgId: selectedOrgId,
+            org: null,
+            status: "not_found",
+          });
+          return;
+        }
+        setDirectOrgLookup({
+          orgId: selectedOrgId,
+          org: null,
+          status: "error",
+          message:
+            err instanceof Error
+              ? err.message
+              : "Không thể tải thông tin tổ chức.",
+        });
+      });
+
+    return () => controller.abort();
+  }, [selectedOrgId, orgsPage.content, sidebarOrgs, directOrgRetry]);
+
+  const currentLookup =
+    selectedOrgId !== null && directOrgLookup?.orgId === selectedOrgId
+      ? directOrgLookup
+      : null;
+
+  const isInLoadedOrgs =
+    selectedOrgId !== null &&
+    Boolean(
+      orgsPage.content.find((o) => o.id === selectedOrgId) ||
+        sidebarOrgs.find((o) => o.id === selectedOrgId)
+    );
+
+  const isDirectOrgLoading =
+    selectedOrgId !== null && !isInLoadedOrgs && currentLookup === null;
+
+  const accessedOrg = useMemo(() => {
+    if (!selectedOrgId) return null;
+    return (
+      orgsPage.content.find((o) => o.id === selectedOrgId) ||
+      sidebarOrgs.find((o) => o.id === selectedOrgId) ||
+      (currentLookup?.status === "found" ? currentLookup.org : null)
+    );
+  }, [orgsPage.content, sidebarOrgs, selectedOrgId, currentLookup]);
+
+  const displayedOrganizations = useMemo(() => {
+    return [...orgsPage.content]
+      .map((o) => ({ ...o, is_pinned: pinnedOrgIds.has(o.id) }))
+      .sort((a, b) => {
+        if (a.is_pinned && !b.is_pinned) return -1;
+        if (!a.is_pinned && b.is_pinned) return 1;
+        return 0;
+      });
+  }, [orgsPage.content, pinnedOrgIds]);
+
+  // -------- Actions --------
+
   const handleCreateOrg = async (
     newOrgData: Omit<OrganizationItemDTO, "id" | "code">
   ) => {
@@ -528,12 +1144,14 @@ export function HomePage() {
         showToast(
           `Đã tạo thành công tổ chức "${res.data.name}" [Mã: ${res.data.code}]!`
         );
+        setOrgsPageIndex(0);
         await refreshOrganizations();
       }
     } catch (err: unknown) {
-      const msg =
-        err instanceof Error ? err.message : "Tạo tổ chức thất bại.";
-      showToast(msg, "error");
+      showToast(
+        err instanceof Error ? err.message : "Tạo tổ chức thất bại.",
+        "error"
+      );
     }
   };
 
@@ -546,22 +1164,29 @@ export function HomePage() {
 
       if (res.success && res.data) {
         showToast(res.data.message || res.message);
-        invalidateQueryKeys([queryKeys.joinedOrgs(), queryKeys.myJoinRequests()]);
+        invalidateQueryKeys([
+          queryKeys.joinedOrgs(),
+          queryKeys.myJoinRequests(),
+          queryKeys.managedJoinRequests(),
+          queryKeys.personalSummary(),
+        ]);
         if (res.data.status === "JOINED") {
           await refreshOrganizations();
         } else if (activeView === "requests") {
-          const { allRequests, sentRequestsData } = await fetchRequestsData(
-            organizations,
-            { forceRefresh: true }
-          );
-          setJoinRequests(allRequests);
-          setMySentJoinRequests(sentRequestsData);
+          await Promise.all([
+            fetchManagedRequests({ forceRefresh: true }),
+            fetchMyRequests({ forceRefresh: true }),
+            fetchPersonalSummary({ forceRefresh: true }),
+          ]);
+        } else {
+          await fetchPersonalSummary({ forceRefresh: true });
         }
       }
     } catch (err: unknown) {
-      const msg =
-        err instanceof Error ? err.message : "Tham gia tổ chức thất bại.";
-      showToast(msg, "error");
+      showToast(
+        err instanceof Error ? err.message : "Tham gia tổ chức thất bại.",
+        "error"
+      );
     }
   };
 
@@ -575,11 +1200,13 @@ export function HomePage() {
   };
 
   const handleTogglePin = (orgId: number) => {
-    setOrganizations((prev) =>
-      prev.map((org) =>
-        org.id === orgId ? { ...org, is_pinned: !org.is_pinned } : org
-      )
-    );
+    setPinnedOrgIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(orgId)) next.delete(orgId);
+      else next.add(orgId);
+      savePinnedOrgIds(next);
+      return next;
+    });
   };
 
   const handleOpenRequestsModal = (org: OrganizationItemDTO) => {
@@ -604,26 +1231,30 @@ export function HomePage() {
           invalidateQueryKeys([
             queryKeys.orgPrefix(res.data.organization_id),
             queryKeys.joinedOrgs(),
+            queryKeys.managedJoinRequests(),
+            queryKeys.personalSummary(),
           ]);
         }
-        await refreshOrganizations();
-        if (activeView === "requests") {
-          const { allRequests, sentRequestsData } = await fetchRequestsData(
-            organizations,
-            { forceRefresh: true }
-          );
-          setJoinRequests(allRequests);
-          setMySentJoinRequests(sentRequestsData);
-        }
+        await Promise.all([
+          refreshOrganizations(),
+          activeView === "requests"
+            ? fetchManagedRequests({ forceRefresh: true })
+            : Promise.resolve(),
+        ]);
       }
     } catch (err: unknown) {
-      const msg =
-        err instanceof Error ? err.message : "Phê duyệt thất bại.";
-      showToast(msg, "error");
+      showToast(
+        err instanceof Error ? err.message : "Phê duyệt thất bại.",
+        "error"
+      );
     }
   };
 
-  const handleRejectRequest = async (requestId: number, reason: string) => {
+  const handleRejectRequest = async (
+    requestId: number,
+    reason: string
+  ): Promise<boolean> => {
+    setRejectingJoinReqId(requestId);
     try {
       const res = await OrganizationJoinRequestApi.reject(requestId, reason);
       if (res.success) {
@@ -632,22 +1263,52 @@ export function HomePage() {
           invalidateQueryKeys([
             queryKeys.orgPrefix(res.data.organization_id),
             queryKeys.joinedOrgs(),
+            queryKeys.managedJoinRequests(),
+            queryKeys.personalSummary(),
           ]);
         }
-        await refreshOrganizations();
-        if (activeView === "requests") {
-          const { allRequests, sentRequestsData } = await fetchRequestsData(
-            organizations,
-            { forceRefresh: true }
-          );
-          setJoinRequests(allRequests);
-          setMySentJoinRequests(sentRequestsData);
-        }
+        await Promise.all([
+          refreshOrganizations(),
+          activeView === "requests"
+            ? fetchManagedRequests({ forceRefresh: true })
+            : Promise.resolve(),
+        ]);
+        return true;
+      }
+      showToast(res.message || "Từ chối yêu cầu thất bại.", "error");
+      return false;
+    } catch (err: unknown) {
+      showToast(
+        err instanceof Error ? err.message : "Từ chối yêu cầu thất bại.",
+        "error"
+      );
+      return false;
+    } finally {
+      setRejectingJoinReqId(null);
+    }
+  };
+
+  const handleCancelMyJoinRequest = async (requestId: number) => {
+    setCancellingJoinReqId(requestId);
+    try {
+      const res = await OrganizationJoinRequestApi.cancel(requestId);
+      if (res.success) {
+        showToast("Đã hủy yêu cầu gia nhập tổ chức.", "info");
+        invalidateQueryKeys([
+          queryKeys.myJoinRequests(),
+          queryKeys.personalSummary(),
+        ]);
+        await fetchMyRequests({ forceRefresh: true });
+      } else {
+        showToast(res.message || "Hủy yêu cầu thất bại.", "error");
       }
     } catch (err: unknown) {
-      const msg =
-        err instanceof Error ? err.message : "Từ chối yêu cầu thất bại.";
-      showToast(msg, "error");
+      showToast(
+        err instanceof Error ? err.message : "Hủy yêu cầu thất bại.",
+        "error"
+      );
+    } finally {
+      setCancellingJoinReqId(null);
     }
   };
 
@@ -656,14 +1317,23 @@ export function HomePage() {
       const res = await OrganizationInviteApi.approve(inviteId);
       if (res.success) {
         showToast("Đã chấp nhận lời mời và gia nhập tổ chức thành công!");
-        await Promise.all([refreshOrganizations(), refreshMyInvites()]);
+        invalidateQueryKeys([
+          queryKeys.myInvites(),
+          queryKeys.joinedOrgs(),
+          queryKeys.personalSummary(),
+        ]);
+        await Promise.all([
+          refreshOrganizations(),
+          fetchMyInvites({ forceRefresh: true }),
+        ]);
       } else {
         showToast(res.message || "Chấp nhận lời mời thất bại.", "error");
       }
     } catch (err: unknown) {
-      const msg =
-        err instanceof Error ? err.message : "Chấp nhận lời mời thất bại.";
-      showToast(msg, "error");
+      showToast(
+        err instanceof Error ? err.message : "Chấp nhận lời mời thất bại.",
+        "error"
+      );
     }
   };
 
@@ -672,188 +1342,37 @@ export function HomePage() {
       const res = await OrganizationInviteApi.reject(inviteId);
       if (res.success) {
         showToast("Đã từ chối lời mời tham gia tổ chức.", "info");
-        await refreshMyInvites();
+        invalidateQueryKeys([
+          queryKeys.myInvites(),
+          queryKeys.personalSummary(),
+        ]);
+        await Promise.all([
+          fetchMyInvites({ forceRefresh: true }),
+          fetchPersonalSummary({ forceRefresh: true }),
+        ]);
       } else {
         showToast(res.message || "Từ chối lời mời thất bại.", "error");
       }
     } catch (err: unknown) {
-      const msg =
-        err instanceof Error ? err.message : "Từ chối lời mời thất bại.";
-      showToast(msg, "error");
+      showToast(
+        err instanceof Error ? err.message : "Từ chối lời mời thất bại.",
+        "error"
+      );
     }
   };
 
-  // If accessing a lab by URL directly that wasn't in organizations state yet, fetch it
-  useEffect(() => {
-    if (!selectedOrgId) {
-      return;
-    }
-
-    const found = organizations.find((o) => o.id === selectedOrgId);
-    if (found || isLoading) {
-      return;
-    }
-
-    const controller = new AbortController();
-    Promise.all([
-      fetchWithCache(
-        queryKeys.orgDetail(selectedOrgId),
-        (s) => OrganizationApi.getById(selectedOrgId, s),
-        { staleTimeMs: STALE_TIMES.ORG_DETAIL, signal: controller.signal }
-      ),
-      fetchWithCache(
-        queryKeys.orgMembers(selectedOrgId),
-        (s) => OrganizationUserApi.getMembers(selectedOrgId, s),
-        { staleTimeMs: STALE_TIMES.ORG_MEMBERS, signal: controller.signal }
-      ).catch(() => null),
-    ])
-      .then(([res, memRes]) => {
-        if (controller.signal.aborted) return;
-        if (res.success && res.data) {
-          const orgData = res.data;
-          let membersCount = 1;
-          let userRole: OrganizationRole = "MEMBER";
-          let userJoinedAt = new Date().toISOString();
-
-          if (memRes?.success && memRes.data) {
-            membersCount = memRes.data.length;
-            const myMem = memRes.data.find((m) => m.user_id === user?.id);
-            if (myMem) {
-              userRole = myMem.role;
-              userJoinedAt = myMem.joined_at;
-            }
-          }
-
-          setDirectOrg({
-            id: orgData.id,
-            name: orgData.name,
-            description: orgData.description || "",
-            code: orgData.code,
-            privacy: orgData.privacy || "PRIVATE",
-            creator_user_id: orgData.creator_id || 0,
-            created_at: orgData.created_at,
-            user_role: userRole,
-            user_joined_at: userJoinedAt,
-            creator_display_name:
-              orgData.creator?.display_name ||
-              orgData.creator?.username ||
-              "Chủ nhiệm phòng",
-            creator_email: orgData.creator?.email || "",
-            creator_avatar_url: orgData.creator?.avatar_url || "",
-            members_count: membersCount,
-            pending_requests_count: 0,
-            theme_color: getThemeForOrg(orgData.id),
-            is_pinned: false,
-          });
-        }
-      })
-      .catch(() => {
-        // Ignore
-      });
-
-    return () => {
-      controller.abort();
-    };
-  }, [selectedOrgId, organizations, isLoading, user?.id]);
-
-  const accessedOrg = useMemo(() => {
-    if (!selectedOrgId) return null;
-    return organizations.find((o) => o.id === selectedOrgId) || directOrg;
-  }, [organizations, selectedOrgId, directOrg]);
-
-  const filteredOrganizations = useMemo(() => {
-    return organizations
-      .filter((org) => {
-        if (filterTab === "managed" && !isManagerRole(org.user_role))
-          return false;
-        if (filterTab === "joined" && org.user_role !== "MEMBER") return false;
-        if (privacyFilter !== "ALL" && org.privacy !== privacyFilter)
-          return false;
-
-        if (searchQuery.trim()) {
-          const q = searchQuery.toLowerCase().trim();
-          const matchName = org.name.toLowerCase().includes(q);
-          const matchCode = org.code.toLowerCase().includes(q);
-          const matchDesc = org.description.toLowerCase().includes(q);
-          const matchCreator = (org.creator_display_name || "")
-            .toLowerCase()
-            .includes(q);
-          return matchName || matchCode || matchDesc || matchCreator;
-        }
-
-        return true;
-      })
-      .sort((a, b) => {
-        if (a.is_pinned && !b.is_pinned) return -1;
-        if (!a.is_pinned && b.is_pinned) return 1;
-
-        if (sortBy === "name") return a.name.localeCompare(b.name, "vi");
-        if (sortBy === "members") return b.members_count - a.members_count;
-        if (sortBy === "joined_at") {
-          return (
-            new Date(b.user_joined_at).getTime() -
-            new Date(a.user_joined_at).getTime()
-          );
-        }
-        return 0;
-      });
-  }, [organizations, filterTab, privacyFilter, searchQuery, sortBy]);
-
-  const managedCount = useMemo(
-    () => organizations.filter((o) => isManagerRole(o.user_role)).length,
-    [organizations]
-  );
-  const joinedCount = useMemo(
-    () => organizations.filter((o) => o.user_role === "MEMBER").length,
-    [organizations]
-  );
-
-  const totalPendingRequests = useMemo(() => {
-    if (!uiSettings.showPendingBadges) return 0;
-    return organizations
-      .filter((o) => canManageOrganization(o.user_role))
-      .reduce((sum, o) => sum + (o.pending_requests_count || 0), 0);
-  }, [organizations, uiSettings.showPendingBadges]);
-
-  const totalPendingInvites = useMemo(() => {
-    return myInvites.filter((inv) => inv.status === "PENDING").length;
-  }, [myInvites]);
-
-  const activeBorrowsList = useMemo(() => {
-    return myBorrows.filter(
-      (b) =>
-        b.status === "PENDING" ||
-        b.status === "APPROVED" ||
-        b.status === "HANDED_OVER" ||
-        b.status === "OVERDUE"
-    );
-  }, [myBorrows]);
-
-  const overdueBorrowsCount = useMemo(
-    () => myBorrows.filter((b) => b.status === "OVERDUE").length,
-    [myBorrows]
-  );
-
-  const activeBookingsList = useMemo(() => {
-    return myBookings.filter(
-      (b) =>
-        b.status === "PENDING" ||
-        b.status === "APPROVED" ||
-        b.status === "IN_USE"
-    );
-  }, [myBookings]);
-
-  const pendingJoinRequests = useMemo(
-    () => joinRequests.filter((r) => r.status === "PENDING"),
-    [joinRequests]
-  );
+  // Summary-derived counts
+  const totalPendingRequests = uiSettings.showPendingBadges
+    ? personalSummary.pending_join_requests_count
+    : 0;
+  const totalPendingInvites = personalSummary.pending_invites_count;
+  const overdueBorrowsCount = personalSummary.overdue_borrows_count;
 
   const breadcrumbs: BreadcrumbSegment[] = useMemo(() => {
     const root: BreadcrumbSegment = {
       label: "HikariLab",
       onClick: () => navigate("/"),
     };
-
     if (activeView === "requests") {
       return [root, { label: "Yêu cầu gia nhập" }];
     }
@@ -872,59 +1391,43 @@ export function HomePage() {
     if (activeView === "profile") {
       return [root, { label: "Hồ sơ cá nhân" }];
     }
-
+    if (isInvalidOrgRoute) {
+      return [root, { label: "Không tìm thấy trang" }];
+    }
+    if (selectedOrgId !== null && !accessedOrg && currentLookup?.status === "forbidden") {
+      return [root, { label: "Không có quyền truy cập" }];
+    }
+    if (selectedOrgId !== null && !accessedOrg && currentLookup?.status === "not_found") {
+      return [root, { label: "Không tìm thấy tổ chức" }];
+    }
     if (selectedOrgId !== null && accessedOrg) {
       const orgSeg: BreadcrumbSegment = {
         label: accessedOrg.name,
         onClick: () => navigate(`/laboratories/${accessedOrg.id}`),
       };
+      if (isInvalidOrgTab) {
+        return [root, orgSeg, { label: "Không tìm thấy trang" }];
+      }
       if (activeTab === "overview") {
         return [root, orgSeg];
       }
       return [root, orgSeg, { label: ORG_TAB_LABELS[activeTab] }];
     }
-
     return [root, { label: "Tổng quan" }];
-  }, [activeView, selectedOrgId, accessedOrg, activeTab, navigate]);
+  }, [
+    activeView,
+    isInvalidOrgRoute,
+    isInvalidOrgTab,
+    selectedOrgId,
+    accessedOrg,
+    currentLookup,
+    activeTab,
+    navigate,
+  ]);
 
-  const handleCancelMyJoinRequest = async (requestId: number) => {
-    setCancellingJoinReqId(requestId);
-    try {
-      const res = await OrganizationJoinRequestApi.cancel(requestId);
-      if (res.success) {
-        showToast("Đã hủy yêu cầu gia nhập tổ chức.", "info");
-        invalidateQueryCache(queryKeys.myJoinRequests());
-        setMySentJoinRequests((prev) =>
-          prev.map((r) => (r.id === requestId ? { ...r, status: "CANCELLED" } : r))
-        );
-      } else {
-        showToast(res.message || "Hủy yêu cầu thất bại.", "error");
-      }
-    } catch (err: unknown) {
-      showToast(
-        err instanceof Error ? err.message : "Hủy yêu cầu thất bại.",
-        "error"
-      );
-    } finally {
-      setCancellingJoinReqId(null);
-    }
-  };
-
-  const updateUiSettings = (patch: Partial<UiSettings>) => {
-    setUiSettings((prev) => {
-      const next = { ...prev, ...patch };
-      try {
-        localStorage.setItem(SETTINGS_STORAGE_KEY, JSON.stringify(next));
-      } catch {
-        // Ignore
-      }
-      return next;
-    });
-    if (patch.compactCards !== undefined) {
-      setOrgLayout(patch.compactCards ? "grid" : "list");
-    }
-    showToast("Đã lưu cài đặt giao diện.", "info");
-  };
+  const hasOrgFilters = Boolean(
+    searchQuery.trim() || filterTab !== "all" || privacyFilter !== "ALL"
+  );
 
   return (
     <div
@@ -932,7 +1435,9 @@ export function HomePage() {
       data-density="product"
     >
       <Sidebar
-        organizations={organizations}
+        user={user}
+        onLogout={() => setConfirmLogoutOpen(true)}
+        organizations={sidebarOrgs}
         isOpen={isSidebarOpen}
         onCloseMobile={() => setIsSidebarOpen(false)}
         selectedOrgId={selectedOrgId}
@@ -956,36 +1461,28 @@ export function HomePage() {
         }}
         activeView={activeView}
         onSelectView={(view) => {
-          if (view === "requests") {
-            navigate("/requests");
-          } else if (view === "invites") {
-            navigate("/invites");
-          } else if (view === "borrows") {
-            navigate("/borrows");
-          } else if (view === "bookings") {
-            navigate("/bookings");
-          } else if (view === "settings") {
-            navigate("/settings");
-          } else if (view === "profile") {
-            navigate("/profile");
-          } else {
-            navigate("/");
-          }
+          if (view === "requests") navigate("/requests");
+          else if (view === "invites") navigate("/invites");
+          else if (view === "borrows") navigate("/borrows");
+          else if (view === "bookings") navigate("/bookings");
+          else if (view === "settings") navigate("/settings");
+          else if (view === "profile") navigate("/profile");
+          else navigate("/");
         }}
         onOpenMobileMenu={() => setIsSidebarOpen(true)}
         onOpenCreateModal={() => setIsCreateModalOpen(true)}
         onOpenJoinModal={() => setIsJoinModalOpen(true)}
         totalPendingRequests={totalPendingRequests}
         totalPendingInvites={totalPendingInvites}
-        totalActiveBorrows={activeBorrowsList.length}
-        totalActiveBookings={activeBookingsList.length}
+        totalActiveBorrows={personalSummary.active_borrows_count}
+        totalActiveBookings={personalSummary.active_bookings_count}
+        showNavCounts={uiSettings.showNavCounts}
+        showPendingBadges={uiSettings.showPendingBadges}
       />
 
       {/* Main Content Column */}
       <div className="flex min-h-dvh min-w-0 flex-1 flex-col">
         <Header
-          user={user}
-          onLogout={handleLogout}
           onToggleSidebar={() => setIsSidebarOpen((prev) => !prev)}
           isSidebarOpen={isSidebarOpen}
           breadcrumbs={breadcrumbs}
@@ -993,8 +1490,6 @@ export function HomePage() {
           onOpenQrScanner={() => setIsQrScannerOpen(true)}
           onOpenCreateModal={() => setIsCreateModalOpen(true)}
           onOpenJoinModal={() => setIsJoinModalOpen(true)}
-          onNavigateSettings={() => navigate("/settings")}
-          onNavigateProfile={() => navigate("/profile")}
         />
 
         <main id="main" className="w-full flex-1 px-app pt-5 pb-24 md:pb-10">
@@ -1011,50 +1506,73 @@ export function HomePage() {
             {activeView === "requests" && (
               <div className="space-y-5">
                 <PageHeader
-                  title="Hộp thư tổ chức"
+                  title="Yêu cầu gia nhập"
                   description="Phê duyệt yêu cầu xin gia nhập các tổ chức bạn quản lý hoặc theo dõi yêu cầu đã gửi"
                   actions={
-                    <div className="flex flex-wrap items-center gap-2">
-                      <SegmentedControl<"requests" | "invites">
-                        aria-label="Chuyển mục hộp thư"
-                        size="sm"
-                        value="requests"
-                        onChange={(val) =>
-                          navigate(val === "invites" ? "/invites" : "/requests")
-                        }
-                        options={[
-                          { value: "requests", label: "Yêu cầu gia nhập" },
-                          { value: "invites", label: "Lời mời tham gia" },
-                        ]}
-                      />
-                      <Button
-                        variant="outlined"
-                        size="sm"
-                        icon="arrow_back"
-                        onClick={() => navigate("/")}
-                      >
-                        Tổng quan
-                      </Button>
-                    </div>
+                    <Button
+                      variant="outlined"
+                      size="sm"
+                      icon="arrow_back"
+                      onClick={() => navigate("/")}
+                    >
+                      Tổng quan
+                    </Button>
                   }
                 />
 
-                <UICard padded={false}>
-                  <div className="border-b border-hairline px-card-ui py-3.5">
+                <SegmentedControl<RequestsSubTab>
+                  aria-label="Phân loại yêu cầu gia nhập"
+                  size="sm"
+                  value={requestsSubTab}
+                  onChange={setRequestsSubTab}
+                  options={[
+                    {
+                      value: "pending",
+                      label: `Chờ duyệt (${managedRequestsPage.totalElements})`,
+                    },
+                    {
+                      value: "sent",
+                      label: `Đã gửi (${myRequestsPage.totalElements})`,
+                    },
+                  ]}
+                />
+
+                {requestsSubTab === "pending" ? (
+                <div className="space-y-3">
+                  <div className="px-0.5">
                     <UICardHeader
-                      title={`Yêu cầu chờ bạn duyệt (${pendingJoinRequests.length})`}
+                      title={`Yêu cầu chờ bạn duyệt (${managedRequestsPage.totalElements})`}
                       caption="Các yêu cầu gửi tới tổ chức bạn có quyền quản lý"
                       className="mb-0"
                     />
                   </div>
-                  {pendingJoinRequests.length > 0 ? (
+                  <Pagination
+                    page={managedRequestsPage.number}
+                    totalPages={managedRequestsPage.totalPages}
+                    totalElements={managedRequestsPage.totalElements}
+                    pageSize={managedRequestsPage.size}
+                    disabled={loadingManagedRequests}
+                    onPageChange={setManagedReqPageIndex}
+                    onPageSizeChange={(size) => {
+                      setManagedReqPageSize(size);
+                      setManagedReqPageIndex(0);
+                    }}
+                    itemLabel="yêu cầu"
+                  />
+                  <UICard padded={false}>
+                  {loadingManagedRequests ? (
+                    <div className="flex flex-col items-center justify-center space-y-2 py-12 text-ink-2">
+                      <Spinner size="md" className="text-accent-strong" />
+                      <span className="text-ui-callout">
+                        Đang tải yêu cầu chờ duyệt…
+                      </span>
+                    </div>
+                  ) : managedRequestsPage.content.length > 0 ? (
                     <div className="divide-y divide-hairline">
-                      {pendingJoinRequests.map((req) => {
-                        const org = organizations.find(
-                          (o) => o.id === req.organization_id
-                        );
+                      {managedRequestsPage.content.map((req) => {
                         const requesterName =
-                          req.creator_user_name ||
+                          req.creator_display_name ||
+                          req.creator_username ||
                           `Người dùng #${req.creator_user_id}`;
 
                         return (
@@ -1070,17 +1588,17 @@ export function HomePage() {
                                     {requesterName}
                                   </span>
                                   <span className="text-ui-subhead text-ink-2 overflow-wrap-anywhere">
-                                    {req.creator_user_email}
+                                    {req.creator_email || "Chưa có email"}
                                   </span>
                                 </div>
                                 <div className="flex flex-wrap items-center gap-2 text-ui-subhead">
                                   <span className="font-medium text-accent-strong">
-                                    {org?.name ||
+                                    {req.organization_name ||
                                       `Tổ chức #${req.organization_id}`}
                                   </span>
-                                  {org?.code && (
+                                  {req.organization_code && (
                                     <Badge tone="neutral" mono>
-                                      {org.code}
+                                      {req.organization_code}
                                     </Badge>
                                   )}
                                 </div>
@@ -1096,9 +1614,8 @@ export function HomePage() {
                               <Button
                                 variant="outlined"
                                 size="sm"
-                                onClick={() =>
-                                  handleRejectRequest(req.id, "Từ chối")
-                                }
+                                disabled={rejectingJoinReqId !== null}
+                                onClick={() => setRejectRequestTarget(req)}
                               >
                                 Từ chối
                               </Button>
@@ -1106,6 +1623,7 @@ export function HomePage() {
                                 variant="filled"
                                 size="sm"
                                 icon="check"
+                                disabled={rejectingJoinReqId !== null}
                                 onClick={() => handleApproveRequest(req.id)}
                               >
                                 Phê duyệt
@@ -1122,21 +1640,44 @@ export function HomePage() {
                       description="Tất cả yêu cầu xin tham gia tổ chức bạn quản lý đã được xử lý."
                     />
                   )}
-                </UICard>
-
-                {/* My Sent Join Requests */}
-                <UICard padded={false}>
-                  <div className="border-b border-hairline px-card-ui py-3.5">
+                  </UICard>
+                </div>
+                ) : (
+                /* My Sent Join Requests */
+                <div className="space-y-3">
+                  <div className="px-0.5">
                     <UICardHeader
-                      title={`Yêu cầu tham gia tôi đã gửi (${mySentJoinRequests.length})`}
+                      title={`Yêu cầu tham gia tôi đã gửi (${myRequestsPage.totalElements})`}
                       caption="Theo dõi trạng thái hoặc hủy các yêu cầu đang chờ duyệt"
                       className="mb-0"
                     />
                   </div>
 
-                  {mySentJoinRequests.length > 0 ? (
+                  <Pagination
+                    page={myRequestsPage.number}
+                    totalPages={myRequestsPage.totalPages}
+                    totalElements={myRequestsPage.totalElements}
+                    pageSize={myRequestsPage.size}
+                    disabled={loadingMyRequests}
+                    onPageChange={setMyReqPageIndex}
+                    onPageSizeChange={(size) => {
+                      setMyReqPageSize(size);
+                      setMyReqPageIndex(0);
+                    }}
+                    itemLabel="yêu cầu"
+                  />
+
+                  <UICard padded={false}>
+                  {loadingMyRequests ? (
+                    <div className="flex flex-col items-center justify-center space-y-2 py-12 text-ink-2">
+                      <Spinner size="md" className="text-accent-strong" />
+                      <span className="text-ui-callout">
+                        Đang tải yêu cầu đã gửi…
+                      </span>
+                    </div>
+                  ) : myRequestsPage.content.length > 0 ? (
                     <div className="divide-y divide-hairline">
-                      {mySentJoinRequests.map((req) => (
+                      {myRequestsPage.content.map((req) => (
                         <div
                           key={req.id}
                           className="flex flex-col justify-between gap-3 p-card-ui sm:flex-row sm:items-center"
@@ -1181,25 +1722,35 @@ export function HomePage() {
                             )}
                             <div className="text-ui-caption tabular-nums text-ink-2">
                               Gửi lúc:{" "}
-                              {new Date(req.created_at).toLocaleString("vi-VN", {
-                                dateStyle: "short",
-                                timeStyle: "short",
-                              })}
+                              {formatDateTimeSetting(req.created_at)}
                             </div>
                           </div>
 
-                          {req.status === "PENDING" && (
-                            <Button
-                              variant="danger-text"
-                              size="sm"
-                              icon="close"
-                              loading={cancellingJoinReqId === req.id}
-                              disabled={cancellingJoinReqId === req.id}
-                              onClick={() => handleCancelMyJoinRequest(req.id)}
-                            >
-                              Hủy yêu cầu
-                            </Button>
-                          )}
+                          <Button
+                            variant="danger-text"
+                            size="sm"
+                            icon="close"
+                            loading={cancellingJoinReqId === req.id}
+                            disabled={
+                              req.status !== "PENDING" ||
+                              cancellingJoinReqId === req.id
+                            }
+                            title={
+                              req.status !== "PENDING"
+                                ? "Chỉ có thể hủy yêu cầu đang chờ duyệt"
+                                : undefined
+                            }
+                            onClick={() => {
+                              if (req.status !== "PENDING") return;
+                              if (uiSettings.confirmBeforeCancel) {
+                                setConfirmCancelJoinReq(req);
+                              } else {
+                                void handleCancelMyJoinRequest(req.id);
+                              }
+                            }}
+                          >
+                            Hủy yêu cầu
+                          </Button>
                         </div>
                       ))}
                     </div>
@@ -1210,19 +1761,29 @@ export function HomePage() {
                       description="Sử dụng nút Tham gia bằng mã để gửi yêu cầu gia nhập một tổ chức."
                     />
                   )}
-                </UICard>
+                  </UICard>
+                </div>
+                )}
               </div>
             )}
 
             {/* View: User Received Invitations */}
             {activeView === "invites" && (
               <MyInvitesView
-                invites={myInvites}
-                isLoading={isLoading}
+                invitesPage={myInvitesPage}
+                isLoading={loadingMyInvites}
+                statusFilter={myInvitesStatusFilter}
+                onStatusFilterChange={(status) => {
+                  setMyInvitesStatusFilter(status);
+                  setMyInvitesPageIndex(0);
+                }}
+                pendingCount={totalPendingInvites}
+                onPageChange={setMyInvitesPageIndex}
+                onPageSizeChange={(size) => {
+                  setMyInvitesPageSize(size);
+                  setMyInvitesPageIndex(0);
+                }}
                 onBack={() => navigate("/")}
-                onSwitchTab={(t) =>
-                  navigate(t === "requests" ? "/requests" : "/invites")
-                }
                 onApprove={handleApproveInvite}
                 onReject={handleRejectInvite}
               />
@@ -1231,13 +1792,34 @@ export function HomePage() {
             {/* View: My Equipment Borrows */}
             {activeView === "borrows" && (
               <MyBorrowsView
-                borrows={myBorrows}
-                isLoading={isLoading}
+                borrowsPage={myBorrowsPage}
+                isLoading={loadingMyBorrows}
+                statusFilter={myBorrowsStatusFilter}
+                onStatusFilterChange={(status) => {
+                  setMyBorrowsStatusFilter(status);
+                  setMyBorrowsPageIndex(0);
+                }}
+                searchQuery={myBorrowsSearch}
+                onSearchChange={(val) => {
+                  setMyBorrowsSearch(val);
+                  setMyBorrowsPageIndex(0);
+                }}
+                onPageChange={setMyBorrowsPageIndex}
+                onPageSizeChange={(size) => {
+                  setMyBorrowsPageSize(size);
+                  setMyBorrowsPageIndex(0);
+                }}
                 onBack={() => navigate("/")}
-                onSwitchTab={(t) =>
-                  navigate(t === "bookings" ? "/bookings" : "/borrows")
-                }
-                onRefresh={refreshMyBorrows}
+                onRefresh={async () => {
+                  invalidateQueryKeys([
+                    queryKeys.myBorrows(),
+                    queryKeys.personalSummary(),
+                  ]);
+                  await Promise.all([
+                    fetchMyBorrows({ forceRefresh: true }),
+                    fetchPersonalSummary({ forceRefresh: true }),
+                  ]);
+                }}
                 onOpenOrgBorrows={(orgId) =>
                   navigate(`/laboratories/${orgId}/borrows`)
                 }
@@ -1248,13 +1830,34 @@ export function HomePage() {
             {/* View: My Laboratory Bookings */}
             {activeView === "bookings" && (
               <MyBookingsView
-                bookings={myBookings}
-                isLoading={isLoading}
+                bookingsPage={myBookingsPage}
+                isLoading={loadingMyBookings}
+                statusFilter={myBookingsStatusFilter}
+                onStatusFilterChange={(status) => {
+                  setMyBookingsStatusFilter(status);
+                  setMyBookingsPageIndex(0);
+                }}
+                searchQuery={myBookingsSearch}
+                onSearchChange={(val) => {
+                  setMyBookingsSearch(val);
+                  setMyBookingsPageIndex(0);
+                }}
+                onPageChange={setMyBookingsPageIndex}
+                onPageSizeChange={(size) => {
+                  setMyBookingsPageSize(size);
+                  setMyBookingsPageIndex(0);
+                }}
                 onBack={() => navigate("/")}
-                onSwitchTab={(t) =>
-                  navigate(t === "borrows" ? "/borrows" : "/bookings")
-                }
-                onRefresh={refreshMyBookings}
+                onRefresh={async () => {
+                  invalidateQueryKeys([
+                    queryKeys.myBookings(),
+                    queryKeys.personalSummary(),
+                  ]);
+                  await Promise.all([
+                    fetchMyBookings({ forceRefresh: true }),
+                    fetchPersonalSummary({ forceRefresh: true }),
+                  ]);
+                }}
                 onOpenOrgBookings={(orgId) =>
                   navigate(`/laboratories/${orgId}/bookings`)
                 }
@@ -1264,53 +1867,15 @@ export function HomePage() {
 
             {/* View: Settings */}
             {activeView === "settings" && (
-              <div className="mx-auto max-w-3xl space-y-6">
-                <PageHeader
-                  title="Cài đặt hệ thống"
-                  description="Tùy chỉnh giao diện sáng/tối, huy hiệu thông báo và bố cục danh sách tổ chức"
-                  actions={
-                    <Button
-                      variant="outlined"
-                      size="sm"
-                      icon="arrow_back"
-                      onClick={() => navigate("/")}
-                    >
-                      Tổng quan
-                    </Button>
-                  }
-                />
-
-                <UICard padded={false} className="divide-y divide-hairline">
-                  <div className="p-card-ui">
-                    <Switch
-                      checked={isDark}
-                      onChange={(checked) => setTheme(checked ? "dark" : "light")}
-                      label="Giao diện tối (Dark Mode)"
-                      description="Chuyển đổi bảng màu nền tối tương phản cao cho môi trường ánh sáng yếu."
-                    />
-                  </div>
-                  <div className="p-card-ui">
-                    <Switch
-                      checked={uiSettings.showPendingBadges}
-                      onChange={(checked) =>
-                        updateUiSettings({ showPendingBadges: checked })
-                      }
-                      label="Hiển thị bộ đếm yêu cầu chờ duyệt"
-                      description="Hiển thị số lượng yêu cầu gia nhập chờ duyệt trên thanh điều hướng và thẻ tổ chức."
-                    />
-                  </div>
-                  <div className="p-card-ui">
-                    <Switch
-                      checked={uiSettings.compactCards}
-                      onChange={(checked) =>
-                        updateUiSettings({ compactCards: checked })
-                      }
-                      label="Mặc định hiển thị dạng lưới thẻ"
-                      description="Hiển thị danh sách tổ chức dạng lưới thẻ thay cho bảng danh sách chi tiết."
-                    />
-                  </div>
-                </UICard>
-              </div>
+              <SystemSettingsView
+                user={user}
+                onBack={() => navigate("/")}
+                onNavigateProfile={() => navigate("/profile")}
+                onLogout={handleLogout}
+                onDataCacheCleared={loadData}
+                onApplyDefaultLayout={setOrgLayout}
+                onShowToast={showToast}
+              />
             )}
 
             {/* View: User Profile Management */}
@@ -1323,8 +1888,34 @@ export function HomePage() {
 
             {/* View: All Organizations or Accessed Organization Detail */}
             {activeView === "all" &&
-              (selectedOrgId !== null ? (
-                isLoading && !accessedOrg ? (
+              (isInvalidOrgRoute ? (
+                <RouteStatusView
+                  layout="embedded"
+                  kind="not_found"
+                  title="Không tìm thấy tổ chức"
+                  description="Mã tổ chức trên đường dẫn không hợp lệ hoặc không tồn tại."
+                  path={location.pathname}
+                  actions={
+                    <>
+                      <Button
+                        variant="outlined"
+                        icon="arrow_back"
+                        onClick={() => navigate(-1)}
+                      >
+                        Quay lại
+                      </Button>
+                      <Button
+                        variant="filled"
+                        icon="home"
+                        onClick={() => navigate("/")}
+                      >
+                        Về trang chủ
+                      </Button>
+                    </>
+                  }
+                />
+              ) : selectedOrgId !== null ? (
+                (loadingOrgs || isDirectOrgLoading) && !accessedOrg ? (
                   <div className="flex flex-col items-center justify-center space-y-3 py-16 text-ink-2">
                     <Spinner size="lg" className="text-accent-strong" />
                     <p className="text-ui-body font-medium">
@@ -1332,51 +1923,166 @@ export function HomePage() {
                     </p>
                   </div>
                 ) : accessedOrg ? (
-                  <OrganizationDetailView
-                    organization={accessedOrg}
-                    currentUser={user}
-                    activeTab={activeTab}
-                    onTabChange={(newTab) => {
-                      if (newTab === "overview") {
-                        navigate(`/laboratories/${accessedOrg.id}`);
-                      } else {
-                        navigate(`/laboratories/${accessedOrg.id}/${newTab}`);
-                      }
-                    }}
-                    onOrgCountsChange={setOrgCounts}
-                    onBack={() => navigate("/")}
-                    onShowToast={showToast}
-                    onRefreshOrg={() => {
-                      void refreshOrganizations();
-                    }}
-                    onEditOrg={handleOpenEditModal}
-                    onViewRequests={handleOpenRequestsModal}
-                    onLeftOrDeletedOrg={(orgId) => {
-                      invalidateQueryCache(queryKeys.orgPrefix(orgId));
-                      void refreshOrganizations();
-                      if (selectedOrgId === orgId) {
-                        navigate("/");
-                      }
-                    }}
-                  />
-                ) : (
-                  <UICard>
-                    <EmptyState
-                      icon="error"
-                      tone="danger"
-                      title="Không tìm thấy tổ chức"
-                      description={`Tổ chức với mã số #${selectedOrgId} không tồn tại hoặc bạn chưa được thêm vào tổ chức này.`}
+                  isInvalidOrgTab ? (
+                    <RouteStatusView
+                      layout="embedded"
+                      kind="not_found"
+                      title="Không tìm thấy mục trong tổ chức"
+                      description={`Đường dẫn mục "${tab}" không tồn tại trong tổ chức ${accessedOrg.name}.`}
+                      path={location.pathname}
                       actions={
-                        <Button
-                          variant="filled"
-                          icon="arrow_back"
-                          onClick={() => navigate("/")}
-                        >
-                          Quay lại danh sách tổ chức
-                        </Button>
+                        <>
+                          <Button
+                            variant="outlined"
+                            icon="dashboard"
+                            onClick={() =>
+                              navigate(`/laboratories/${accessedOrg.id}`)
+                            }
+                          >
+                            Về tổng quan tổ chức
+                          </Button>
+                          <Button
+                            variant="filled"
+                            icon="home"
+                            onClick={() => navigate("/")}
+                          >
+                            Về trang chủ
+                          </Button>
+                        </>
                       }
                     />
-                  </UICard>
+                  ) : (
+                    <OrganizationDetailView
+                      organization={accessedOrg}
+                      currentUser={user}
+                      activeTab={activeTab}
+                      onTabChange={(newTab) => {
+                        if (newTab === "overview") {
+                          navigate(`/laboratories/${accessedOrg.id}`);
+                        } else {
+                          navigate(`/laboratories/${accessedOrg.id}/${newTab}`);
+                        }
+                      }}
+                      onOrgCountsChange={setOrgCounts}
+                      onBack={() => navigate("/")}
+                      onShowToast={showToast}
+                      onRefreshOrg={() => {
+                        void refreshOrganizations();
+                      }}
+                      onEditOrg={handleOpenEditModal}
+                      onViewRequests={handleOpenRequestsModal}
+                      onLeftOrDeletedOrg={(orgId) => {
+                        invalidateQueryCache(queryKeys.orgPrefix(orgId));
+                        void refreshOrganizations();
+                        if (selectedOrgId === orgId) {
+                          navigate("/");
+                        }
+                      }}
+                    />
+                  )
+                ) : currentLookup?.status === "forbidden" ? (
+                  <RouteStatusView
+                    layout="embedded"
+                    kind="forbidden"
+                    title="Không có quyền truy cập tổ chức"
+                    description={
+                      currentLookup.message ||
+                      "Bạn chưa có quyền truy cập vào tổ chức này."
+                    }
+                    path={location.pathname}
+                    hint={
+                      currentLookup.orgName ? (
+                        <span>
+                          Tổ chức:{" "}
+                          <strong className="font-semibold text-ink">
+                            {currentLookup.orgName}
+                          </strong>
+                        </span>
+                      ) : undefined
+                    }
+                    actions={
+                      <>
+                        <Button
+                          variant="outlined"
+                          icon="group_add"
+                          onClick={() => setIsJoinModalOpen(true)}
+                        >
+                          Tham gia bằng mã
+                        </Button>
+                        <Button
+                          variant="filled"
+                          icon="home"
+                          onClick={() => navigate("/")}
+                        >
+                          Về trang chủ
+                        </Button>
+                      </>
+                    }
+                  />
+                ) : currentLookup?.status === "error" ? (
+                  <RouteStatusView
+                    layout="embedded"
+                    kind="error"
+                    title="Không thể tải thông tin tổ chức"
+                    description={
+                      currentLookup.message ||
+                      "Đã xảy ra lỗi khi tải dữ liệu tổ chức."
+                    }
+                    path={location.pathname}
+                    actions={
+                      <>
+                        <Button
+                          variant="outlined"
+                          icon="refresh"
+                          onClick={() => {
+                            invalidateQueryCache(
+                              queryKeys.orgDetail(selectedOrgId)
+                            );
+                            invalidateQueryCache(
+                              queryKeys.orgSummary(selectedOrgId)
+                            );
+                            setDirectOrgLookup(null);
+                            setDirectOrgRetry((c) => c + 1);
+                          }}
+                        >
+                          Thử lại
+                        </Button>
+                        <Button
+                          variant="filled"
+                          icon="home"
+                          onClick={() => navigate("/")}
+                        >
+                          Về trang chủ
+                        </Button>
+                      </>
+                    }
+                  />
+                ) : (
+                  <RouteStatusView
+                    layout="embedded"
+                    kind="not_found"
+                    title="Không tìm thấy tổ chức"
+                    description={`Tổ chức với mã số #${selectedOrgId} không tồn tại hoặc đã bị xóa khỏi hệ thống.`}
+                    path={location.pathname}
+                    actions={
+                      <>
+                        <Button
+                          variant="outlined"
+                          icon="arrow_back"
+                          onClick={() => navigate(-1)}
+                        >
+                          Quay lại
+                        </Button>
+                        <Button
+                          variant="filled"
+                          icon="home"
+                          onClick={() => navigate("/")}
+                        >
+                          Về trang chủ
+                        </Button>
+                      </>
+                    }
+                  />
                 )
               ) : (
                 <div className="space-y-5">
@@ -1418,12 +2124,7 @@ export function HomePage() {
                     totalPendingInvites > 0 ||
                     overdueBorrowsCount > 0) && (
                     <div className="flex flex-wrap items-center gap-2 rounded-ui-card border border-hairline bg-surface px-4 py-2.5">
-                      <span className="inline-flex items-center gap-1.5 text-ui-subhead font-semibold text-ink">
-                        <Icon
-                          name="bolt"
-                          size={15}
-                          className="text-warning-text"
-                        />
+                      <span className="text-ui-subhead font-semibold text-ink">
                         Cần xử lý:
                       </span>
                       {overdueBorrowsCount > 0 && (
@@ -1432,7 +2133,9 @@ export function HomePage() {
                           onClick={() => navigate("/borrows")}
                           className="inline-flex cursor-pointer items-center gap-1.5 rounded-ui-control bg-danger/[0.1] px-2.5 py-1 text-ui-caption font-medium text-danger-text hover:bg-danger/[0.16]"
                         >
-                          <span>{overdueBorrowsCount} thiết bị quá hạn trả</span>
+                          <span>
+                            {overdueBorrowsCount} thiết bị quá hạn trả
+                          </span>
                           <Icon name="chevron_right" size={13} />
                         </button>
                       )}
@@ -1454,7 +2157,9 @@ export function HomePage() {
                           onClick={() => navigate("/invites")}
                           className="inline-flex cursor-pointer items-center gap-1.5 rounded-ui-control bg-info/[0.12] px-2.5 py-1 text-ui-caption font-medium text-info-text hover:bg-info/[0.18]"
                         >
-                          <span>{totalPendingInvites} lời mời tham gia mới</span>
+                          <span>
+                            {totalPendingInvites} lời mời tham gia mới
+                          </span>
                           <Icon name="chevron_right" size={13} />
                         </button>
                       )}
@@ -1465,26 +2170,28 @@ export function HomePage() {
                   <div className="grid grid-cols-1 gap-5 xl:grid-cols-[minmax(0,1fr)_340px]">
                     {/* Main Column: Organizations Directory */}
                     <div className="min-w-0 space-y-3">
-                      {/* Directory Toolbar */}
                       <div className="flex flex-col gap-2.5 sm:flex-row sm:items-center sm:justify-between">
                         <div className="flex flex-wrap items-center gap-2">
                           <SegmentedControl<FilterTab>
                             aria-label="Lọc tổ chức theo vai trò"
                             size="sm"
                             value={filterTab}
-                            onChange={setFilterTab}
+                            onChange={(val) => {
+                              setFilterTab(val);
+                              setOrgsPageIndex(0);
+                            }}
                             options={[
                               {
                                 value: "all",
-                                label: `Tất cả (${organizations.length})`,
+                                label: `Tất cả (${personalSummary.joined_orgs_count})`,
                               },
                               {
                                 value: "managed",
-                                label: `Quản lý (${managedCount})`,
+                                label: `Quản lý (${personalSummary.managed_orgs_count})`,
                               },
                               {
                                 value: "joined",
-                                label: `Thành viên (${joinedCount})`,
+                                label: `Thành viên (${personalSummary.member_orgs_count})`,
                               },
                             ]}
                           />
@@ -1494,7 +2201,10 @@ export function HomePage() {
                           <div className="w-full sm:w-48">
                             <SearchField
                               value={searchQuery}
-                              onChange={setSearchQuery}
+                              onChange={(val) => {
+                                setSearchQuery(val);
+                                setOrgsPageIndex(0);
+                              }}
                               placeholder="Lọc tổ chức, mã…"
                             />
                           </div>
@@ -1503,11 +2213,12 @@ export function HomePage() {
                             size="sm"
                             aria-label="Lọc theo phạm vi truy cập"
                             value={privacyFilter}
-                            onChange={(e) =>
+                            onChange={(e) => {
                               setPrivacyFilter(
                                 e.target.value as OrganizationPrivacy | "ALL"
-                              )
-                            }
+                              );
+                              setOrgsPageIndex(0);
+                            }}
                             options={[
                               { value: "ALL", label: "Mọi phạm vi" },
                               { value: "PUBLIC", label: "Công khai" },
@@ -1520,9 +2231,10 @@ export function HomePage() {
                             leadingIcon="sort"
                             aria-label="Sắp xếp danh sách tổ chức"
                             value={sortBy}
-                            onChange={(e) =>
-                              setSortBy(e.target.value as SortOption)
-                            }
+                            onChange={(e) => {
+                              setSortBy(e.target.value as SortOption);
+                              setOrgsPageIndex(0);
+                            }}
                             options={[
                               { value: "name", label: "Tên A-Z" },
                               { value: "members", label: "Thành viên" },
@@ -1530,7 +2242,6 @@ export function HomePage() {
                             ]}
                           />
 
-                          {/* View Layout Toggle */}
                           <div
                             role="group"
                             aria-label="Kiểu hiển thị tổ chức"
@@ -1543,7 +2254,7 @@ export function HomePage() {
                               title="Dạng danh sách"
                               aria-label="Dạng danh sách"
                               className={cn(
-                                "grid size-6.5 cursor-pointer place-items-center rounded-[4px] transition-colors",
+                                "grid size-6.5 cursor-pointer place-items-center rounded transition-colors",
                                 orgLayout === "list"
                                   ? "bg-ink/[0.08] text-ink"
                                   : "text-ink-3 hover:text-ink"
@@ -1558,7 +2269,7 @@ export function HomePage() {
                               title="Dạng lưới thẻ"
                               aria-label="Dạng lưới thẻ"
                               className={cn(
-                                "grid size-6.5 cursor-pointer place-items-center rounded-[4px] transition-colors",
+                                "grid size-6.5 cursor-pointer place-items-center rounded transition-colors",
                                 orgLayout === "grid"
                                   ? "bg-ink/[0.08] text-ink"
                                   : "text-ink-3 hover:text-ink"
@@ -1571,48 +2282,75 @@ export function HomePage() {
                       </div>
 
                       {/* Organizations List / Grid */}
-                      {isLoading ? (
+                      {loadingOrgs ? (
                         <UICard className="flex flex-col items-center justify-center space-y-3 py-16 text-ink-2">
                           <Spinner size="lg" className="text-accent-strong" />
                           <p className="text-ui-body font-medium">
                             Đang tải danh sách tổ chức…
                           </p>
                         </UICard>
-                      ) : filteredOrganizations.length > 0 ? (
-                        orgLayout === "list" ? (
-                          <UICard padded={false} className="divide-y divide-hairline">
-                            {filteredOrganizations.map((org) => (
-                              <OrganizationCard
-                                key={org.id}
-                                layout="list"
-                                organization={org}
-                                onEnter={(o) => navigate(`/laboratories/${o.id}`)}
-                                onCopyCode={handleCopyCode}
-                                onViewRequests={handleOpenRequestsModal}
-                                onViewMembers={handleOpenMembersModal}
-                                onEditOrg={handleOpenEditModal}
-                                onTogglePin={handleTogglePin}
-                              />
-                            ))}
+                      ) : displayedOrganizations.length > 0 ? (
+                        <div className="space-y-3">
+                          <Pagination
+                            page={orgsPage.number}
+                            totalPages={orgsPage.totalPages}
+                            totalElements={orgsPage.totalElements}
+                            pageSize={orgsPage.size}
+                            disabled={loadingOrgs}
+                            onPageChange={setOrgsPageIndex}
+                            onPageSizeChange={(size) => {
+                              setOrgsPageSize(size);
+                              setOrgsPageIndex(0);
+                            }}
+                            itemLabel="tổ chức"
+                          />
+                          <UICard padded={false}>
+                          {orgLayout === "list" ? (
+                            <div className="divide-y divide-hairline">
+                              {displayedOrganizations.map((org) => (
+                                <OrganizationCard
+                                  key={org.id}
+                                  layout="list"
+                                  showPendingBadges={
+                                    uiSettings.showPendingBadges
+                                  }
+                                  organization={org}
+                                  onEnter={(o) =>
+                                    navigate(`/laboratories/${o.id}`)
+                                  }
+                                  onCopyCode={handleCopyCode}
+                                  onViewRequests={handleOpenRequestsModal}
+                                  onViewMembers={handleOpenMembersModal}
+                                  onEditOrg={handleOpenEditModal}
+                                  onTogglePin={handleTogglePin}
+                                />
+                              ))}
+                            </div>
+                          ) : (
+                            <div className="grid grid-cols-1 gap-3 p-3 sm:grid-cols-2">
+                              {displayedOrganizations.map((org) => (
+                                <OrganizationCard
+                                  key={org.id}
+                                  layout="grid"
+                                  showPendingBadges={
+                                    uiSettings.showPendingBadges
+                                  }
+                                  organization={org}
+                                  onEnter={(o) =>
+                                    navigate(`/laboratories/${o.id}`)
+                                  }
+                                  onCopyCode={handleCopyCode}
+                                  onViewRequests={handleOpenRequestsModal}
+                                  onViewMembers={handleOpenMembersModal}
+                                  onEditOrg={handleOpenEditModal}
+                                  onTogglePin={handleTogglePin}
+                                />
+                              ))}
+                            </div>
+                          )}
                           </UICard>
-                        ) : (
-                          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                            {filteredOrganizations.map((org) => (
-                              <OrganizationCard
-                                key={org.id}
-                                layout="grid"
-                                organization={org}
-                                onEnter={(o) => navigate(`/laboratories/${o.id}`)}
-                                onCopyCode={handleCopyCode}
-                                onViewRequests={handleOpenRequestsModal}
-                                onViewMembers={handleOpenMembersModal}
-                                onEditOrg={handleOpenEditModal}
-                                onTogglePin={handleTogglePin}
-                              />
-                            ))}
-                          </div>
-                        )
-                      ) : organizations.length === 0 ? (
+                        </div>
+                      ) : !hasOrgFilters ? (
                         <UICard>
                           <EmptyState
                             icon="domain"
@@ -1652,6 +2390,7 @@ export function HomePage() {
                                     setSearchQuery("");
                                     setFilterTab("all");
                                     setPrivacyFilter("ALL");
+                                    setOrgsPageIndex(0);
                                   }}
                                 >
                                   Xóa bộ lọc
@@ -1672,25 +2411,30 @@ export function HomePage() {
 
                     {/* Right Rail: Summary + Active Bookings & Borrows */}
                     <aside className="space-y-4">
-                      {/* Compact Stats */}
                       <UICard className="grid grid-cols-3 gap-3 p-4">
                         <div>
-                          <div className="text-ui-caption text-ink-2">Tổ chức</div>
+                          <div className="text-ui-caption text-ink-2">
+                            Tổ chức
+                          </div>
                           <div className="mt-0.5 text-ui-title-1 tabular-nums text-ink">
-                            {organizations.length}
+                            {personalSummary.joined_orgs_count}
                           </div>
                         </div>
                         <div className="border-l border-hairline pl-3">
-                          <div className="text-ui-caption text-ink-2">Quản lý</div>
+                          <div className="text-ui-caption text-ink-2">
+                            Quản lý
+                          </div>
                           <div className="mt-0.5 text-ui-title-1 tabular-nums text-ink">
-                            {managedCount}
+                            {personalSummary.managed_orgs_count}
                           </div>
                         </div>
                         <div className="border-l border-hairline pl-3">
-                          <div className="text-ui-caption text-ink-2">Phiếu mở</div>
+                          <div className="text-ui-caption text-ink-2">
+                            Phiếu mở
+                          </div>
                           <div className="mt-0.5 text-ui-title-1 tabular-nums text-ink">
-                            {activeBorrowsList.length +
-                              activeBookingsList.length}
+                            {personalSummary.active_borrows_count +
+                              personalSummary.active_bookings_count}
                           </div>
                         </div>
                       </UICard>
@@ -1713,13 +2457,13 @@ export function HomePage() {
                             onClick={() => navigate("/bookings")}
                             className="cursor-pointer text-ui-caption font-medium text-accent-strong hover:underline"
                           >
-                            Xem tất cả ({myBookings.length})
+                            Xem tất cả ({personalSummary.total_bookings_count})
                           </button>
                         </div>
 
-                        {activeBookingsList.length > 0 ? (
+                        {previewBookings.length > 0 ? (
                           <div className="divide-y divide-hairline">
-                            {activeBookingsList.slice(0, 4).map((b) => {
+                            {previewBookings.map((b) => {
                               const meta = getBookingStatusMeta(b.status);
                               return (
                                 <button
@@ -1740,13 +2484,7 @@ export function HomePage() {
                                       {b.organization_name}
                                     </div>
                                     <div className="mt-0.5 text-ui-caption tabular-nums text-ink-3">
-                                      {new Date(b.start_at).toLocaleString(
-                                        "vi-VN",
-                                        {
-                                          dateStyle: "short",
-                                          timeStyle: "short",
-                                        }
-                                      )}
+                                      {formatDateTimeSetting(b.start_at)}
                                     </div>
                                   </div>
                                   <Badge tone={meta.tone} className="shrink-0">
@@ -1781,13 +2519,13 @@ export function HomePage() {
                             onClick={() => navigate("/borrows")}
                             className="cursor-pointer text-ui-caption font-medium text-accent-strong hover:underline"
                           >
-                            Xem tất cả ({myBorrows.length})
+                            Xem tất cả ({personalSummary.total_borrows_count})
                           </button>
                         </div>
 
-                        {activeBorrowsList.length > 0 ? (
+                        {previewBorrows.length > 0 ? (
                           <div className="divide-y divide-hairline">
-                            {activeBorrowsList.slice(0, 4).map((b) => {
+                            {previewBorrows.map((b) => {
                               const meta = getBorrowStatusMeta(b.status);
                               return (
                                 <button
@@ -1812,13 +2550,7 @@ export function HomePage() {
                                     </div>
                                     <div className="mt-0.5 text-ui-caption tabular-nums text-ink-3">
                                       Hạn:{" "}
-                                      {new Date(b.end_at).toLocaleString(
-                                        "vi-VN",
-                                        {
-                                          dateStyle: "short",
-                                          timeStyle: "short",
-                                        }
-                                      )}
+                                      {formatDateTimeSetting(b.end_at)}
                                     </div>
                                   </div>
                                   <Badge tone={meta.tone} className="shrink-0">
@@ -1846,7 +2578,7 @@ export function HomePage() {
       <CommandPalette
         isOpen={isCommandOpen}
         onClose={() => setIsCommandOpen(false)}
-        organizations={organizations}
+        organizations={sidebarOrgs}
         onNavigate={(path) => navigate(path)}
         onOpenCreateOrg={() => setIsCreateModalOpen(true)}
         onOpenJoinOrg={() => setIsJoinModalOpen(true)}
@@ -1889,9 +2621,76 @@ export function HomePage() {
           setCurrentOrgForRequests(null);
         }}
         organization={currentOrgForRequests}
-        requests={joinRequests}
+        requests={managedRequestsPage.content.map(mapJoinRequestEntity)}
         onApprove={handleApproveRequest}
         onReject={handleRejectRequest}
+      />
+
+      <RejectReasonModal
+        isOpen={Boolean(rejectRequestTarget)}
+        title="Từ chối yêu cầu gia nhập"
+        subtitle={
+          rejectRequestTarget
+            ? `${
+                rejectRequestTarget.creator_display_name ||
+                rejectRequestTarget.creator_username ||
+                `Người dùng #${rejectRequestTarget.creator_user_id}`
+              }${
+                rejectRequestTarget.organization_name
+                  ? ` · ${rejectRequestTarget.organization_name}`
+                  : ""
+              }`
+            : undefined
+        }
+        placeholder="Nhập lý do từ chối yêu cầu gia nhập…"
+        loading={
+          rejectRequestTarget !== null &&
+          rejectingJoinReqId === rejectRequestTarget.id
+        }
+        onClose={() => setRejectRequestTarget(null)}
+        onConfirm={async (reason) => {
+          if (!rejectRequestTarget) return;
+          const ok = await handleRejectRequest(rejectRequestTarget.id, reason);
+          if (ok) {
+            setRejectRequestTarget(null);
+          }
+        }}
+      />
+
+      <ConfirmDialog
+        isOpen={confirmCancelJoinReq !== null}
+        onClose={() => setConfirmCancelJoinReq(null)}
+        onConfirm={async () => {
+          if (!confirmCancelJoinReq) return;
+          await handleCancelMyJoinRequest(confirmCancelJoinReq.id);
+          setConfirmCancelJoinReq(null);
+        }}
+        title="Hủy yêu cầu gia nhập?"
+        description={
+          confirmCancelJoinReq
+            ? `Bạn có chắc chắn muốn hủy yêu cầu gia nhập tổ chức "${confirmCancelJoinReq.organization_name}" đang chờ duyệt này?`
+            : ""
+        }
+        confirmLabel="Hủy yêu cầu"
+        tone="warning"
+        loading={
+          confirmCancelJoinReq !== null &&
+          cancellingJoinReqId === confirmCancelJoinReq.id
+        }
+      />
+
+      <ConfirmDialog
+        isOpen={confirmLogoutOpen}
+        onClose={() => setConfirmLogoutOpen(false)}
+        onConfirm={async () => {
+          await handleLogout();
+          setConfirmLogoutOpen(false);
+        }}
+        title="Đăng xuất khỏi thiết bị này?"
+        description="Phiên đăng nhập hiện tại sẽ được thu hồi và bạn sẽ quay về trang đăng nhập."
+        confirmLabel="Đăng xuất"
+        tone="danger"
+        loading={isLoggingOut}
       />
 
       <EditOrgModal

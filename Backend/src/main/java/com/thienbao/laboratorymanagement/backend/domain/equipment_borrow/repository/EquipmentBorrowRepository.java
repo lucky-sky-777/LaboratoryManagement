@@ -1,8 +1,14 @@
 package com.thienbao.laboratorymanagement.backend.domain.equipment_borrow.repository;
 
 import com.thienbao.laboratorymanagement.backend.domain.equipment_borrow.entity.EquipmentBorrow;
+import org.jspecify.annotations.NonNull;
+import org.jspecify.annotations.Nullable;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.jpa.domain.Specification;
 import org.springframework.data.jpa.repository.EntityGraph;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.JpaSpecificationExecutor;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
@@ -13,7 +19,37 @@ import java.util.List;
 import java.util.Optional;
 
 @Repository
-public interface EquipmentBorrowRepository extends JpaRepository<EquipmentBorrow, Long> {
+public interface EquipmentBorrowRepository
+		extends JpaRepository<EquipmentBorrow, Long>, JpaSpecificationExecutor<EquipmentBorrow> {
+
+	@Override
+	@EntityGraph(attributePaths = {"equipment", "equipment.laboratory", "equipment.laboratory.organization", "creator", "actor"})
+	@NonNull
+	Page<EquipmentBorrow> findAll(@Nullable Specification<EquipmentBorrow> spec, @NonNull Pageable pageable);
+
+	long countByCreatorId(Long creatorId);
+
+	@Query("""
+			select count(b)
+			from EquipmentBorrow b
+			where b.creator.id = :userId
+			  and (b.status in (com.thienbao.laboratorymanagement.backend.domain.equipment_borrow.entity.EquipmentBorrow$Status.HANDED_OVER,
+			                    com.thienbao.laboratorymanagement.backend.domain.equipment_borrow.entity.EquipmentBorrow$Status.OVERDUE)
+			       or (b.status in (com.thienbao.laboratorymanagement.backend.domain.equipment_borrow.entity.EquipmentBorrow$Status.PENDING,
+			                        com.thienbao.laboratorymanagement.backend.domain.equipment_borrow.entity.EquipmentBorrow$Status.APPROVED)
+			           and b.endAt > :now))
+			""")
+	long countActiveByCreatorId(@Param("userId") Long userId, @Param("now") Instant now);
+
+	@Query("""
+			select count(b)
+			from EquipmentBorrow b
+			where b.creator.id = :userId
+			  and (b.status = com.thienbao.laboratorymanagement.backend.domain.equipment_borrow.entity.EquipmentBorrow$Status.OVERDUE
+			       or (b.status = com.thienbao.laboratorymanagement.backend.domain.equipment_borrow.entity.EquipmentBorrow$Status.HANDED_OVER
+			           and b.endAt <= :now))
+			""")
+	long countOverdueByCreatorId(@Param("userId") Long userId, @Param("now") Instant now);
 
 	List<EquipmentBorrow> findAllByEquipmentIdAndStatusIn(Long equipmentId, Collection<EquipmentBorrow.Status> statuses);
 

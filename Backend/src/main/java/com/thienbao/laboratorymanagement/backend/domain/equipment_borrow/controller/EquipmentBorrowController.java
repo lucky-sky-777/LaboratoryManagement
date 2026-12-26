@@ -1,5 +1,6 @@
 package com.thienbao.laboratorymanagement.backend.domain.equipment_borrow.controller;
 
+import com.thienbao.laboratorymanagement.backend.common.dto.PageResponseDto;
 import com.thienbao.laboratorymanagement.backend.domain.auth.internal.dto.ResponseDTO;
 import com.thienbao.laboratorymanagement.backend.domain.auth.internal.service.AuthService;
 import com.thienbao.laboratorymanagement.backend.domain.equipment_borrow.dto.CreateEquipmentBorrowRequestDto;
@@ -11,6 +12,9 @@ import com.thienbao.laboratorymanagement.backend.domain.equipment_borrow.service
 import lombok.AccessLevel;
 import lombok.RequiredArgsConstructor;
 import lombok.experimental.FieldDefaults;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Sort;
+import org.springframework.data.web.PageableDefault;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -37,11 +41,16 @@ public class EquipmentBorrowController {
 	}
 
 	@GetMapping("/borrows/my")
-	public ResponseDTO<List<EquipmentBorrowResponseDto>> getMyBorrows(
-			@RequestParam(name = "status", required = false) EquipmentBorrow.Status status
+	public ResponseDTO<PageResponseDto<EquipmentBorrowResponseDto>> getMyBorrows(
+			@RequestParam(name = "status", required = false) EquipmentBorrow.Status status,
+			@RequestParam(name = "statuses", required = false) List<EquipmentBorrow.Status> statuses,
+			@RequestParam(name = "keyword", required = false) String keyword,
+			@PageableDefault(page = 0, size = 10, sort = "createdAt", direction = Sort.Direction.DESC) Pageable pageable
 	) {
-		List<EquipmentBorrowResponseDto> list = equipmentBorrowService.getMyBorrowsAcrossOrgs(status, getCurrentUserId());
-		return ResponseDTO.ok("Get my borrows successful", list);
+		PageResponseDto<EquipmentBorrowResponseDto> page = equipmentBorrowService.getMyBorrowsAcrossOrgs(
+				status, statuses, keyword, getCurrentUserId(), pageable
+		);
+		return ResponseDTO.ok("Get my borrows successful", page);
 	}
 
 	@PostMapping("/organizations/{orgId}/equipments/{equipmentId}/borrows")
@@ -57,28 +66,34 @@ public class EquipmentBorrowController {
 	}
 
 	@GetMapping("/organizations/{orgId}/borrows")
-	public ResponseDTO<List<EquipmentBorrowResponseDto>> getOrganizationBorrows(
+	public ResponseDTO<PageResponseDto<EquipmentBorrowResponseDto>> getOrganizationBorrows(
 			@PathVariable("orgId") Long orgId,
 			@RequestParam(name = "lab_id", required = false) Long labId,
 			@RequestParam(name = "equipment_id", required = false) Long equipmentId,
 			@RequestParam(name = "status", required = false) EquipmentBorrow.Status status,
-			@RequestParam(name = "mine_only", required = false) Boolean mineOnly
+			@RequestParam(name = "statuses", required = false) List<EquipmentBorrow.Status> statuses,
+			@RequestParam(name = "mine_only", required = false) Boolean mineOnly,
+			@RequestParam(name = "keyword", required = false) String keyword,
+			@PageableDefault(page = 0, size = 10, sort = "createdAt", direction = Sort.Direction.DESC) Pageable pageable
 	) {
-		List<EquipmentBorrowResponseDto> list = equipmentBorrowService.getOrganizationBorrows(
-				orgId, labId, equipmentId, status, mineOnly, getCurrentUserId()
+		PageResponseDto<EquipmentBorrowResponseDto> page = equipmentBorrowService.getOrganizationBorrows(
+				orgId, labId, equipmentId, status, statuses, mineOnly, keyword, getCurrentUserId(), pageable
 		);
-		return ResponseDTO.ok("Get organization borrows successful", list);
+		return ResponseDTO.ok("Get organization borrows successful", page);
 	}
 
 	@GetMapping("/organizations/{orgId}/borrows/my")
-	public ResponseDTO<List<EquipmentBorrowResponseDto>> getMyOrganizationBorrows(
+	public ResponseDTO<PageResponseDto<EquipmentBorrowResponseDto>> getMyOrganizationBorrows(
 			@PathVariable("orgId") Long orgId,
-			@RequestParam(name = "status", required = false) EquipmentBorrow.Status status
+			@RequestParam(name = "status", required = false) EquipmentBorrow.Status status,
+			@RequestParam(name = "statuses", required = false) List<EquipmentBorrow.Status> statuses,
+			@RequestParam(name = "keyword", required = false) String keyword,
+			@PageableDefault(page = 0, size = 10, sort = "createdAt", direction = Sort.Direction.DESC) Pageable pageable
 	) {
-		List<EquipmentBorrowResponseDto> list = equipmentBorrowService.getOrganizationBorrows(
-				orgId, null, null, status, true, getCurrentUserId()
+		PageResponseDto<EquipmentBorrowResponseDto> page = equipmentBorrowService.getOrganizationBorrows(
+				orgId, null, null, status, statuses, true, keyword, getCurrentUserId(), pageable
 		);
-		return ResponseDTO.ok("Get my organization borrows successful", list);
+		return ResponseDTO.ok("Get my organization borrows successful", page);
 	}
 
 	@GetMapping("/organizations/{orgId}/borrows/{borrowId}")

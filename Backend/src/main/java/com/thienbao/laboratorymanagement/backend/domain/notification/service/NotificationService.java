@@ -1,6 +1,8 @@
 package com.thienbao.laboratorymanagement.backend.domain.notification.service;
 
+import com.thienbao.laboratorymanagement.backend.common.dto.PageResponseDto;
 import com.thienbao.laboratorymanagement.backend.common.exception.entity.GlobalException;
+import com.thienbao.laboratorymanagement.backend.common.util.PaginationUtils;
 import com.thienbao.laboratorymanagement.backend.domain.auth.internal.entity.User;
 import com.thienbao.laboratorymanagement.backend.domain.notification.dto.NotificationResponseDto;
 import com.thienbao.laboratorymanagement.backend.domain.notification.entity.Notification;
@@ -9,6 +11,9 @@ import com.thienbao.laboratorymanagement.backend.domain.notification.repository.
 import lombok.AccessLevel;
 import lombok.RequiredArgsConstructor;
 import lombok.experimental.FieldDefaults;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -16,11 +21,14 @@ import java.util.Collection;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 @FieldDefaults(level = AccessLevel.PRIVATE, makeFinal = true)
 @RequiredArgsConstructor
 @Service
 public class NotificationService {
+
+	private static final Set<String> ALLOWED_SORTS = Set.of("createdAt", "id");
 
 	NotificationRepository notificationRepository;
 	NotificationMapper notificationMapper;
@@ -55,11 +63,22 @@ public class NotificationService {
 	}
 
 	@Transactional(readOnly = true)
-	public List<NotificationResponseDto> getMyNotifications(Long currentUserId, Boolean unreadOnly) {
-		List<Notification> notifications = Boolean.TRUE.equals(unreadOnly)
-				? notificationRepository.findAllByUserIdAndIsReadOrderByCreatedAtDesc(currentUserId, false)
-				: notificationRepository.findAllByUserIdOrderByCreatedAtDesc(currentUserId);
-		return notificationMapper.toDtoList(notifications);
+	public PageResponseDto<NotificationResponseDto> getMyNotifications(
+			Long currentUserId,
+			Boolean unreadOnly,
+			Pageable pageable
+	) {
+		Pageable normalized = PaginationUtils.normalize(
+				pageable,
+				PaginationUtils.DEFAULT_SIZE,
+				PaginationUtils.MAX_SIZE,
+				Sort.by(Sort.Direction.DESC, "createdAt"),
+				ALLOWED_SORTS
+		);
+		Page<Notification> notifications = Boolean.TRUE.equals(unreadOnly)
+				? notificationRepository.findAllByUserIdAndIsRead(currentUserId, false, normalized)
+				: notificationRepository.findAllByUserId(currentUserId, normalized);
+		return PageResponseDto.of(notifications, notificationMapper.toDtoList(notifications.getContent()));
 	}
 
 	@Transactional(readOnly = true)

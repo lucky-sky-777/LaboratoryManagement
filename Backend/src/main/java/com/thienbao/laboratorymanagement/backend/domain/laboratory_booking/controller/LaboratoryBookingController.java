@@ -1,5 +1,6 @@
 package com.thienbao.laboratorymanagement.backend.domain.laboratory_booking.controller;
 
+import com.thienbao.laboratorymanagement.backend.common.dto.PageResponseDto;
 import com.thienbao.laboratorymanagement.backend.domain.auth.internal.dto.ResponseDTO;
 import com.thienbao.laboratorymanagement.backend.domain.auth.internal.service.AuthService;
 import com.thienbao.laboratorymanagement.backend.domain.laboratory_booking.dto.CreateLaboratoryBookingRequestDto;
@@ -10,6 +11,9 @@ import com.thienbao.laboratorymanagement.backend.domain.laboratory_booking.servi
 import lombok.AccessLevel;
 import lombok.RequiredArgsConstructor;
 import lombok.experimental.FieldDefaults;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Sort;
+import org.springframework.data.web.PageableDefault;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -36,14 +40,20 @@ public class LaboratoryBookingController {
 	}
 
 	@GetMapping("/bookings/my")
-	public ResponseDTO<List<LaboratoryBookingResponseDto>> getMyBookings(
-			@RequestParam(name = "status", required = false) LaboratoryBooking.Status status
+	public ResponseDTO<PageResponseDto<LaboratoryBookingResponseDto>> getMyBookings(
+			@RequestParam(name = "status", required = false) LaboratoryBooking.Status status,
+			@RequestParam(name = "statuses", required = false) List<LaboratoryBooking.Status> statuses,
+			@RequestParam(name = "keyword", required = false) String keyword,
+			@PageableDefault(page = 0, size = 10, sort = "createdAt", direction = Sort.Direction.DESC) Pageable pageable
 	) {
-		List<LaboratoryBookingResponseDto> list = laboratoryBookingService.getMyBookingsAcrossOrgs(
+		PageResponseDto<LaboratoryBookingResponseDto> page = laboratoryBookingService.getMyBookingsAcrossOrgs(
 				status,
-				getCurrentUserId()
+				statuses,
+				keyword,
+				getCurrentUserId(),
+				pageable
 		);
-		return ResponseDTO.ok("Get my laboratory bookings successful", list);
+		return ResponseDTO.ok("Get my laboratory bookings successful", page);
 	}
 
 	@PostMapping("/organizations/{orgId}/laboratories/{labId}/bookings")
@@ -62,48 +72,62 @@ public class LaboratoryBookingController {
 	}
 
 	@GetMapping("/organizations/{orgId}/laboratories/{labId}/bookings/schedule")
-	public ResponseDTO<List<LaboratoryBookingResponseDto>> getLaboratorySchedule(
+	public ResponseDTO<PageResponseDto<LaboratoryBookingResponseDto>> getLaboratorySchedule(
 			@PathVariable("orgId") Long orgId,
-			@PathVariable("labId") Long labId
+			@PathVariable("labId") Long labId,
+			@PageableDefault(page = 0, size = 20, sort = "startAt", direction = Sort.Direction.ASC) Pageable pageable
 	) {
-		List<LaboratoryBookingResponseDto> list = laboratoryBookingService.getLaboratorySchedule(
+		PageResponseDto<LaboratoryBookingResponseDto> page = laboratoryBookingService.getLaboratorySchedule(
 				orgId,
 				labId,
-				getCurrentUserId()
+				getCurrentUserId(),
+				pageable
 		);
-		return ResponseDTO.ok("Get laboratory booking schedule successful", list);
+		return ResponseDTO.ok("Get laboratory booking schedule successful", page);
 	}
 
 	@GetMapping("/organizations/{orgId}/bookings")
-	public ResponseDTO<List<LaboratoryBookingResponseDto>> getOrganizationBookings(
+	public ResponseDTO<PageResponseDto<LaboratoryBookingResponseDto>> getOrganizationBookings(
 			@PathVariable("orgId") Long orgId,
 			@RequestParam(name = "lab_id", required = false) Long labId,
 			@RequestParam(name = "status", required = false) LaboratoryBooking.Status status,
-			@RequestParam(name = "mine_only", required = false) Boolean mineOnly
+			@RequestParam(name = "statuses", required = false) List<LaboratoryBooking.Status> statuses,
+			@RequestParam(name = "mine_only", required = false) Boolean mineOnly,
+			@RequestParam(name = "keyword", required = false) String keyword,
+			@PageableDefault(page = 0, size = 10, sort = "createdAt", direction = Sort.Direction.DESC) Pageable pageable
 	) {
-		List<LaboratoryBookingResponseDto> list = laboratoryBookingService.getOrganizationBookings(
+		PageResponseDto<LaboratoryBookingResponseDto> page = laboratoryBookingService.getOrganizationBookings(
 				orgId,
 				labId,
 				status,
+				statuses,
 				mineOnly,
-				getCurrentUserId()
+				keyword,
+				getCurrentUserId(),
+				pageable
 		);
-		return ResponseDTO.ok("Get organization bookings successful", list);
+		return ResponseDTO.ok("Get organization bookings successful", page);
 	}
 
 	@GetMapping("/organizations/{orgId}/bookings/my")
-	public ResponseDTO<List<LaboratoryBookingResponseDto>> getMyOrganizationBookings(
+	public ResponseDTO<PageResponseDto<LaboratoryBookingResponseDto>> getMyOrganizationBookings(
 			@PathVariable("orgId") Long orgId,
-			@RequestParam(name = "status", required = false) LaboratoryBooking.Status status
+			@RequestParam(name = "status", required = false) LaboratoryBooking.Status status,
+			@RequestParam(name = "statuses", required = false) List<LaboratoryBooking.Status> statuses,
+			@RequestParam(name = "keyword", required = false) String keyword,
+			@PageableDefault(page = 0, size = 10, sort = "createdAt", direction = Sort.Direction.DESC) Pageable pageable
 	) {
-		List<LaboratoryBookingResponseDto> list = laboratoryBookingService.getOrganizationBookings(
+		PageResponseDto<LaboratoryBookingResponseDto> page = laboratoryBookingService.getOrganizationBookings(
 				orgId,
 				null,
 				status,
+				statuses,
 				true,
-				getCurrentUserId()
+				keyword,
+				getCurrentUserId(),
+				pageable
 		);
-		return ResponseDTO.ok("Get my organization bookings successful", list);
+		return ResponseDTO.ok("Get my organization bookings successful", page);
 	}
 
 	@GetMapping("/organizations/{orgId}/bookings/{bookingId}")

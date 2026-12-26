@@ -14,6 +14,11 @@ import {
   extractQrCodeFromPayload,
 } from "../utils/qrCodeUtils";
 import {
+  getSystemSettings,
+  triggerQrScanFeedback,
+} from "../../settings/systemSettings";
+import { formatDateTimeSetting } from "../../../utils/dateFormat";
+import {
   Badge,
   Button,
   Icon,
@@ -63,7 +68,9 @@ export function EquipmentQrScannerModal({
   onEdit,
   onChanged,
 }: EquipmentQrScannerModalProps) {
-  const [mode, setMode] = useState<ScanMode>("camera");
+  const [mode, setMode] = useState<ScanMode>(
+    () => getSystemSettings().defaultQrScanMode
+  );
   const [manualInput, setManualInput] = useState("");
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -123,15 +130,15 @@ export function EquipmentQrScannerModal({
       try {
         const res = await EquipmentBorrowApi.getByOrganization(
           eq.organization_id,
-          { equipment_id: eq.id }
+          {
+            equipment_id: eq.id,
+            statuses: ["APPROVED", "HANDED_OVER", "OVERDUE"],
+            page: 0,
+            size: 20,
+          }
         );
         if (res.success && res.data) {
-          const actionable = res.data.filter(
-            (b) =>
-              b.status === "APPROVED" ||
-              b.status === "HANDED_OVER" ||
-              b.status === "OVERDUE"
-          );
+          const actionable = res.data.content;
           setActiveBorrows(actionable);
           setReturnStatusMap((prev) => {
             const next = { ...prev };
@@ -260,6 +267,7 @@ export function EquipmentQrScannerModal({
                 const payload = decoded.data.trim();
                 if (payload && payload !== lastScannedRef.current) {
                   lastScannedRef.current = payload;
+                  triggerQrScanFeedback();
                   void lookupByPayload(payload);
                   return;
                 }
@@ -291,6 +299,7 @@ export function EquipmentQrScannerModal({
 
   const handleClose = () => {
     stopCamera();
+    setMode(getSystemSettings().defaultQrScanMode);
     setResult(null);
     setError(null);
     setCameraError(null);
@@ -698,9 +707,7 @@ export function EquipmentQrScannerModal({
                               </div>
                               <div className="text-ui-caption tabular-nums text-ink-2">
                                 Hạn trả:{" "}
-                                {new Date(borrow.end_at).toLocaleString(
-                                  "vi-VN"
-                                )}
+                                {formatDateTimeSetting(borrow.end_at)}
                               </div>
                             </div>
                             <Badge tone={meta.tone} icon={meta.icon}>

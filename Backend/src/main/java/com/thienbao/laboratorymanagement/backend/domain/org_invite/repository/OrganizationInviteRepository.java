@@ -1,11 +1,11 @@
 package com.thienbao.laboratorymanagement.backend.domain.org_invite.repository;
 
 import com.thienbao.laboratorymanagement.backend.domain.org_invite.entity.OrganizationInvite;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.EntityGraph;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.stereotype.Repository;
-
-import java.util.List;
 
 @Repository
 public interface OrganizationInviteRepository extends JpaRepository<OrganizationInvite, Long> {
@@ -18,22 +18,26 @@ public interface OrganizationInviteRepository extends JpaRepository<Organization
 
 	long countByOrganizationIdAndStatus(Long organizationId, OrganizationInvite.Status status);
 
-	@EntityGraph(attributePaths = {"organization", "sender", "receiver"})
-	List<OrganizationInvite> findAllByOrganizationIdOrderBySentAtDesc(Long organizationId);
+	long countByReceiverIdAndStatus(Long receiverId, OrganizationInvite.Status status);
 
 	@EntityGraph(attributePaths = {"organization", "sender", "receiver"})
-	List<OrganizationInvite> findAllByOrganizationIdAndStatusOrderBySentAtDesc(
+	Page<OrganizationInvite> findAllByOrganizationId(Long organizationId, Pageable pageable);
+
+	@EntityGraph(attributePaths = {"organization", "sender", "receiver"})
+	Page<OrganizationInvite> findAllByOrganizationIdAndStatus(
 			Long organizationId,
-			OrganizationInvite.Status status
+			OrganizationInvite.Status status,
+			Pageable pageable
 	);
 
 	@EntityGraph(attributePaths = {"organization", "sender", "receiver"})
-	List<OrganizationInvite> findAllByReceiverIdOrderBySentAtDesc(Long receiverId);
+	Page<OrganizationInvite> findAllByReceiverId(Long receiverId, Pageable pageable);
 
 	@EntityGraph(attributePaths = {"organization", "sender", "receiver"})
-	List<OrganizationInvite> findAllByReceiverIdAndStatusOrderBySentAtDesc(
+	Page<OrganizationInvite> findAllByReceiverIdAndStatus(
 			Long receiverId,
-			OrganizationInvite.Status status
+			OrganizationInvite.Status status,
+			Pageable pageable
 	);
 
 }

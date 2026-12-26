@@ -1,28 +1,42 @@
-import { allows, useWorkflowTime, invalidateWorkflow, validCount } from "../utils/workflow";
-import { useMemo, useState } from "react";
+import { allows, getCancelBlockReason, useWorkflowTime, invalidateWorkflow, validCount } from "../utils/workflow";
+import { useState } from "react";
+import { formatDateTimeSetting } from "../../../utils/dateFormat";
 import { SearchField, SegmentedControl, UICard } from "@/components/lg";
 import { EquipmentBorrowApi } from "../api/EquipmentBorrowApi";
+import { RejectReasonModal } from "./RejectReasonModal";
 import {
   getBorrowStatusMeta,
   type EquipmentBorrowResponse,
   type EquipmentBorrowStatus,
   type EquipmentStatus,
+  type Page,
 } from "../types/OrganizationType";
 import type { UserProfile } from "../../auth/types/AuthType";
 import {
   Badge,
   Button,
+  ConfirmDialog,
   EmptyState,
   FilterChip,
   Modal,
+  Pagination,
   Select,
   Spinner,
   TextField,
 } from "../../../components/ui";
+import { getSystemSettings } from "../../settings/systemSettings";
 
 interface OrgBorrowsTabProps {
   organizationId: number;
-  borrows: EquipmentBorrowResponse[];
+  borrowsPage: Page<EquipmentBorrowResponse>;
+  scopeFilter: "ALL" | "MINE";
+  onScopeFilterChange: (scope: "ALL" | "MINE") => void;
+  statusFilter: EquipmentBorrowStatus | "ALL";
+  onStatusFilterChange: (status: EquipmentBorrowStatus | "ALL") => void;
+  searchQuery: string;
+  onSearchChange: (q: string) => void;
+  onPageChange: (page: number) => void;
+  onPageSizeChange: (size: number) => void;
   loading: boolean;
   error: string | null;
   currentUser: UserProfile | null;
@@ -48,7 +62,15 @@ const STATUS_FILTERS: Array<{
 
 export function OrgBorrowsTab({
   organizationId,
-  borrows,
+  borrowsPage,
+  scopeFilter,
+  onScopeFilterChange,
+  statusFilter,
+  onStatusFilterChange,
+  searchQuery,
+  onSearchChange,
+  onPageChange,
+  onPageSizeChange,
   loading,
   error,
   currentUser,
@@ -56,19 +78,14 @@ export function OrgBorrowsTab({
   onRefresh,
   onShowToast,
 }: OrgBorrowsTabProps) {
-  const [scopeFilter, setScopeFilter] = useState<"ALL" | "MINE">(
-    canManageAny ? "ALL" : "MINE"
-  );
-  const [statusFilter, setStatusFilter] = useState<
-    EquipmentBorrowStatus | "ALL"
-  >("ALL");
-  const [searchQuery, setSearchQuery] = useState("");
   const [actingId, setActingId] = useState<number | null>(null);
-  const nowMs = useWorkflowTime(borrows, onRefresh);
+  const filteredBorrows = borrowsPage.content;
+  const nowMs = useWorkflowTime(filteredBorrows, onRefresh);
 
   const [rejectTarget, setRejectTarget] =
     useState<EquipmentBorrowResponse | null>(null);
-  const [rejectReason, setRejectReason] = useState("");
+  const [cancelTarget, setCancelTarget] =
+    useState<EquipmentBorrowResponse | null>(null);
 
   const [returnTarget, setReturnTarget] =
     useState<EquipmentBorrowResponse | null>(null);
@@ -77,36 +94,12 @@ export function OrgBorrowsTab({
   const [returnMaintQty, setReturnMaintQty] = useState<string>("0");
   const [returnBrokenQty, setReturnBrokenQty] = useState<string>("0");
 
-  const scopedBorrows = useMemo(() => {
-    if (scopeFilter === "MINE" && currentUser) {
-      return borrows.filter((b) => b.creator_user_id === currentUser.id);
-    }
-    return borrows;
-  }, [borrows, scopeFilter, currentUser]);
-
-  const filteredBorrows = useMemo(() => {
-    const q = searchQuery.toLowerCase().trim();
-    return scopedBorrows.filter((b) => {
-      if (statusFilter !== "ALL" && b.status !== statusFilter) {
-        return false;
-      }
-      if (!q) return true;
-      return (
-        b.equipment_name.toLowerCase().includes(q) ||
-        b.laboratory_name.toLowerCase().includes(q) ||
-        (b.creator_display_name || b.creator_username)
-          .toLowerCase()
-          .includes(q)
-      );
-    });
-  }, [scopedBorrows, statusFilter, searchQuery]);
-
   const runAction = async (
     borrowId: number,
     fn: () => Promise<{ success: boolean; message?: string }>,
     successMsg: string
-  ) => {
-    if (actingId !== null) return;
+  ): Promise<boolean> => {
+    if (actingId !== null) return false;
     setActingId(borrowId);
     try {
       const res = await fn();
@@ -114,8 +107,10 @@ export function OrgBorrowsTab({
       if (res.success) {
         onShowToast(successMsg);
         await onRefresh();
+        return true;
       } else {
         onShowToast(res.message || "Thao tác thất bại.", "error");
+        return false;
       }
     } catch (err: unknown) {
       if (err && typeof err === "object" && "status" in err && err.status === 409) {
@@ -125,8 +120,23 @@ export function OrgBorrowsTab({
         err instanceof Error ? err.message : "Thao tác thất bại.",
         "error"
       );
+      return false;
     } finally {
       setActingId(null);
+    }
+  };
+
+  const requestCancel = (b: EquipmentBorrowResponse) => {
+    if (!allows(b, "CANCEL", nowMs)) return;
+    const isOwn = currentUser !== null && b.creator_user_id === currentUser.id;
+    if (!isOwn || getSystemSettings().confirmBeforeCancel) {
+      setCancelTarget(b);
+    } else {
+      void runAction(
+        b.id,
+        () => EquipmentBorrowApi.cancel(organizationId, b.id),
+        "Đã hủy yêu cầu mượn thiết bị."
+      );
     }
   };
 
@@ -136,7 +146,11 @@ export function OrgBorrowsTab({
     canManage: boolean,
     canCancel: boolean,
     isWindowExpired: boolean
-  ) => (
+  ) => {
+    const isOwn = currentUser !== null && b.creator_user_id === currentUser.id;
+    const cancelBlockReason = getCancelBlockReason(b, nowMs, isOwn);
+
+    return (
     <div className="inline-flex flex-wrap items-center justify-end gap-1.5">
       {canManage && b.status === "PENDING" && (
         <>
@@ -144,10 +158,7 @@ export function OrgBorrowsTab({
             variant="outlined"
             size="sm"
             disabled={actingId !== null || !allows(b, "REJECT", nowMs)}
-            onClick={() => {
-              setRejectTarget(b);
-              setRejectReason("");
-            }}
+            onClick={() => setRejectTarget(b)}
           >
             Từ chối
           </Button>
@@ -216,26 +227,20 @@ export function OrgBorrowsTab({
           </Button>
         )}
 
-      {canCancel && (
-        <Button
-          variant="danger-text"
-          size="sm"
-          icon="close"
-          loading={isActing}
-          disabled={actingId !== null}
-          onClick={() =>
-            runAction(
-              b.id,
-              () => EquipmentBorrowApi.cancel(organizationId, b.id),
-              "Đã hủy yêu cầu mượn thiết bị."
-            )
-          }
-        >
-          Hủy
-        </Button>
-      )}
+      <Button
+        variant="danger-text"
+        size="sm"
+        icon="close"
+        loading={isActing && canCancel}
+        disabled={!canCancel || actingId !== null}
+        title={cancelBlockReason ?? undefined}
+        onClick={() => requestCancel(b)}
+      >
+        Hủy
+      </Button>
     </div>
-  );
+    );
+  };
 
   return (
     <div className="space-y-4">
@@ -245,7 +250,7 @@ export function OrgBorrowsTab({
           <div className="max-w-md flex-1">
             <SearchField
               value={searchQuery}
-              onChange={setSearchQuery}
+              onChange={onSearchChange}
               placeholder="Tìm theo tên thiết bị, phòng lab, người mượn…"
             />
           </div>
@@ -255,9 +260,9 @@ export function OrgBorrowsTab({
               aria-label="Phạm vi phiếu mượn thiết bị"
               size="sm"
               value={scopeFilter}
-              onChange={setScopeFilter}
+              onChange={onScopeFilterChange}
               options={[
-                { value: "ALL", label: `Tất cả (${borrows.length})` },
+                { value: "ALL", label: "Tất cả" },
                 { value: "MINE", label: "Phiếu của tôi" },
               ]}
             />
@@ -265,26 +270,30 @@ export function OrgBorrowsTab({
         </div>
 
         <div className="flex flex-wrap items-center gap-1.5">
-          {STATUS_FILTERS.map((f) => {
-            const count =
-              f.value === "ALL"
-                ? scopedBorrows.length
-                : scopedBorrows.filter((b) => b.status === f.value).length;
-            if (f.value !== "ALL" && count === 0) return null;
-            return (
-              <FilterChip
-                key={f.value}
-                label={`${f.label} (${count})`}
-                selected={statusFilter === f.value}
-                onClick={() => setStatusFilter(f.value)}
-              />
-            );
-          })}
+          {STATUS_FILTERS.map((f) => (
+            <FilterChip
+              key={f.value}
+              label={f.label}
+              selected={statusFilter === f.value}
+              onClick={() => onStatusFilterChange(f.value)}
+            />
+          ))}
         </div>
       </div>
 
       {/* Borrow Table / List */}
-      <UICard padded={false}>
+      <div className="space-y-3">
+        <Pagination
+          page={borrowsPage.number}
+          totalPages={borrowsPage.totalPages}
+          totalElements={borrowsPage.totalElements}
+          pageSize={borrowsPage.size}
+          disabled={loading}
+          onPageChange={onPageChange}
+          onPageSizeChange={onPageSizeChange}
+          itemLabel="phiếu mượn"
+        />
+        <UICard padded={false}>
         {loading ? (
           <div className="flex flex-col items-center justify-center space-y-3 py-16 text-ink-2">
             <Spinner size="lg" className="text-accent-strong" />
@@ -366,32 +375,15 @@ export function OrgBorrowsTab({
                         </td>
                         <td className="tabular-nums text-ui-callout text-ink-2">
                           <div>
-                            {new Date(b.start_at).toLocaleString("vi-VN", {
-                              dateStyle: "short",
-                              timeStyle: "short",
-                            })}{" "}
-                            →{" "}
-                            {new Date(b.end_at).toLocaleString("vi-VN", {
-                              dateStyle: "short",
-                              timeStyle: "short",
-                            })}
+                            {formatDateTimeSetting(b.start_at)} →{" "}
+                            {formatDateTimeSetting(b.end_at)}
                           </div>
                           {(b.handed_over_at || b.returned_at) && (
                             <div className="mt-0.5 text-ui-caption text-ink-3">
                               {b.handed_over_at &&
-                                `Giao: ${new Date(
-                                  b.handed_over_at
-                                ).toLocaleString("vi-VN", {
-                                  dateStyle: "short",
-                                  timeStyle: "short",
-                                })} `}
+                                `Giao: ${formatDateTimeSetting(b.handed_over_at)} `}
                               {b.returned_at &&
-                                `· Trả: ${new Date(
-                                  b.returned_at
-                                ).toLocaleString("vi-VN", {
-                                  dateStyle: "short",
-                                  timeStyle: "short",
-                                })}`}
+                                `· Trả: ${formatDateTimeSetting(b.returned_at)}`}
                             </div>
                           )}
                         </td>
@@ -444,15 +436,8 @@ export function OrgBorrowsTab({
                       <span>{b.creator_display_name || b.creator_username}</span>
                     </div>
                     <div className="text-ui-caption tabular-nums text-ink-2">
-                      {new Date(b.start_at).toLocaleString("vi-VN", {
-                        dateStyle: "short",
-                        timeStyle: "short",
-                      })}{" "}
-                      →{" "}
-                      {new Date(b.end_at).toLocaleString("vi-VN", {
-                        dateStyle: "short",
-                        timeStyle: "short",
-                      })}
+                      {formatDateTimeSetting(b.start_at)} →{" "}
+                      {formatDateTimeSetting(b.end_at)}
                     </div>
                     {b.status === "REJECTED" && b.reject_reason && (
                       <p className="text-ui-caption text-danger-text">
@@ -480,57 +465,39 @@ export function OrgBorrowsTab({
             description="Thành viên có thể vào mục Thiết bị để đăng ký mượn thiết bị từ các phòng thí nghiệm."
           />
         )}
-      </UICard>
+        </UICard>
+      </div>
 
       {/* Reject Modal */}
-      <Modal
+      <RejectReasonModal
         isOpen={Boolean(rejectTarget)}
         onClose={() => setRejectTarget(null)}
         title="Từ chối yêu cầu mượn thiết bị"
         subtitle={rejectTarget?.equipment_name}
-        icon="error"
-        iconTone="danger"
-        maxWidthClass="max-w-md"
-        footer={
-          <>
-            <Button variant="text" onClick={() => setRejectTarget(null)}>
-              Hủy
-            </Button>
-            <Button
-              variant="danger"
-              disabled={!rejectReason.trim() || actingId !== null || !rejectTarget || !allows(rejectTarget, "REJECT", nowMs)}
-              loading={rejectTarget !== null && actingId === rejectTarget.id}
-              onClick={async () => {
-                if (!rejectTarget || !rejectReason.trim()) return;
-                const id = rejectTarget.id;
-                setRejectTarget(null);
-                await runAction(
-                  id,
-                  () =>
-                    EquipmentBorrowApi.reject(
-                      organizationId,
-                      id,
-                      rejectReason.trim()
-                    ),
-                  "Đã từ chối yêu cầu mượn thiết bị."
-                );
-              }}
-            >
-              Xác nhận từ chối
-            </Button>
-          </>
+        placeholder="Nhập lý do từ chối yêu cầu mượn thiết bị…"
+        loading={rejectTarget !== null && actingId === rejectTarget.id}
+        disabled={
+          !rejectTarget ||
+          !allows(rejectTarget, "REJECT", nowMs) ||
+          (actingId !== null && actingId !== rejectTarget.id)
         }
-      >
-        <TextField
-          label="Lý do từ chối (bắt buộc)"
-          multiline
-          rows={3}
-          value={rejectReason}
-          onChange={(e) => setRejectReason(e.target.value)}
-          placeholder="Nhập lý do từ chối yêu cầu mượn thiết bị…"
-          leadingIcon="notes"
-        />
-      </Modal>
+        onConfirm={async (reason) => {
+          if (!rejectTarget) return;
+          const ok = await runAction(
+            rejectTarget.id,
+            () =>
+              EquipmentBorrowApi.reject(
+                organizationId,
+                rejectTarget.id,
+                reason
+              ),
+            "Đã từ chối yêu cầu mượn thiết bị."
+          );
+          if (ok) {
+            setRejectTarget(null);
+          }
+        }}
+      />
 
       {/* Return Modal */}
       <Modal
@@ -663,6 +630,45 @@ export function OrgBorrowsTab({
           )}
         </div>
       </Modal>
+
+      {/* Cancel Modal */}
+      <ConfirmDialog
+        isOpen={cancelTarget !== null}
+        onClose={() => setCancelTarget(null)}
+        onConfirm={async () => {
+          if (!cancelTarget) return;
+          const ok = await runAction(
+            cancelTarget.id,
+            () => EquipmentBorrowApi.cancel(organizationId, cancelTarget.id),
+            "Đã hủy yêu cầu mượn thiết bị."
+          );
+          if (ok) {
+            setCancelTarget(null);
+          }
+        }}
+        title="Xác nhận hủy phiếu mượn thiết bị"
+        description={
+          cancelTarget
+            ? currentUser && cancelTarget.creator_user_id === currentUser.id
+              ? `Bạn có chắc chắn muốn hủy phiếu mượn "${cancelTarget.equipment_name}" (SL: ${cancelTarget.quantity})?`
+              : `Bạn có chắc chắn muốn hủy phiếu mượn "${
+                  cancelTarget.equipment_name
+                }" (SL: ${cancelTarget.quantity}) của ${
+                  cancelTarget.creator_display_name ||
+                  cancelTarget.creator_username
+                }?`
+            : ""
+        }
+        confirmLabel="Hủy phiếu"
+        tone={
+          cancelTarget &&
+          currentUser &&
+          cancelTarget.creator_user_id === currentUser.id
+            ? "warning"
+            : "danger"
+        }
+        loading={cancelTarget !== null && actingId === cancelTarget.id}
+      />
     </div>
   );
 }

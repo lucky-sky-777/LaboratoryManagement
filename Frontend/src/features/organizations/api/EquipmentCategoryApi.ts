@@ -3,27 +3,36 @@ import { HttpService } from "../../../services/http/HttpService";
 import type {
   EquipmentCategoryRequest,
   EquipmentCategoryResponse,
+  Page,
+  PageQueryParams,
 } from "../types/OrganizationType";
 
 export class EquipmentCategoryApi {
   public static async getByOrganization(
     orgId: number,
+    filters?: PageQueryParams & {
+      lab_id?: number;
+      keyword?: string;
+    },
     signal?: AbortSignal
-  ): Promise<ResponseDTO<EquipmentCategoryResponse[]>> {
-    return HttpService.get<ResponseDTO<EquipmentCategoryResponse[]>>(
+  ): Promise<ResponseDTO<Page<EquipmentCategoryResponse>>> {
+    return HttpService.get<ResponseDTO<Page<EquipmentCategoryResponse>>>(
       `/api/organizations/${orgId}/categories`,
-      { signal }
+      { params: filters, signal }
     );
   }
 
   public static async getByLaboratory(
     orgId: number,
     labId: number,
+    filters?: PageQueryParams & {
+      keyword?: string;
+    },
     signal?: AbortSignal
-  ): Promise<ResponseDTO<EquipmentCategoryResponse[]>> {
-    return HttpService.get<ResponseDTO<EquipmentCategoryResponse[]>>(
+  ): Promise<ResponseDTO<Page<EquipmentCategoryResponse>>> {
+    return HttpService.get<ResponseDTO<Page<EquipmentCategoryResponse>>>(
       `/api/organizations/${orgId}/laboratories/${labId}/categories`,
-      { signal }
+      { params: filters, signal }
     );
   }
 

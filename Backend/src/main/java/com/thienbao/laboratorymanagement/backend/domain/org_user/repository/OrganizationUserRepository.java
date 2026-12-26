@@ -1,8 +1,14 @@
 package com.thienbao.laboratorymanagement.backend.domain.org_user.repository;
 
 import com.thienbao.laboratorymanagement.backend.domain.org_user.entity.OrganizationUser;
+import org.jspecify.annotations.NonNull;
+import org.jspecify.annotations.Nullable;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.jpa.domain.Specification;
 import org.springframework.data.jpa.repository.EntityGraph;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.JpaSpecificationExecutor;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
@@ -12,7 +18,13 @@ import java.util.List;
 import java.util.Optional;
 
 @Repository
-public interface OrganizationUserRepository extends JpaRepository<OrganizationUser, Long> {
+public interface OrganizationUserRepository
+		extends JpaRepository<OrganizationUser, Long>, JpaSpecificationExecutor<OrganizationUser> {
+
+	@Override
+	@EntityGraph(attributePaths = {"organization", "organization.creator", "user"})
+	@NonNull
+	Page<OrganizationUser> findAll(@Nullable Specification<OrganizationUser> spec, @NonNull Pageable pageable);
 
 	Optional<OrganizationUser> findByOrganizationIdAndUserId(Long organizationId, Long userId);
 
@@ -26,6 +38,23 @@ public interface OrganizationUserRepository extends JpaRepository<OrganizationUs
 
 	@EntityGraph(attributePaths = {"user"})
 	List<OrganizationUser> findAllByOrganizationIdAndRoleIn(Long organizationId, Collection<OrganizationUser.Role> roles);
+
+	@Query("""
+			select ou.organization.id
+			from OrganizationUser ou
+			where ou.user.id = :userId
+			  and ou.role in :roles
+			""")
+	List<Long> findManagedOrganizationIdsByUserId(
+			@Param("userId") Long userId,
+			@Param("roles") Collection<OrganizationUser.Role> roles
+	);
+
+	long countByUserId(Long userId);
+
+	long countByUserIdAndRole(Long userId, OrganizationUser.Role role);
+
+	long countByUserIdAndRoleIn(Long userId, Collection<OrganizationUser.Role> roles);
 
 	long countByOrganizationId(Long organizationId);
 

@@ -25,10 +25,39 @@ public class DatabaseSchemaConfig {
 			public Object postProcessAfterInitialization(Object bean, String beanName) throws BeansException {
 				if (bean instanceof DataSource dataSource) {
 					ensureEquipmentQuantityStatusColumns(dataSource);
+					ensureUserSettingsTable(dataSource);
 				}
 				return bean;
 			}
 		};
+	}
+
+	private static void ensureUserSettingsTable(DataSource dataSource) {
+		String sql = """
+				do $$
+				begin
+				  if exists (
+				    select 1 from information_schema.tables
+				    where table_schema = 'public' and table_name = 'users'
+				  ) then
+				    create table if not exists public."user_settings" (
+				      "user_id" bigint not null primary key references public."users"("id") on delete cascade,
+				      "theme_mode" text not null default 'system' check ("theme_mode" in ('light', 'dark', 'system')),
+				      "settings" jsonb not null default '{}'::jsonb,
+				      "pinned_org_ids" jsonb not null default '[]'::jsonb,
+				      "version" integer not null default 1 check ("version" >= 1),
+				      "updated_at" timestamptz not null default now()
+				    );
+				  end if;
+				end $$;
+				""";
+
+		try (Connection connection = dataSource.getConnection();
+			 Statement statement = connection.createStatement()) {
+			statement.execute(sql);
+		} catch (SQLException e) {
+			throw new IllegalStateException("Failed to ensure user_settings table", e);
+		}
 	}
 
 	private static void ensureEquipmentQuantityStatusColumns(DataSource dataSource) {

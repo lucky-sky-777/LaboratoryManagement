@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { SearchField, UICard } from "@/components/lg";
+import { formatDateVN } from "../../../utils/dateFormat";
 import { OrganizationUserApi } from "../api/OrganizationUserApi";
 import {
   Avatar,
@@ -8,6 +9,7 @@ import {
   EmptyState,
   Icon,
   IconButton,
+  Pagination,
   Select,
   Spinner,
   TextField,
@@ -17,13 +19,13 @@ import type { UserProfile } from "../../auth/types/AuthType";
 import type {
   OrganizationRole,
   OrganizationUserResponse,
+  Page,
 } from "../types/OrganizationType";
 import { getRoleLabel } from "../types/OrganizationType";
 
 interface OrgMembersTabProps {
   organizationId: number;
-  members: OrganizationUserResponse[];
-  filteredMembers: OrganizationUserResponse[];
+  membersPage: Page<OrganizationUserResponse>;
   stats: { total: number; managers: number; regular: number };
   loading: boolean;
   error: string | null;
@@ -34,6 +36,8 @@ interface OrgMembersTabProps {
   onSearchChange: (q: string) => void;
   roleFilter: OrganizationRole | "ALL";
   onRoleFilterChange: (role: OrganizationRole | "ALL") => void;
+  onPageChange: (page: number) => void;
+  onPageSizeChange: (size: number) => void;
   transferLoading: boolean;
   deletingUserId: number | null;
   onRetry: () => void;
@@ -59,7 +63,7 @@ function getRoleTone(role: OrganizationRole): BadgeTone {
 
 export function OrgMembersTab({
   organizationId,
-  filteredMembers,
+  membersPage,
   stats,
   loading,
   error,
@@ -70,6 +74,8 @@ export function OrgMembersTab({
   onSearchChange,
   roleFilter,
   onRoleFilterChange,
+  onPageChange,
+  onPageSizeChange,
   transferLoading,
   deletingUserId,
   onRetry,
@@ -79,6 +85,7 @@ export function OrgMembersTab({
   onRequestRemoveMember,
   onShowToast,
 }: OrgMembersTabProps) {
+  const filteredMembers = membersPage.content;
   const canManageMembers = isOwner || isOrgManager;
   const [showAddForm, setShowAddForm] = useState(false);
   const [identifier, setIdentifier] = useState("");
@@ -227,7 +234,18 @@ export function OrgMembersTab({
       )}
 
       {/* Members Table */}
-      <UICard padded={false} className="overflow-hidden">
+      <div className="space-y-3">
+        <Pagination
+          page={membersPage.number}
+          totalPages={membersPage.totalPages}
+          totalElements={membersPage.totalElements}
+          pageSize={membersPage.size}
+          disabled={loading}
+          onPageChange={onPageChange}
+          onPageSizeChange={onPageSizeChange}
+          itemLabel="thành viên"
+        />
+        <UICard padded={false} className="overflow-hidden">
         {loading ? (
           <div className="flex flex-col items-center justify-center space-y-3 py-16 text-ink-2">
             <Spinner size="lg" className="text-accent-strong" />
@@ -277,14 +295,17 @@ export function OrgMembersTab({
                     !isMemberOwner &&
                     !isCurrentUserMember &&
                     (isOwner || (isOrgManager && !isMemberOrgManager));
+                  const disabledReason = isMemberOwner
+                    ? "Không thể thao tác trên tài khoản Chủ sở hữu"
+                    : isCurrentUserMember
+                    ? "Không thể tự thao tác trên tài khoản của bạn"
+                    : isOrgManager && isMemberOrgManager
+                    ? "Chỉ Chủ sở hữu mới có quyền quản lý Quản lý tổ chức"
+                    : undefined;
 
                   const displayName = m.display_name || m.username;
                   const formattedJoinedDate = m.joined_at
-                    ? new Date(m.joined_at).toLocaleDateString("vi-VN", {
-                        day: "2-digit",
-                        month: "2-digit",
-                        year: "numeric",
-                      })
+                    ? formatDateVN(m.joined_at)
                     : "—";
 
                   return (
@@ -325,42 +346,58 @@ export function OrgMembersTab({
 
                       <td data-align="end">
                         <div className="inline-flex items-center justify-end gap-1.5">
-                          {canAssignPermissions && (
-                            <Button
-                              variant="outlined"
-                              size="sm"
-                              icon="shield_person"
-                              onClick={() => onOpenRoleDialog(m)}
-                            >
-                              Phân quyền
-                            </Button>
-                          )}
+                          {canManageMembers ? (
+                            <>
+                              <Button
+                                variant="outlined"
+                                size="sm"
+                                icon="shield_person"
+                                disabled={!canAssignPermissions}
+                                title={
+                                  !canAssignPermissions
+                                    ? disabledReason
+                                    : undefined
+                                }
+                                onClick={() => onOpenRoleDialog(m)}
+                              >
+                                Phân quyền
+                              </Button>
 
-                          {canTransferOwnership && (
-                            <IconButton
-                              icon="move_up"
-                              size="sm"
-                              disabled={transferLoading}
-                              onClick={() => onRequestTransferOwnership(m)}
-                              ariaLabel="Chuyển quyền Chủ sở hữu"
-                              title="Chuyển quyền Chủ sở hữu"
-                              className="text-warning-text hover:bg-warning/[0.12]"
-                            />
-                          )}
+                              {isOwner && (
+                                <IconButton
+                                  icon="move_up"
+                                  size="sm"
+                                  disabled={
+                                    transferLoading || !canTransferOwnership
+                                  }
+                                  onClick={() => onRequestTransferOwnership(m)}
+                                  ariaLabel="Chuyển quyền Chủ sở hữu"
+                                  title={
+                                    !canTransferOwnership
+                                      ? disabledReason
+                                      : "Chuyển quyền Chủ sở hữu"
+                                  }
+                                  className="text-warning-text hover:bg-warning/[0.12]"
+                                />
+                              )}
 
-                          {canRemove && (
-                            <IconButton
-                              icon="delete"
-                              size="sm"
-                              disabled={deletingUserId === m.user_id}
-                              onClick={() => onRequestRemoveMember(m)}
-                              ariaLabel="Xóa thành viên"
-                              title="Xóa thành viên"
-                              className="text-danger-text hover:bg-danger/[0.12]"
-                            />
-                          )}
-
-                          {!canAssignPermissions && !canRemove && (
+                              <IconButton
+                                icon="delete"
+                                size="sm"
+                                disabled={
+                                  deletingUserId === m.user_id || !canRemove
+                                }
+                                onClick={() => onRequestRemoveMember(m)}
+                                ariaLabel="Xóa thành viên"
+                                title={
+                                  !canRemove
+                                    ? disabledReason
+                                    : "Xóa thành viên"
+                                }
+                                className="text-danger-text hover:bg-danger/[0.12]"
+                              />
+                            </>
+                          ) : (
                             <span className="text-ui-subhead text-ink-2">
                               {isMemberOwner ? "Chủ sở hữu" : "Chỉ xem"}
                             </span>
@@ -374,7 +411,8 @@ export function OrgMembersTab({
             </table>
           </div>
         )}
-      </UICard>
+        </UICard>
+      </div>
     </div>
   );
 }

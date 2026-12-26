@@ -1,6 +1,7 @@
 import QRCode from "qrcode";
 import jsQR from "jsqr";
 import type { EquipmentResponse } from "../types/OrganizationType";
+import { getSystemSettings } from "../../settings/systemSettings";
 
 /**
  * Builds the canonical URL encoded into physical equipment QR stickers.
@@ -37,8 +38,9 @@ export async function generateQrDataUrl(
   value: string,
   width = 320
 ): Promise<string> {
+  const { qrErrorCorrectionLevel } = getSystemSettings();
   return QRCode.toDataURL(value, {
-    errorCorrectionLevel: "M",
+    errorCorrectionLevel: qrErrorCorrectionLevel,
     margin: 2,
     width,
     color: {
@@ -100,13 +102,14 @@ function drawWrappedText(
 export async function buildQrStickerDataUrl(
   equipment: EquipmentResponse
 ): Promise<string> {
+  const { qrErrorCorrectionLevel, qrStickerShowUuid } = getSystemSettings();
   const width = 560;
   const qrSize = 380;
   const paddingX = 40;
   const topPadding = 36;
   const qrCanvas = document.createElement("canvas");
   await QRCode.toCanvas(qrCanvas, buildEquipmentQrUrl(equipment.qr_code), {
-    errorCorrectionLevel: "M",
+    errorCorrectionLevel: qrErrorCorrectionLevel,
     margin: 2,
     width: qrSize,
     color: {
@@ -115,7 +118,7 @@ export async function buildQrStickerDataUrl(
     },
   });
 
-  const height = 610;
+  const height = qrStickerShowUuid ? 610 : 576;
   const canvas = document.createElement("canvas");
   canvas.width = width;
   canvas.height = height;
@@ -162,13 +165,15 @@ export async function buildQrStickerDataUrl(
   ctx.fillText(
     equipment.laboratory_name,
     width / 2,
-    Math.min(afterNameY + 12, height - 62)
+    Math.min(afterNameY + 12, qrStickerShowUuid ? height - 62 : height - 28)
   );
 
-  // UUID code
-  ctx.fillStyle = "#656B85";
-  ctx.font = "500 13px ui-monospace, SFMono-Regular, Menlo, monospace";
-  ctx.fillText(equipment.qr_code, width / 2, height - 30);
+  // UUID code (optional)
+  if (qrStickerShowUuid) {
+    ctx.fillStyle = "#656B85";
+    ctx.font = "500 13px ui-monospace, SFMono-Regular, Menlo, monospace";
+    ctx.fillText(equipment.qr_code, width / 2, height - 30);
+  }
 
   return canvas.toDataURL("image/png");
 }

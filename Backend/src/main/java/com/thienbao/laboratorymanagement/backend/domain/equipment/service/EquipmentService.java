@@ -1,5 +1,7 @@
 package com.thienbao.laboratorymanagement.backend.domain.equipment.service;
 
+import com.thienbao.laboratorymanagement.backend.common.dto.PageResponseDto;
+import com.thienbao.laboratorymanagement.backend.common.util.PaginationUtils;
 import com.thienbao.laboratorymanagement.backend.domain.workflow.WorkflowGuard;
 import com.thienbao.laboratorymanagement.backend.common.exception.entity.GlobalException;
 import com.thienbao.laboratorymanagement.backend.domain.audit_log.service.AuditLogService;
@@ -22,16 +24,21 @@ import com.thienbao.laboratorymanagement.backend.domain.laboratory_manager.servi
 import com.thienbao.laboratorymanagement.backend.domain.org.service.OrganizationService;
 import com.thienbao.laboratorymanagement.backend.domain.org_user.entity.OrganizationUser;
 import com.thienbao.laboratorymanagement.backend.domain.org_user.service.OrganizationUserService;
+import jakarta.persistence.criteria.Predicate;
 import lombok.AccessLevel;
 import lombok.RequiredArgsConstructor;
 import lombok.experimental.FieldDefaults;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Sort;
+import org.springframework.data.jpa.domain.Specification;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
@@ -41,6 +48,8 @@ import java.util.UUID;
 @RequiredArgsConstructor
 @Service
 public class EquipmentService {
+
+	private static final Set<String> ALLOWED_SORTS = Set.of("createdAt", "name", "quantity", "id");
 
 	WorkflowGuard workflow;
 
@@ -62,48 +71,80 @@ public class EquipmentService {
 	EquipmentMapper equipmentMapper;
 
 	@Transactional(readOnly = true)
-	public List<EquipmentResponseDto> getEquipments(
+	public PageResponseDto<EquipmentResponseDto> getEquipments(
 			Long orgId,
 			Long labId,
 			Long categoryId,
 			Equipment.Status status,
 			String keyword,
-			Long currentUserId
+			Long currentUserId,
+			Pageable pageable
 	) {
 		organizationService.throwIfNotExistsById(orgId);
 		requireOrgMember(orgId, currentUserId);
 
-		List<Equipment> equipments;
 		if (labId != null) {
 			laboratoryService.findByIdAndOrganizationIdOrThrow(labId, orgId);
-			equipments = equipmentRepository.findAllByLaboratoryIdOrderByCreatedAtDesc(labId);
-		} else {
-			equipments = equipmentRepository.findAllByLaboratoryOrganizationIdOrderByCreatedAtDesc(orgId);
 		}
 
-		String q = keyword != null ? keyword.trim().toLowerCase(Locale.ROOT) : "";
-		List<Equipment> filtered = equipments.stream()
-				.filter(eq -> categoryId == null || (eq.getCategory() != null && Objects.equals(eq.getCategory().getId(), categoryId)))
-				.filter(eq -> {
-					if (status == null) return true;
-					if (status == Equipment.Status.MAINTENANCE) {
-						return eq.getStatus() == Equipment.Status.MAINTENANCE || eq.getSafeMaintenanceQuantity() > 0;
-					}
-					if (status == Equipment.Status.BROKEN) {
-						return eq.getStatus() == Equipment.Status.BROKEN || eq.getSafeBrokenQuantity() > 0;
-					}
-					return eq.getStatus() == status;
-				})
-				.filter(eq -> {
-					if (q.isEmpty()) return true;
-					boolean matchName = eq.getName().toLowerCase(Locale.ROOT).contains(q);
-					boolean matchDesc = eq.getDescription() != null && eq.getDescription().toLowerCase(Locale.ROOT).contains(q);
-					boolean matchQr = eq.getQrCode() != null && eq.getQrCode().toLowerCase(Locale.ROOT).contains(q);
-					return matchName || matchDesc || matchQr;
-				})
-				.toList();
+		Pageable normalized = PaginationUtils.normalize(
+				pageable,
+				PaginationUtils.DEFAULT_SIZE,
+				PaginationUtils.MAX_SIZE,
+				Sort.by(Sort.Direction.DESC, "createdAt"),
+				ALLOWED_SORTS
+		);
+		String likePattern = PaginationUtils.toLikePattern(keyword);
 
-		return enrichDtoList(filtered, orgId, currentUserId);
+		Specification<Equipment> spec = (root, query, cb) -> {
+			List<Predicate> predicates = new ArrayList<>();
+			predicates.add(cb.equal(root.get("laboratory").get("organization").get("id"), orgId));
+			if (labId != null) {
+				predicates.add(cb.equal(root.get("laboratory").get("id"), labId));
+			}
+			if (categoryId != null) {
+				predicates.add(cb.equal(root.get("category").get("id"), categoryId));
+			}
+			if (status != null) {
+				if (status == Equipment.Status.MAINTENANCE) {
+					predicates.add(cb.or(
+							cb.equal(root.get("status"), Equipment.Status.MAINTENANCE),
+							cb.greaterThan(cb.coalesce(root.get("maintenanceQuantity"), 0), 0)
+					));
+				} else if (status == Equipment.Status.BROKEN) {
+					predicates.add(cb.or(
+							cb.equal(root.get("status"), Equipment.Status.BROKEN),
+							cb.greaterThan(cb.coalesce(root.get("brokenQuantity"), 0), 0)
+					));
+				} else if (status == Equipment.Status.BORROWED) {
+					var subquery = query.subquery(Long.class);
+					var borrowRoot = subquery.from(EquipmentBorrow.class);
+					subquery.select(cb.literal(1L))
+							.where(
+									cb.equal(borrowRoot.get("equipment").get("id"), root.get("id")),
+									borrowRoot.get("status").in(HELD_BORROW_STATUSES)
+							);
+					predicates.add(cb.or(
+							cb.equal(root.get("status"), Equipment.Status.BORROWED),
+							cb.exists(subquery)
+					));
+				} else {
+					predicates.add(cb.equal(root.get("status"), status));
+				}
+			}
+			if (likePattern != null) {
+				predicates.add(cb.or(
+						cb.like(cb.lower(root.get("name")), likePattern, '\\'),
+						cb.like(cb.lower(cb.coalesce(root.get("description"), "")), likePattern, '\\'),
+						cb.like(cb.lower(cb.coalesce(root.get("qrCode"), "")), likePattern, '\\'),
+						cb.like(cb.lower(root.get("laboratory").get("name")), likePattern, '\\')
+				));
+			}
+			return cb.and(predicates.toArray(new Predicate[0]));
+		};
+
+		Page<Equipment> page = equipmentRepository.findAll(spec, normalized);
+		return PageResponseDto.of(page, enrichDtoList(page.getContent(), orgId, currentUserId));
 	}
 
 	@Transactional(readOnly = true)

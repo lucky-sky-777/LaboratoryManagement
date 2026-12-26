@@ -4,6 +4,7 @@ import { UICard } from "@/components/lg";
 import { useTheme } from "../../../hooks/useTheme";
 import { useAuth } from "../context/AuthContext";
 import { tokenStorage } from "../../../utils/TokenStorage";
+import { getSystemSettings } from "../../settings/systemSettings";
 import { HttpError } from "../../../services/http/HttpError";
 import { GoogleSignInButton } from "../components/GoogleSignInButton";
 import { Button, IconButton, Icon, TextField, Divider } from "../../../components/ui";
@@ -64,7 +65,8 @@ function SignInPage() {
     return <Navigate to="/" replace />;
   }
 
-  const from = state?.from?.pathname || "/";
+  const from =
+    state?.from?.pathname || getSystemSettings().defaultLandingRoute || "/";
 
   const validateForm = (): boolean => {
     const errors: FieldErrors = {};

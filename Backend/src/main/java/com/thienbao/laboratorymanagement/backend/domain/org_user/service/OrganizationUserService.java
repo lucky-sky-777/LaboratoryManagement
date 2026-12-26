@@ -1,5 +1,12 @@
 package com.thienbao.laboratorymanagement.backend.domain.org_user.service;
 
+import com.thienbao.laboratorymanagement.backend.common.dto.PageResponseDto;
+import com.thienbao.laboratorymanagement.backend.common.util.PaginationUtils;
+import com.thienbao.laboratorymanagement.backend.domain.equipment_borrow.repository.EquipmentBorrowRepository;
+import com.thienbao.laboratorymanagement.backend.domain.laboratory_booking.repository.LaboratoryBookingRepository;
+import com.thienbao.laboratorymanagement.backend.domain.org_invite.entity.OrganizationInvite;
+import com.thienbao.laboratorymanagement.backend.domain.org_invite.repository.OrganizationInviteRepository;
+import com.thienbao.laboratorymanagement.backend.domain.org_user.dto.PersonalWorkspaceSummaryDto;
 import com.thienbao.laboratorymanagement.backend.domain.workflow.WorkflowGuard;
 import com.thienbao.laboratorymanagement.backend.common.exception.entity.GlobalException;
 import com.thienbao.laboratorymanagement.backend.domain.auth.internal.entity.User;
@@ -14,27 +21,55 @@ import com.thienbao.laboratorymanagement.backend.domain.org_user.dto.Organizatio
 import com.thienbao.laboratorymanagement.backend.domain.org_user.entity.OrganizationUser;
 import com.thienbao.laboratorymanagement.backend.domain.org_user.mapper.OrganizationUserMapper;
 import com.thienbao.laboratorymanagement.backend.domain.org_user.repository.OrganizationUserRepository;
+import jakarta.persistence.criteria.Join;
+import jakarta.persistence.criteria.JoinType;
+import jakarta.persistence.criteria.Predicate;
+import jakarta.persistence.criteria.Subquery;
 import lombok.AccessLevel;
 import lombok.RequiredArgsConstructor;
 import lombok.experimental.FieldDefaults;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Sort;
+import org.springframework.data.jpa.domain.Specification;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.time.Clock;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 
 @FieldDefaults(level = AccessLevel.PRIVATE, makeFinal = true)
 @RequiredArgsConstructor
 @Service
 public class OrganizationUserService {
 
+	private static final Set<String> ALLOWED_MEMBER_SORTS = Set.of("joinedAt", "id");
+	private static final List<OrganizationUser.Role> MANAGER_ROLES = List.of(
+			OrganizationUser.Role.OWNER,
+			OrganizationUser.Role.ORGANIZATION_MANAGER,
+			OrganizationUser.Role.LABORATORY_MANAGER
+	);
+	private static final List<OrganizationUser.Role> ORG_MANAGER_ROLES = List.of(
+			OrganizationUser.Role.OWNER,
+			OrganizationUser.Role.ORGANIZATION_MANAGER
+	);
+
 	WorkflowGuard workflow;
+	Clock clock;
 
 	OrganizationUserRepository organizationUserRepository;
 	OrganizationJoinRequestRepository organizationJoinRequestRepository;
+	OrganizationInviteRepository organizationInviteRepository;
+	EquipmentBorrowRepository equipmentBorrowRepository;
+	LaboratoryBookingRepository laboratoryBookingRepository;
 	LaboratoryManagerRepository laboratoryManagerRepository;
 	OrganizationService organizationService;
 	UserService userService;
@@ -96,21 +131,124 @@ public class OrganizationUserService {
 	}
 
 	@Transactional(readOnly = true)
-	public List<OrganizationUserResponseDto> getOrganizationMembers(Long orgId, Long currentUserId) {
+	public PageResponseDto<OrganizationUserResponseDto> getOrganizationMembers(
+			Long orgId,
+			String keyword,
+			OrganizationUser.Role role,
+			Long currentUserId,
+			Pageable pageable
+	) {
 		organizationService.throwIfNotExistsById(orgId);
 		if (!organizationUserRepository.existsByOrganizationIdAndUserId(orgId, currentUserId)) {
 			throw new GlobalException(GlobalException.Type.FORBIDDEN, "You must be a member of this organization to view its members");
 		}
 
-		List<OrganizationUser> members = organizationUserRepository.findAllByOrganizationId(orgId);
-		return organizationUserMapper.toDtoList(members);
+		Pageable normalized = PaginationUtils.normalize(
+				pageable,
+				PaginationUtils.DEFAULT_SIZE,
+				PaginationUtils.MAX_SIZE,
+				Sort.by(Sort.Direction.DESC, "joinedAt"),
+				ALLOWED_MEMBER_SORTS
+		);
+		String likePattern = PaginationUtils.toLikePattern(keyword);
+
+		Specification<OrganizationUser> spec = (root, query, cb) -> {
+			List<Predicate> predicates = new ArrayList<>();
+			predicates.add(cb.equal(root.get("organization").get("id"), orgId));
+			if (role != null) {
+				predicates.add(cb.equal(root.get("role"), role));
+			}
+			if (likePattern != null) {
+				Join<Object, Object> userJoin = root.join("user", JoinType.INNER);
+				predicates.add(cb.or(
+						cb.like(cb.lower(cb.coalesce(userJoin.get("displayName"), "")), likePattern, '\\'),
+						cb.like(cb.lower(cb.coalesce(userJoin.get("username"), "")), likePattern, '\\'),
+						cb.like(cb.lower(cb.coalesce(userJoin.get("email"), "")), likePattern, '\\')
+				));
+			}
+			return cb.and(predicates.toArray(new Predicate[0]));
+		};
+
+		Page<OrganizationUser> members = organizationUserRepository.findAll(spec, normalized);
+		return PageResponseDto.of(members, organizationUserMapper.toDtoList(members.getContent()));
 	}
 
 	@Transactional(readOnly = true)
-	public List<OrganizationUserResponseDto> getMyOrganizations(Long currentUserId) {
-		List<OrganizationUser> memberships = organizationUserRepository.findAllByUserId(currentUserId);
+	public PageResponseDto<OrganizationUserResponseDto> getMyOrganizations(
+			Long currentUserId,
+			String keyword,
+			String roleGroup,
+			Organization.Privacy privacy,
+			String sortBy,
+			Pageable pageable
+	) {
+		int pageNum = pageable == null || pageable.isUnpaged()
+				? PaginationUtils.DEFAULT_PAGE
+				: Math.max(0, pageable.getPageNumber());
+		int rawSize = pageable == null || pageable.isUnpaged()
+				? PaginationUtils.DEFAULT_SIZE
+				: pageable.getPageSize();
+		int pageSize = rawSize <= 0 ? PaginationUtils.DEFAULT_SIZE : Math.min(rawSize, PaginationUtils.MAX_SIZE);
+
+		String resolvedSort = sortBy != null ? sortBy.trim().toLowerCase(Locale.ROOT) : "name";
+		String likePattern = PaginationUtils.toLikePattern(keyword);
+		String normalizedRoleGroup = roleGroup != null ? roleGroup.trim().toLowerCase(Locale.ROOT) : "all";
+
+		Pageable effectivePageable = switch (resolvedSort) {
+			case "members" -> PageRequest.of(pageNum, pageSize, Sort.unsorted());
+			case "joined_at" -> PageRequest.of(
+					pageNum,
+					pageSize,
+					Sort.by(Sort.Direction.DESC, "joinedAt").and(Sort.by(Sort.Direction.DESC, "id"))
+			);
+			default -> PageRequest.of(
+					pageNum,
+					pageSize,
+					Sort.by(Sort.Direction.ASC, "organization.name").and(Sort.by(Sort.Direction.DESC, "id"))
+			);
+		};
+
+		Specification<OrganizationUser> spec = (root, query, cb) -> {
+			List<Predicate> predicates = new ArrayList<>();
+			predicates.add(cb.equal(root.get("user").get("id"), currentUserId));
+
+			if ("managed".equals(normalizedRoleGroup)) {
+				predicates.add(root.get("role").in(MANAGER_ROLES));
+			} else if ("joined".equals(normalizedRoleGroup)) {
+				predicates.add(cb.equal(root.get("role"), OrganizationUser.Role.MEMBER));
+			}
+
+			Join<Object, Object> orgJoin = root.join("organization", JoinType.INNER);
+			if (privacy != null) {
+				predicates.add(cb.equal(orgJoin.get("privacy"), privacy));
+			}
+			if (likePattern != null) {
+				Join<Object, Object> creatorJoin = orgJoin.join("creator", JoinType.LEFT);
+				predicates.add(cb.or(
+						cb.like(cb.lower(cb.coalesce(orgJoin.get("name"), "")), likePattern, '\\'),
+						cb.like(cb.lower(cb.coalesce(orgJoin.get("code"), "")), likePattern, '\\'),
+						cb.like(cb.lower(cb.coalesce(orgJoin.get("description"), "")), likePattern, '\\'),
+						cb.like(cb.lower(cb.coalesce(creatorJoin.get("displayName"), "")), likePattern, '\\')
+				));
+			}
+
+			if ("members".equals(resolvedSort)
+					&& query.getResultType() != Long.class
+					&& query.getResultType() != long.class) {
+				Subquery<Long> countSub = query.subquery(Long.class);
+				var ou2 = countSub.from(OrganizationUser.class);
+				countSub.select(cb.count(ou2))
+						.where(cb.equal(ou2.get("organization").get("id"), orgJoin.get("id")));
+				query.orderBy(cb.desc(countSub), cb.desc(root.get("id")));
+			}
+
+			return cb.and(predicates.toArray(new Predicate[0]));
+		};
+
+		Page<OrganizationUser> page = organizationUserRepository.findAll(spec, effectivePageable);
+		List<OrganizationUser> memberships = page.getContent();
 		if (memberships.isEmpty()) {
-			return List.of();
+			return PageResponseDto.of(page, List.of());
 		}
 
 		List<Long> orgIds = new ArrayList<>(memberships.size());
@@ -161,7 +299,49 @@ public class OrganizationUserService {
 
 			result.add(dto);
 		}
-		return result;
+		return PageResponseDto.of(page, result);
+	}
+
+	@Transactional(readOnly = true)
+	public PersonalWorkspaceSummaryDto getPersonalWorkspaceSummary(Long currentUserId) {
+		Instant now = clock.instant();
+		long joinedOrgsCount = organizationUserRepository.countByUserId(currentUserId);
+		long managedOrgsCount = organizationUserRepository.countByUserIdAndRoleIn(currentUserId, MANAGER_ROLES);
+		long memberOrgsCount = organizationUserRepository.countByUserIdAndRole(currentUserId, OrganizationUser.Role.MEMBER);
+
+		List<Long> managedOrgIds = organizationUserRepository.findManagedOrganizationIdsByUserId(
+				currentUserId,
+				ORG_MANAGER_ROLES
+		);
+		long pendingJoinRequestsCount = managedOrgIds.isEmpty()
+				? 0L
+				: organizationJoinRequestRepository.countByOrganizationIdInAndStatus(
+						managedOrgIds,
+						OrganizationJoinRequest.Status.PENDING
+				);
+
+		long pendingInvitesCount = organizationInviteRepository.countByReceiverIdAndStatus(
+				currentUserId,
+				OrganizationInvite.Status.PENDING
+		);
+		long activeBorrowsCount = equipmentBorrowRepository.countActiveByCreatorId(currentUserId, now);
+		long overdueBorrowsCount = equipmentBorrowRepository.countOverdueByCreatorId(currentUserId, now);
+		long totalBorrowsCount = equipmentBorrowRepository.countByCreatorId(currentUserId);
+		long activeBookingsCount = laboratoryBookingRepository.countActiveByCreatorId(currentUserId, now);
+		long totalBookingsCount = laboratoryBookingRepository.countByCreatorId(currentUserId);
+
+		return PersonalWorkspaceSummaryDto.builder()
+				.joinedOrgsCount(joinedOrgsCount)
+				.managedOrgsCount(managedOrgsCount)
+				.memberOrgsCount(memberOrgsCount)
+				.pendingJoinRequestsCount(pendingJoinRequestsCount)
+				.pendingInvitesCount(pendingInvitesCount)
+				.activeBorrowsCount(activeBorrowsCount)
+				.overdueBorrowsCount(overdueBorrowsCount)
+				.totalBorrowsCount(totalBorrowsCount)
+				.activeBookingsCount(activeBookingsCount)
+				.totalBookingsCount(totalBookingsCount)
+				.build();
 	}
 
 	@Transactional

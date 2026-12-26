@@ -25,6 +25,38 @@ export interface Page<T> {
   empty: boolean;
 }
 
+export type PageQueryParams = {
+  page?: number;
+  size?: number;
+  sort?: string;
+};
+
+export function createEmptyPage<T>(size = 10): Page<T> {
+  return {
+    content: [],
+    totalElements: 0,
+    totalPages: 0,
+    size,
+    number: 0,
+    first: true,
+    last: true,
+    empty: true,
+  };
+}
+
+export interface PersonalWorkspaceSummaryResponse {
+  joined_orgs_count: number;
+  managed_orgs_count: number;
+  member_orgs_count: number;
+  pending_join_requests_count: number;
+  pending_invites_count: number;
+  active_borrows_count: number;
+  overdue_borrows_count: number;
+  total_borrows_count: number;
+  active_bookings_count: number;
+  total_bookings_count: number;
+}
+
 // ================= Org Domain =================
 
 export interface OrganizationResponse {
@@ -49,6 +81,8 @@ export interface OrganizationSummaryResponse {
   pending_borrows_count: number;
   pending_requests_count: number;
   pending_invites_count: number;
+  my_role?: OrganizationRole | null;
+  my_joined_at?: string | null;
 }
 
 export interface CreateOrganizationRequest {

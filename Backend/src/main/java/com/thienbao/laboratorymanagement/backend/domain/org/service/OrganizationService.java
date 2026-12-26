@@ -1,5 +1,6 @@
 package com.thienbao.laboratorymanagement.backend.domain.org.service;
 
+import com.thienbao.laboratorymanagement.backend.common.util.PaginationUtils;
 import com.thienbao.laboratorymanagement.backend.domain.workflow.WorkflowGuard;
 import com.thienbao.laboratorymanagement.backend.common.exception.entity.GlobalException;
 import com.thienbao.laboratorymanagement.backend.domain.auth.internal.entity.User;
@@ -17,13 +18,18 @@ import lombok.RequiredArgsConstructor;
 import lombok.experimental.FieldDefaults;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+
+import java.util.Set;
 
 @FieldDefaults(level = AccessLevel.PRIVATE, makeFinal = true)
 @RequiredArgsConstructor
 @Service
 public class OrganizationService {
+
+	private static final Set<String> ALLOWED_SORTS = Set.of("createdAt", "name", "id");
 
 	WorkflowGuard workflow;
 
@@ -81,19 +87,31 @@ public class OrganizationService {
 
 	@Transactional(readOnly = true)
 	public Page<OrganizationResponseDto> getAll(Pageable pageable) {
-		return organizationRepository.findAllByPrivacy(Organization.Privacy.PUBLIC, pageable)
+		Pageable normalized = PaginationUtils.normalize(
+				pageable, PaginationUtils.DEFAULT_SIZE, PaginationUtils.MAX_SIZE,
+				Sort.by(Sort.Direction.DESC, "createdAt"), ALLOWED_SORTS
+		);
+		return organizationRepository.findAllByPrivacy(Organization.Privacy.PUBLIC, normalized)
 				.map(organizationMapper::toOrganizationResponseDto);
 	}
 
 	@Transactional(readOnly = true)
 	public Page<OrganizationResponseDto> getByCreatorId(Long creatorId, Pageable pageable) {
-		return organizationRepository.findAllByCreatorId(creatorId, pageable)
+		Pageable normalized = PaginationUtils.normalize(
+				pageable, PaginationUtils.DEFAULT_SIZE, PaginationUtils.MAX_SIZE,
+				Sort.by(Sort.Direction.DESC, "createdAt"), ALLOWED_SORTS
+		);
+		return organizationRepository.findAllByCreatorId(creatorId, normalized)
 				.map(organizationMapper::toOrganizationResponseDto);
 	}
 
 	@Transactional(readOnly = true)
 	public Page<OrganizationResponseDto> getPublicOrganizations(Pageable pageable) {
-		return organizationRepository.findAllByPrivacy(Organization.Privacy.PUBLIC, pageable)
+		Pageable normalized = PaginationUtils.normalize(
+				pageable, PaginationUtils.DEFAULT_SIZE, PaginationUtils.MAX_SIZE,
+				Sort.by(Sort.Direction.DESC, "createdAt"), ALLOWED_SORTS
+		);
+		return organizationRepository.findAllByPrivacy(Organization.Privacy.PUBLIC, normalized)
 				.map(organizationMapper::toOrganizationResponseDto);
 	}
 

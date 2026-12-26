@@ -1,5 +1,6 @@
 package com.thienbao.laboratorymanagement.backend.domain.laboratory.controller;
 
+import com.thienbao.laboratorymanagement.backend.common.dto.PageResponseDto;
 import com.thienbao.laboratorymanagement.backend.domain.auth.internal.dto.ResponseDTO;
 import com.thienbao.laboratorymanagement.backend.domain.auth.internal.service.AuthService;
 import com.thienbao.laboratorymanagement.backend.domain.laboratory.dto.CreateLaboratoryRequestDto;
@@ -11,6 +12,9 @@ import com.thienbao.laboratorymanagement.backend.domain.laboratory.service.Labor
 import lombok.AccessLevel;
 import lombok.RequiredArgsConstructor;
 import lombok.experimental.FieldDefaults;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Sort;
+import org.springframework.data.web.PageableDefault;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -22,8 +26,6 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
-
-import java.util.List;
 
 @FieldDefaults(level = AccessLevel.PRIVATE, makeFinal = true)
 @RequiredArgsConstructor
@@ -55,18 +57,22 @@ public class LaboratoryController {
 	}
 
 	@GetMapping("/{orgId}/laboratories")
-	public ResponseDTO<List<LaboratoryResponseDto>> getOrganizationLaboratories(
+	public ResponseDTO<PageResponseDto<LaboratoryResponseDto>> getOrganizationLaboratories(
 			@PathVariable(name = "orgId") Long orgId,
-			@RequestParam(name = "status", required = false) Laboratory.Status status
+			@RequestParam(name = "status", required = false) Laboratory.Status status,
+			@RequestParam(name = "keyword", required = false) String keyword,
+			@PageableDefault(page = 0, size = 10, sort = "createdAt", direction = Sort.Direction.DESC) Pageable pageable
 	) {
 		Long currentUserId = getCurrentUserId();
-		List<LaboratoryResponseDto> laboratories = laboratoryService.getOrganizationLaboratories(
+		PageResponseDto<LaboratoryResponseDto> laboratories = laboratoryService.getOrganizationLaboratories(
 				orgId,
 				status,
-				currentUserId
+				keyword,
+				currentUserId,
+				pageable
 		);
 
-		return ResponseDTO.<List<LaboratoryResponseDto>>builder()
+		return ResponseDTO.<PageResponseDto<LaboratoryResponseDto>>builder()
 				.success(true)
 				.message("Get organization laboratories successful")
 				.data(laboratories)

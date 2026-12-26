@@ -476,7 +476,7 @@ export function ProfileView({ onBack, onShowToast }: ProfileViewProps) {
   const displayName = user?.display_name || user?.username || "Người dùng";
 
   return (
-    <div className="mx-auto max-w-4xl space-y-6 pb-8">
+    <div className="mx-auto max-w-content space-y-6 pb-8">
       <PageHeader
         title="Hồ sơ cá nhân"
         description="Xem và cập nhật thông tin định danh, xác thực email và bảo mật tài khoản"

@@ -9,9 +9,9 @@ import type {
   LaboratoryResponse,
   LaboratoryStatus,
   OrganizationUserResponse,
+  Page,
 } from "../types/OrganizationType";
 import {
-  Avatar,
   Badge,
   Button,
   ConfirmDialog,
@@ -19,12 +19,20 @@ import {
   FilterChip,
   Icon,
   IconButton,
+  Pagination,
   Spinner,
 } from "../../../components/ui";
 
 interface OrganizationLabsTabProps {
   organizationId: number;
-  labs: LaboratoryResponse[];
+  labsPage: Page<LaboratoryResponse>;
+  totalLabsCount?: number;
+  searchQuery: string;
+  onSearchChange: (q: string) => void;
+  statusFilter: LaboratoryStatus | "ALL";
+  onStatusFilterChange: (status: LaboratoryStatus | "ALL") => void;
+  onPageChange: (page: number) => void;
+  onPageSizeChange: (size: number) => void;
   members: OrganizationUserResponse[];
   loading: boolean;
   error: string | null;
@@ -37,7 +45,14 @@ interface OrganizationLabsTabProps {
 
 export function OrganizationLabsTab({
   organizationId,
-  labs,
+  labsPage,
+  totalLabsCount,
+  searchQuery,
+  onSearchChange,
+  statusFilter,
+  onStatusFilterChange,
+  onPageChange,
+  onPageSizeChange,
   members,
   loading,
   error,
@@ -47,11 +62,6 @@ export function OrganizationLabsTab({
   onOpenEquipments,
   onShowToast,
 }: OrganizationLabsTabProps) {
-  const [searchQuery, setSearchQuery] = useState("");
-  const [statusFilter, setStatusFilter] = useState<LaboratoryStatus | "ALL">(
-    "ALL"
-  );
-
   const [isCreateOpen, setIsCreateOpen] = useState(false);
   const [editingLab, setEditingLab] = useState<LaboratoryResponse | null>(null);
   const [bookingLab, setBookingLab] = useState<LaboratoryResponse | null>(null);
@@ -59,34 +69,18 @@ export function OrganizationLabsTab({
   const [labToDelete, setLabToDelete] = useState<LaboratoryResponse | null>(
     null
   );
-  const [togglingId, setTogglingId] = useState<number | null>(null);
   const [deletingId, setDeletingId] = useState<number | null>(null);
+
+  const labs = labsPage.content;
+  const filteredLabs = labs;
+  const showEditColumn = canManageOrg || filteredLabs.some((l) => l.can_manage);
+  const hasActiveFilters = Boolean(searchQuery.trim() || statusFilter !== "ALL");
+  const allCount = totalLabsCount ?? labsPage.totalElements;
 
   const managingLab = useMemo(
     () => labs.find((l) => l.id === managingLabId) ?? null,
     [labs, managingLabId]
   );
-
-  const stats = useMemo(() => {
-    const total = labs.length;
-    const active = labs.filter((lab) => lab.status === "ACTIVE").length;
-    const inactive = labs.filter((lab) => lab.status === "INACTIVE").length;
-    return { total, active, inactive };
-  }, [labs]);
-
-  const filteredLabs = useMemo(() => {
-    const q = searchQuery.toLowerCase().trim();
-    return labs.filter((lab) => {
-      if (statusFilter !== "ALL" && lab.status !== statusFilter) {
-        return false;
-      }
-      if (!q) return true;
-      const matchName = lab.name.toLowerCase().includes(q);
-      const matchLocation = (lab.location || "").toLowerCase().includes(q);
-      const matchDesc = (lab.description || "").toLowerCase().includes(q);
-      return matchName || matchLocation || matchDesc;
-    });
-  }, [labs, statusFilter, searchQuery]);
 
   const handleOpenCreate = () => {
     setIsCreateOpen(true);
@@ -99,41 +93,6 @@ export function OrganizationLabsTab({
   const handleSaved = async (message: string) => {
     onShowToast(message);
     await onRefresh();
-  };
-
-  const [toSuspend, setToSuspend] = useState<LaboratoryResponse | null>(null);
-  const handleToggleStatus = async (lab: LaboratoryResponse, confirmed = false) => {
-    if (lab.status === "ACTIVE" && !confirmed) {
-      setToSuspend(lab);
-      return;
-    }
-    const nextStatus: LaboratoryStatus =
-      lab.status === "ACTIVE" ? "INACTIVE" : "ACTIVE";
-    setTogglingId(lab.id);
-    try {
-      const res = await LaboratoryApi.updateStatus(
-        organizationId,
-        lab.id,
-        nextStatus
-      );
-      if (res.success) {
-        onShowToast(
-          nextStatus === "ACTIVE"
-            ? `Đã kích hoạt phòng thí nghiệm "${lab.name}".`
-            : `Đã tạm ngưng phòng thí nghiệm "${lab.name}".`
-        );
-        await onRefresh();
-      } else {
-        onShowToast(res.message || "Cập nhật trạng thái thất bại.", "error");
-      }
-    } catch (err: unknown) {
-      const msg =
-        err instanceof Error ? err.message : "Cập nhật trạng thái thất bại.";
-      onShowToast(msg, "error");
-    } finally {
-      setToSuspend(null);
-      setTogglingId(null);
-    }
   };
 
   const handleConfirmDelete = async () => {
@@ -166,26 +125,26 @@ export function OrganizationLabsTab({
           <div className="max-w-sm flex-1">
             <SearchField
               value={searchQuery}
-              onChange={setSearchQuery}
+              onChange={onSearchChange}
               placeholder="Tìm tên phòng, vị trí hoặc mô tả…"
             />
           </div>
 
           <div className="flex flex-wrap items-center gap-1.5">
             <FilterChip
-              label={`Tất cả (${stats.total})`}
+              label={allCount > 0 ? `Tất cả (${allCount})` : "Tất cả"}
               selected={statusFilter === "ALL"}
-              onClick={() => setStatusFilter("ALL")}
+              onClick={() => onStatusFilterChange("ALL")}
             />
             <FilterChip
-              label={`Hoạt động (${stats.active})`}
+              label="Hoạt động"
               selected={statusFilter === "ACTIVE"}
-              onClick={() => setStatusFilter("ACTIVE")}
+              onClick={() => onStatusFilterChange("ACTIVE")}
             />
             <FilterChip
-              label={`Tạm ngưng (${stats.inactive})`}
+              label="Tạm ngưng"
               selected={statusFilter === "INACTIVE"}
-              onClick={() => setStatusFilter("INACTIVE")}
+              onClick={() => onStatusFilterChange("INACTIVE")}
             />
           </div>
         </div>
@@ -205,7 +164,18 @@ export function OrganizationLabsTab({
       </div>
 
       {/* Content Area */}
-      <UICard padded={false}>
+      <div className="space-y-3">
+        <Pagination
+          page={labsPage.number}
+          totalPages={labsPage.totalPages}
+          totalElements={labsPage.totalElements}
+          pageSize={labsPage.size}
+          disabled={loading}
+          onPageChange={onPageChange}
+          onPageSizeChange={onPageSizeChange}
+          itemLabel="phòng thí nghiệm"
+        />
+        <UICard padded={false}>
         {loading ? (
           <div className="flex flex-col items-center justify-center space-y-3 py-16 text-ink-2">
             <Spinner size="lg" className="text-accent-strong" />
@@ -247,11 +217,9 @@ export function OrganizationLabsTab({
                 <tbody>
                   {filteredLabs.map((lab) => {
                     const isActive = lab.status === "ACTIVE";
-                    const isToggling = togglingId === lab.id;
                     const isDeleting = deletingId === lab.id;
-                    const isBusy = isToggling || isDeleting;
+                    const isBusy = isDeleting;
                     const canEditLab = Boolean(canManageOrg || lab.can_manage);
-                    const managers = lab.managers ?? [];
 
                     return (
                       <tr key={lab.id}>
@@ -277,46 +245,15 @@ export function OrganizationLabsTab({
                             <span className="text-ink-3">Chưa cập nhật</span>
                           )}
                         </td>
-                        <td className="!whitespace-normal py-3">
-                          <div className="flex flex-wrap items-center gap-1.5">
-                            {managers.length > 0 ? (
-                              <>
-                                {managers.slice(0, 2).map((mgr) => (
-                                  <span
-                                    key={mgr.id}
-                                    className="inline-flex items-center gap-1 rounded bg-canvas-subtle px-1.5 py-0.5 text-ui-caption text-ink"
-                                  >
-                                    <Avatar
-                                      src={mgr.avatar_url}
-                                      name={mgr.display_name || mgr.username}
-                                      size="xs"
-                                    />
-                                    <span className="max-w-[90px] truncate">
-                                      {mgr.display_name || mgr.username}
-                                    </span>
-                                  </span>
-                                ))}
-                                {managers.length > 2 && (
-                                  <span className="text-ui-caption text-ink-2">
-                                    +{managers.length - 2}
-                                  </span>
-                                )}
-                              </>
-                            ) : (
-                              <span className="text-ui-caption text-ink-3">
-                                Quản lý tổ chức
-                              </span>
-                            )}
-                            {canManageOrg && (
-                              <button
-                                type="button"
-                                onClick={() => setManagingLabId(lab.id)}
-                                className="cursor-pointer text-ui-caption font-medium text-accent-strong hover:underline"
-                              >
-                                Phân công
-                              </button>
-                            )}
-                          </div>
+                        <td>
+                          <Button
+                            variant="outlined"
+                            size="sm"
+                            icon={canManageOrg ? "shield_person" : "group"}
+                            onClick={() => setManagingLabId(lab.id)}
+                          >
+                            {canManageOrg ? "Phân công" : "Xem quản lý"}
+                          </Button>
                         </td>
                         <td>
                           <Badge
@@ -352,24 +289,19 @@ export function OrganizationLabsTab({
                                 Thiết bị
                               </Button>
                             )}
-                            {canEditLab && (
+                            {showEditColumn && (
                               <>
-                                <Button
-                                  variant="text"
-                                  size="sm"
-                                  loading={isToggling}
-                                  disabled={isBusy}
-                                  onClick={() => handleToggleStatus(lab)}
-                                >
-                                  {isActive ? "Ngưng" : "Mở"}
-                                </Button>
                                 <IconButton
                                   icon="edit"
                                   size="sm"
-                                  disabled={isBusy}
+                                  disabled={!canEditLab || isBusy}
                                   onClick={() => handleOpenEdit(lab)}
                                   ariaLabel={`Sửa ${lab.name}`}
-                                  title="Chỉnh sửa phòng"
+                                  title={
+                                    !canEditLab
+                                      ? "Bạn không phụ trách phòng này"
+                                      : "Chỉnh sửa phòng"
+                                  }
                                 />
                                 {canManageOrg && (
                                   <IconButton
@@ -397,11 +329,9 @@ export function OrganizationLabsTab({
             <div className="divide-y divide-hairline md:hidden">
               {filteredLabs.map((lab) => {
                 const isActive = lab.status === "ACTIVE";
-                const isToggling = togglingId === lab.id;
                 const isDeleting = deletingId === lab.id;
-                const isBusy = isToggling || isDeleting;
+                const isBusy = isDeleting;
                 const canEditLab = Boolean(canManageOrg || lab.can_manage);
-                const managers = lab.managers ?? [];
 
                 return (
                   <article key={lab.id} className="space-y-3 p-card-ui">
@@ -437,27 +367,6 @@ export function OrganizationLabsTab({
                           {lab.description}
                         </p>
                       )}
-
-                      <div className="flex flex-wrap items-center gap-1.5 text-ui-caption text-ink-2">
-                        <span>Phụ trách:</span>
-                        {managers.length > 0 ? (
-                          managers
-                            .slice(0, 2)
-                            .map((m) => m.display_name || m.username)
-                            .join(", ")
-                        ) : (
-                          <span>Quản lý tổ chức</span>
-                        )}
-                        {canManageOrg && (
-                          <button
-                            type="button"
-                            onClick={() => setManagingLabId(lab.id)}
-                            className="ml-1 cursor-pointer font-medium text-accent-strong hover:underline"
-                          >
-                            Phân công
-                          </button>
-                        )}
-                      </div>
                     </div>
 
                     <div className="flex flex-wrap items-center gap-1.5">
@@ -470,6 +379,14 @@ export function OrganizationLabsTab({
                       >
                         Đặt phòng
                       </Button>
+                      <Button
+                        variant="outlined"
+                        size="sm"
+                        icon={canManageOrg ? "shield_person" : "group"}
+                        onClick={() => setManagingLabId(lab.id)}
+                      >
+                        {canManageOrg ? "Phân công" : "Xem quản lý"}
+                      </Button>
                       {onOpenEquipments && (
                         <Button
                           variant="outlined"
@@ -480,23 +397,19 @@ export function OrganizationLabsTab({
                           Thiết bị
                         </Button>
                       )}
-                      {canEditLab && (
+                      {showEditColumn && (
                         <>
-                          <Button
-                            variant="outlined"
-                            size="sm"
-                            loading={isToggling}
-                            disabled={isBusy}
-                            onClick={() => handleToggleStatus(lab)}
-                          >
-                            {isActive ? "Tạm ngưng" : "Kích hoạt"}
-                          </Button>
                           <IconButton
                             icon="edit"
                             size="sm"
-                            disabled={isBusy}
+                            disabled={!canEditLab || isBusy}
                             onClick={() => handleOpenEdit(lab)}
                             ariaLabel={`Sửa ${lab.name}`}
+                            title={
+                              !canEditLab
+                                ? "Bạn không phụ trách phòng này"
+                                : "Chỉnh sửa phòng"
+                            }
                           />
                           {canManageOrg && (
                             <IconButton
@@ -518,27 +431,27 @@ export function OrganizationLabsTab({
           </>
         ) : (
           <EmptyState
-            icon={labs.length === 0 ? "science" : "search_off"}
+            icon={!hasActiveFilters ? "science" : "search_off"}
             title={
-              labs.length === 0
+              !hasActiveFilters
                 ? "Chưa có phòng thí nghiệm nào"
                 : "Không tìm thấy phòng thí nghiệm phù hợp"
             }
             description={
-              labs.length === 0
+              !hasActiveFilters
                 ? canManageOrg
                   ? "Tổ chức chưa có phòng thí nghiệm trực thuộc. Hãy tạo phòng thí nghiệm đầu tiên để bắt đầu quản lý."
                   : "Tổ chức hiện chưa có phòng thí nghiệm nào được khai báo."
                 : "Không có phòng thí nghiệm nào khớp với từ khóa hoặc bộ lọc trạng thái hiện tại."
             }
             actions={
-              labs.length > 0 ? (
+              hasActiveFilters ? (
                 <Button
                   variant="outlined"
                   size="sm"
                   onClick={() => {
-                    setSearchQuery("");
-                    setStatusFilter("ALL");
+                    onSearchChange("");
+                    onStatusFilterChange("ALL");
                   }}
                 >
                   Xóa bộ lọc
@@ -556,7 +469,8 @@ export function OrganizationLabsTab({
             }
           />
         )}
-      </UICard>
+        </UICard>
+      </div>
 
       {/* Create / Edit Modals */}
       {isCreateOpen && (
@@ -584,6 +498,7 @@ export function OrganizationLabsTab({
         organizationId={organizationId}
         laboratory={managingLab}
         members={members}
+        canAssign={canManageOrg}
         onClose={() => setManagingLabId(null)}
         onUpdated={onRefresh}
         onShowToast={onShowToast}
@@ -600,17 +515,6 @@ export function OrganizationLabsTab({
           onShowToast={onShowToast}
         />
       )}
-
-      <ConfirmDialog
-        isOpen={Boolean(toSuspend)}
-        onClose={() => setToSuspend(null)}
-        onConfirm={() => { if (toSuspend) void handleToggleStatus(toSuspend, true); }}
-        title="Tạm ngưng phòng thí nghiệm"
-        description="Các phiếu đặt phòng và mượn thiết bị chưa nhận sẽ bị hủy. Người đang sử dụng vẫn có thể trả phòng và thiết bị."
-        confirmLabel="Tạm ngưng"
-        tone="danger"
-        loading={togglingId !== null}
-      />
 
       <ConfirmDialog
         isOpen={Boolean(labToDelete)}

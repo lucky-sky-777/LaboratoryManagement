@@ -132,6 +132,8 @@ public class OrganizationSummaryService {
 				.pendingBorrowsCount(pendingBorrowsCount)
 				.pendingRequestsCount(pendingRequestsCount)
 				.pendingInvitesCount(pendingInvitesCount)
+				.myRole(role != null ? role.name() : null)
+				.myJoinedAt(caller.getJoinedAt())
 				.build();
 	}
 

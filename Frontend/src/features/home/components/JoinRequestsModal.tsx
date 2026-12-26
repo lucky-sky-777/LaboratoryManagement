@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { formatDateTimeSetting } from "../../../utils/dateFormat";
 import type {
   OrganizationItemDTO,
   OrganizationJoinRequestEntity,
@@ -8,8 +9,8 @@ import {
   Button,
   EmptyState,
   Modal,
-  TextField,
 } from "../../../components/ui";
+import { RejectReasonModal } from "../../organizations/components/RejectReasonModal";
 
 interface JoinRequestsModalProps {
   isOpen: boolean;
@@ -17,7 +18,7 @@ interface JoinRequestsModalProps {
   organization: OrganizationItemDTO | null;
   requests: OrganizationJoinRequestEntity[];
   onApprove: (requestId: number) => void;
-  onReject: (requestId: number, reason: string) => void;
+  onReject: (requestId: number, reason: string) => void | Promise<boolean | void>;
 }
 
 export function JoinRequestsModal({
@@ -28,8 +29,9 @@ export function JoinRequestsModal({
   onApprove,
   onReject,
 }: JoinRequestsModalProps) {
-  const [rejectingId, setRejectingId] = useState<number | null>(null);
-  const [rejectReason, setRejectReason] = useState("");
+  const [rejectTarget, setRejectTarget] =
+    useState<OrganizationJoinRequestEntity | null>(null);
+  const [isRejecting, setIsRejecting] = useState(false);
 
   if (!organization) return null;
 
@@ -37,20 +39,12 @@ export function JoinRequestsModal({
     (r) => r.organization_id === organization.id && r.status === "PENDING"
   );
 
-  const handleConfirmReject = (requestId: number) => {
-    onReject(
-      requestId,
-      rejectReason.trim() || "Không đáp ứng tiêu chuẩn tham gia phòng lab"
-    );
-    setRejectingId(null);
-    setRejectReason("");
-  };
-
   return (
-    <Modal
-      isOpen={isOpen}
-      onClose={onClose}
-      title="Yêu cầu gia nhập tổ chức"
+    <>
+      <Modal
+        isOpen={isOpen}
+        onClose={rejectTarget ? () => {} : onClose}
+        title="Yêu cầu gia nhập tổ chức"
       subtitle={`${organization.name} · [${organization.code}]`}
       icon="how_to_reg"
       iconTone="warning"
@@ -64,13 +58,7 @@ export function JoinRequestsModal({
       <div className="space-y-3">
         {orgRequests.length > 0 ? (
           orgRequests.map((req) => {
-            const formattedDate = new Date(req.created_at).toLocaleString(
-              "vi-VN",
-              {
-                dateStyle: "short",
-                timeStyle: "short",
-              }
-            );
+            const formattedDate = formatDateTimeSetting(req.created_at);
             const creatorName =
               req.creator_user_name || `Người dùng #${req.creator_user_id}`;
 
@@ -100,51 +88,25 @@ export function JoinRequestsModal({
                   &ldquo;{req.message || "Không có lời nhắn đi kèm."}&rdquo;
                 </div>
 
-                {rejectingId === req.id ? (
-                  <div className="mt-3 space-y-3 border-t border-hairline pt-3">
-                    <TextField
-                      label="Lý do từ chối"
-                      value={rejectReason}
-                      onChange={(e) => setRejectReason(e.target.value)}
-                      placeholder="Nhập lý do từ chối…"
-                      icon="notes"
-                    />
-                    <div className="flex justify-end gap-2">
-                      <Button
-                        variant="text"
-                        size="sm"
-                        onClick={() => setRejectingId(null)}
-                      >
-                        Hủy
-                      </Button>
-                      <Button
-                        variant="danger"
-                        size="sm"
-                        onClick={() => handleConfirmReject(req.id)}
-                      >
-                        Xác nhận từ chối
-                      </Button>
-                    </div>
-                  </div>
-                ) : (
-                  <div className="mt-3.5 flex items-center justify-end gap-2">
-                    <Button
-                      variant="outlined"
-                      size="sm"
-                      onClick={() => setRejectingId(req.id)}
-                    >
-                      Từ chối
-                    </Button>
-                    <Button
-                      variant="filled"
-                      size="sm"
-                      icon="check"
-                      onClick={() => onApprove(req.id)}
-                    >
-                      Phê duyệt
-                    </Button>
-                  </div>
-                )}
+                <div className="mt-3.5 flex items-center justify-end gap-2">
+                  <Button
+                    variant="outlined"
+                    size="sm"
+                    disabled={isRejecting}
+                    onClick={() => setRejectTarget(req)}
+                  >
+                    Từ chối
+                  </Button>
+                  <Button
+                    variant="filled"
+                    size="sm"
+                    icon="check"
+                    disabled={isRejecting}
+                    onClick={() => onApprove(req.id)}
+                  >
+                    Phê duyệt
+                  </Button>
+                </div>
               </div>
             );
           })
@@ -157,5 +119,34 @@ export function JoinRequestsModal({
         )}
       </div>
     </Modal>
+
+    <RejectReasonModal
+      isOpen={Boolean(rejectTarget)}
+      title="Từ chối yêu cầu gia nhập"
+      subtitle={
+        rejectTarget
+          ? `${
+              rejectTarget.creator_user_name ||
+              `Người dùng #${rejectTarget.creator_user_id}`
+            } · ${organization.name}`
+          : undefined
+      }
+      placeholder="Nhập lý do từ chối yêu cầu gia nhập…"
+      loading={isRejecting}
+      onClose={() => setRejectTarget(null)}
+      onConfirm={async (reason) => {
+        if (!rejectTarget) return;
+        setIsRejecting(true);
+        try {
+          const result = await onReject(rejectTarget.id, reason);
+          if (result !== false) {
+            setRejectTarget(null);
+          }
+        } finally {
+          setIsRejecting(false);
+        }
+      }}
+    />
+    </>
   );
 }

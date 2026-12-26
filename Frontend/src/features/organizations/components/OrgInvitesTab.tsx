@@ -1,11 +1,13 @@
 import type React from "react";
 import { UICard, UICardHeader } from "@/components/lg";
+import { formatDateTimeSetting } from "../../../utils/dateFormat";
 import {
   Avatar,
   Badge,
   Button,
   EmptyState,
   FilterChip,
+  Pagination,
   Spinner,
   TextField,
   type BadgeTone,
@@ -13,15 +15,18 @@ import {
 import type {
   InviteStatus,
   OrganizationInviteResponse,
+  Page,
 } from "../types/OrganizationType";
 
 interface OrgInvitesTabProps {
-  orgInvites: OrganizationInviteResponse[];
-  filteredOrgInvites: OrganizationInviteResponse[];
+  invitesPage: Page<OrganizationInviteResponse>;
+  pendingCount?: number;
   loadingInvites: boolean;
   invitesError: string | null;
   inviteStatusFilter: InviteStatus | "ALL";
   onStatusFilterChange: (status: InviteStatus | "ALL") => void;
+  onPageChange: (page: number) => void;
+  onPageSizeChange: (size: number) => void;
   inviteIdentifier: string;
   onInviteIdentifierChange: (val: string) => void;
   inviteLoading: boolean;
@@ -55,12 +60,14 @@ function getInviteBadgeMeta(status: InviteStatus): {
 }
 
 export function OrgInvitesTab({
-  orgInvites,
-  filteredOrgInvites,
+  invitesPage,
+  pendingCount = 0,
   loadingInvites,
   invitesError,
   inviteStatusFilter,
   onStatusFilterChange,
+  onPageChange,
+  onPageSizeChange,
   inviteIdentifier,
   onInviteIdentifierChange,
   inviteLoading,
@@ -71,6 +78,7 @@ export function OrgInvitesTab({
   onRetry,
   onBackToOverview,
 }: OrgInvitesTabProps) {
+  const filteredOrgInvites = invitesPage.content;
   return (
     <div className="space-y-app-gap">
       {/* Send Invite Form */}
@@ -139,24 +147,32 @@ export function OrgInvitesTab({
               { value: "REJECTED", label: "Đã từ chối" },
               { value: "CANCELLED", label: "Đã hủy" },
             ] as Array<{ value: InviteStatus | "ALL"; label: string }>
-          ).map((filter) => {
-            const count =
-              filter.value === "ALL"
-                ? orgInvites.length
-                : orgInvites.filter((inv) => inv.status === filter.value)
-                    .length;
-            return (
-              <FilterChip
-                key={filter.value}
-                label={`${filter.label} (${count})`}
-                selected={inviteStatusFilter === filter.value}
-                onClick={() => onStatusFilterChange(filter.value)}
-              />
-            );
-          })}
+          ).map((filter) => (
+            <FilterChip
+              key={filter.value}
+              label={
+                filter.value === "PENDING" && pendingCount > 0
+                  ? `${filter.label} (${pendingCount})`
+                  : filter.label
+              }
+              selected={inviteStatusFilter === filter.value}
+              onClick={() => onStatusFilterChange(filter.value)}
+            />
+          ))}
         </div>
 
-        <UICard padded={false}>
+        <div className="space-y-3">
+          <Pagination
+            page={invitesPage.number}
+            totalPages={invitesPage.totalPages}
+            totalElements={invitesPage.totalElements}
+            pageSize={invitesPage.size}
+            disabled={loadingInvites}
+            onPageChange={onPageChange}
+            onPageSizeChange={onPageSizeChange}
+            itemLabel="lời mời"
+          />
+          <UICard padded={false}>
           {loadingInvites ? (
             <div className="flex flex-col items-center justify-center space-y-2 py-12 text-ink-2">
               <Spinner size="md" className="text-accent-strong" />
@@ -218,41 +234,41 @@ export function OrgInvitesTab({
                             {senderName}
                           </span>{" "}
                           · Gửi lúc:{" "}
-                          {new Date(invite.sent_at).toLocaleString("vi-VN", {
-                            dateStyle: "short",
-                            timeStyle: "short",
-                          })}
+                          {formatDateTimeSetting(invite.sent_at)}
                           {invite.responded_at && (
                             <span>
                               {" "}
                               · Cập nhật:{" "}
-                              {new Date(invite.responded_at).toLocaleString(
-                                "vi-VN",
-                                {
-                                  dateStyle: "short",
-                                  timeStyle: "short",
-                                }
-                              )}
+                              {formatDateTimeSetting(invite.responded_at)}
                             </span>
                           )}
                         </div>
                       </div>
                     </div>
 
-                    {invite.status === "PENDING" && (
-                      <div className="flex shrink-0 items-center gap-2 self-end sm:self-center">
-                        <Button
-                          variant="danger-text"
-                          size="sm"
-                          icon="close"
-                          loading={cancellingInviteId === invite.id}
-                          disabled={cancellingInviteId === invite.id}
-                          onClick={() => onCancelInvite(invite.id, receiverName)}
-                        >
-                          Hủy lời mời
-                        </Button>
-                      </div>
-                    )}
+                    <div className="flex shrink-0 items-center gap-2 self-end sm:self-center">
+                      <Button
+                        variant="danger-text"
+                        size="sm"
+                        icon="close"
+                        loading={cancellingInviteId === invite.id}
+                        disabled={
+                          invite.status !== "PENDING" ||
+                          cancellingInviteId === invite.id
+                        }
+                        title={
+                          invite.status !== "PENDING"
+                            ? "Chỉ có thể hủy lời mời đang chờ phản hồi"
+                            : undefined
+                        }
+                        onClick={() => {
+                          if (invite.status !== "PENDING") return;
+                          onCancelInvite(invite.id, receiverName);
+                        }}
+                      >
+                        Hủy lời mời
+                      </Button>
+                    </div>
                   </div>
                 );
               })}
@@ -264,7 +280,8 @@ export function OrgInvitesTab({
               description="Sử dụng biểu mẫu phía trên để gửi lời mời tham gia tổ chức tới thành viên mới."
             />
           )}
-        </UICard>
+          </UICard>
+        </div>
       </div>
     </div>
   );

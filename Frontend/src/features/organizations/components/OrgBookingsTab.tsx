@@ -1,29 +1,42 @@
-import { allows, useWorkflowTime, invalidateWorkflow } from "../utils/workflow";
+import { allows, getCancelBlockReason, useWorkflowTime, invalidateWorkflow } from "../utils/workflow";
 import { useMemo, useState } from "react";
+import { formatDateTimeSetting } from "../../../utils/dateFormat";
 import { SearchField, SegmentedControl, UICard } from "@/components/lg";
 import { LaboratoryBookingApi } from "../api/LaboratoryBookingApi";
 import { BookLaboratoryModal } from "./BookLaboratoryModal";
+import { RejectReasonModal } from "./RejectReasonModal";
 import {
   getBookingStatusMeta,
   type LaboratoryBookingResponse,
   type LaboratoryBookingStatus,
   type LaboratoryResponse,
+  type Page,
 } from "../types/OrganizationType";
 import type { UserProfile } from "../../auth/types/AuthType";
 import {
   Badge,
   Button,
+  ConfirmDialog,
   EmptyState,
   FilterChip,
-  Modal,
+  Icon,
+  Pagination,
   Spinner,
-  TextField,
 } from "../../../components/ui";
+import { getSystemSettings } from "../../settings/systemSettings";
 
 interface OrgBookingsTabProps {
   organizationId: number;
   labs: LaboratoryResponse[];
-  bookings: LaboratoryBookingResponse[];
+  bookingsPage: Page<LaboratoryBookingResponse>;
+  scopeFilter: "ALL" | "MINE";
+  onScopeFilterChange: (scope: "ALL" | "MINE") => void;
+  statusFilter: LaboratoryBookingStatus | "ALL";
+  onStatusFilterChange: (status: LaboratoryBookingStatus | "ALL") => void;
+  searchQuery: string;
+  onSearchChange: (q: string) => void;
+  onPageChange: (page: number) => void;
+  onPageSizeChange: (size: number) => void;
   loading: boolean;
   error: string | null;
   currentUser: UserProfile | null;
@@ -49,7 +62,15 @@ const STATUS_FILTERS: Array<{
 export function OrgBookingsTab({
   organizationId,
   labs,
-  bookings,
+  bookingsPage,
+  scopeFilter,
+  onScopeFilterChange,
+  statusFilter,
+  onStatusFilterChange,
+  searchQuery,
+  onSearchChange,
+  onPageChange,
+  onPageSizeChange,
   loading,
   error,
   currentUser,
@@ -57,53 +78,27 @@ export function OrgBookingsTab({
   onRefresh,
   onShowToast,
 }: OrgBookingsTabProps) {
-  const [scopeFilter, setScopeFilter] = useState<"ALL" | "MINE">(
-    canManageAny ? "ALL" : "MINE"
-  );
-  const [statusFilter, setStatusFilter] = useState<
-    LaboratoryBookingStatus | "ALL"
-  >("ALL");
-  const [searchQuery, setSearchQuery] = useState("");
   const [actingId, setActingId] = useState<number | null>(null);
-  const nowMs = useWorkflowTime(bookings, onRefresh);
+  const filteredBookings = bookingsPage.content;
+  const nowMs = useWorkflowTime(filteredBookings, onRefresh);
   const [isBookModalOpen, setIsBookModalOpen] = useState(false);
 
   const [rejectTarget, setRejectTarget] =
     useState<LaboratoryBookingResponse | null>(null);
-  const [rejectReason, setRejectReason] = useState("");
+  const [cancelTarget, setCancelTarget] =
+    useState<LaboratoryBookingResponse | null>(null);
 
   const hasActiveLabs = useMemo(
     () => labs.some((l) => l.status === "ACTIVE"),
     [labs]
   );
 
-  const scopedBookings = useMemo(() => {
-    if (scopeFilter === "MINE" && currentUser) {
-      return bookings.filter((b) => b.creator_user_id === currentUser.id);
-    }
-    return bookings;
-  }, [bookings, scopeFilter, currentUser]);
-
-  const filteredBookings = useMemo(() => {
-    const q = searchQuery.trim().toLowerCase();
-    return scopedBookings.filter((b) => {
-      if (statusFilter !== "ALL" && b.status !== statusFilter) return false;
-      if (!q) return true;
-      return (
-        b.laboratory_name.toLowerCase().includes(q) ||
-        (b.laboratory_location || "").toLowerCase().includes(q) ||
-        (b.creator_display_name || "").toLowerCase().includes(q) ||
-        b.creator_username.toLowerCase().includes(q)
-      );
-    });
-  }, [scopedBookings, statusFilter, searchQuery]);
-
   const runAction = async (
     bookingId: number,
     fn: () => Promise<{ success: boolean; message?: string }>,
     successMsg: string
-  ) => {
-    if (actingId !== null) return;
+  ): Promise<boolean> => {
+    if (actingId !== null) return false;
     setActingId(bookingId);
     try {
       const res = await fn();
@@ -111,8 +106,10 @@ export function OrgBookingsTab({
       if (res.success) {
         onShowToast(successMsg);
         await onRefresh();
+        return true;
       } else {
         onShowToast(res.message || "Thao tác thất bại.", "error");
+        return false;
       }
     } catch (err: unknown) {
       if (err && typeof err === "object" && "status" in err && err.status === 409) {
@@ -122,9 +119,37 @@ export function OrgBookingsTab({
         err instanceof Error ? err.message : "Thao tác thất bại.",
         "error"
       );
+      return false;
     } finally {
       setActingId(null);
     }
+  };
+
+  const requestCancel = (b: LaboratoryBookingResponse) => {
+    if (!allows(b, "CANCEL", nowMs)) return;
+    const isOwn = currentUser !== null && b.creator_user_id === currentUser.id;
+    if (!isOwn || getSystemSettings().confirmBeforeCancel) {
+      setCancelTarget(b);
+    } else {
+      void runAction(
+        b.id,
+        () => LaboratoryBookingApi.cancel(organizationId, b.id),
+        "Đã hủy yêu cầu mượn phòng."
+      );
+    }
+  };
+
+  const getApproveBlockReason = (
+    b: LaboratoryBookingResponse,
+    isWindowExpired: boolean
+  ): string | null => {
+    if (b.status !== "PENDING" || allows(b, "APPROVE", nowMs)) return null;
+    if (isWindowExpired) return "Phiếu đã hết hạn sử dụng";
+    if (b.laboratory_status !== "ACTIVE") return "Phòng đang tạm ngưng hoạt động";
+    if (!b.allowed_actions?.includes("APPROVE")) {
+      return "Xung đột lịch hoặc phòng đang có phiếu sử dụng chưa trả";
+    }
+    return null;
   };
 
   const renderBookingActions = (
@@ -133,7 +158,15 @@ export function OrgBookingsTab({
     canManage: boolean,
     canCancel: boolean,
     isWindowExpired: boolean
-  ) => (
+  ) => {
+    const approveBlockReason = canManage
+      ? getApproveBlockReason(b, isWindowExpired)
+      : null;
+    const isOwn = currentUser !== null && b.creator_user_id === currentUser.id;
+    const cancelBlockReason = getCancelBlockReason(b, nowMs, isOwn);
+
+    return (
+    <div className="inline-flex flex-col items-end gap-1">
     <div className="inline-flex flex-wrap items-center justify-end gap-1.5">
       {canManage && b.status === "PENDING" && (
         <>
@@ -141,10 +174,7 @@ export function OrgBookingsTab({
             variant="outlined"
             size="sm"
             disabled={actingId !== null || !allows(b, "REJECT", nowMs)}
-            onClick={() => {
-              setRejectTarget(b);
-              setRejectReason("");
-            }}
+            onClick={() => setRejectTarget(b)}
           >
             Từ chối
           </Button>
@@ -154,9 +184,7 @@ export function OrgBookingsTab({
             icon="check"
             loading={isActing}
             disabled={actingId !== null || !allows(b, "APPROVE", nowMs)}
-            title={
-              isWindowExpired ? "Yêu cầu đã qua thời gian dự kiến" : undefined
-            }
+            title={approveBlockReason ?? undefined}
             onClick={() =>
               runAction(
                 b.id,
@@ -213,26 +241,30 @@ export function OrgBookingsTab({
         </Button>
       )}
 
-      {canCancel && (
-        <Button
-          variant="danger-text"
-          size="sm"
-          icon="close"
-          loading={isActing}
-          disabled={actingId !== null}
-          onClick={() =>
-            runAction(
-              b.id,
-              () => LaboratoryBookingApi.cancel(organizationId, b.id),
-              "Đã hủy yêu cầu mượn phòng."
-            )
-          }
-        >
-          Hủy
-        </Button>
-      )}
+      <Button
+        variant="danger-text"
+        size="sm"
+        icon="close"
+        loading={isActing && canCancel}
+        disabled={!canCancel || actingId !== null}
+        title={cancelBlockReason ?? undefined}
+        onClick={() => requestCancel(b)}
+      >
+        Hủy
+      </Button>
     </div>
-  );
+    {approveBlockReason && (
+      <span
+        className="inline-flex max-w-[260px] items-center gap-1 whitespace-normal text-right text-ui-caption text-warning-text"
+        title={approveBlockReason}
+      >
+        <Icon name="warning" size={12} className="shrink-0" />
+        <span>Không thể duyệt: {approveBlockReason}</span>
+      </span>
+    )}
+    </div>
+    );
+  };
 
   return (
     <div className="space-y-4">
@@ -242,7 +274,7 @@ export function OrgBookingsTab({
           <div className="max-w-sm flex-1">
             <SearchField
               value={searchQuery}
-              onChange={setSearchQuery}
+              onChange={onSearchChange}
               placeholder="Tìm tên phòng, vị trí hoặc người đăng ký…"
             />
           </div>
@@ -253,9 +285,9 @@ export function OrgBookingsTab({
                 aria-label="Phạm vi phiếu đặt phòng"
                 size="sm"
                 value={scopeFilter}
-                onChange={setScopeFilter}
+                onChange={onScopeFilterChange}
                 options={[
-                  { value: "ALL", label: `Tất cả (${bookings.length})` },
+                  { value: "ALL", label: "Tất cả" },
                   { value: "MINE", label: "Của tôi" },
                 ]}
               />
@@ -278,26 +310,30 @@ export function OrgBookingsTab({
         </div>
 
         <div className="flex flex-wrap items-center gap-1.5">
-          {STATUS_FILTERS.map((f) => {
-            const count =
-              f.value === "ALL"
-                ? scopedBookings.length
-                : scopedBookings.filter((b) => b.status === f.value).length;
-            if (f.value !== "ALL" && count === 0) return null;
-            return (
-              <FilterChip
-                key={f.value}
-                label={`${f.label} (${count})`}
-                selected={statusFilter === f.value}
-                onClick={() => setStatusFilter(f.value)}
-              />
-            );
-          })}
+          {STATUS_FILTERS.map((f) => (
+            <FilterChip
+              key={f.value}
+              label={f.label}
+              selected={statusFilter === f.value}
+              onClick={() => onStatusFilterChange(f.value)}
+            />
+          ))}
         </div>
       </div>
 
       {/* Bookings Table / List */}
-      <UICard padded={false}>
+      <div className="space-y-3">
+        <Pagination
+          page={bookingsPage.number}
+          totalPages={bookingsPage.totalPages}
+          totalElements={bookingsPage.totalElements}
+          pageSize={bookingsPage.size}
+          disabled={loading}
+          onPageChange={onPageChange}
+          onPageSizeChange={onPageSizeChange}
+          itemLabel="phiếu đặt phòng"
+        />
+        <UICard padded={false}>
         {loading ? (
           <div className="flex flex-col items-center justify-center space-y-3 py-16 text-ink-2">
             <Spinner size="lg" className="text-accent-strong" />
@@ -375,30 +411,15 @@ export function OrgBookingsTab({
                         </td>
                         <td className="tabular-nums text-ui-callout text-ink-2">
                           <div>
-                            {new Date(b.start_at).toLocaleString("vi-VN", {
-                              dateStyle: "short",
-                              timeStyle: "short",
-                            })}{" "}
-                            →{" "}
-                            {new Date(b.end_at).toLocaleString("vi-VN", {
-                              dateStyle: "short",
-                              timeStyle: "short",
-                            })}
+                            {formatDateTimeSetting(b.start_at)} →{" "}
+                            {formatDateTimeSetting(b.end_at)}
                           </div>
                           {(b.started_at || b.finished_at) && (
                             <div className="mt-0.5 text-ui-caption text-ink-3">
                               {b.started_at &&
-                                `Nhận: ${new Date(b.started_at).toLocaleString(
-                                  "vi-VN",
-                                  { dateStyle: "short", timeStyle: "short" }
-                                )} `}
+                                `Nhận: ${formatDateTimeSetting(b.started_at)} `}
                               {b.finished_at &&
-                                `· Trả: ${new Date(
-                                  b.finished_at
-                                ).toLocaleString("vi-VN", {
-                                  dateStyle: "short",
-                                  timeStyle: "short",
-                                })}`}
+                                `· Trả: ${formatDateTimeSetting(b.finished_at)}`}
                             </div>
                           )}
                         </td>
@@ -454,15 +475,8 @@ export function OrgBookingsTab({
                       {b.laboratory_location && ` · ${b.laboratory_location}`}
                     </div>
                     <div className="text-ui-caption tabular-nums text-ink-2">
-                      {new Date(b.start_at).toLocaleString("vi-VN", {
-                        dateStyle: "short",
-                        timeStyle: "short",
-                      })}{" "}
-                      →{" "}
-                      {new Date(b.end_at).toLocaleString("vi-VN", {
-                        dateStyle: "short",
-                        timeStyle: "short",
-                      })}
+                      {formatDateTimeSetting(b.start_at)} →{" "}
+                      {formatDateTimeSetting(b.end_at)}
                     </div>
                     {b.status === "REJECTED" && b.reject_reason && (
                       <p className="text-ui-caption text-danger-text">
@@ -502,7 +516,8 @@ export function OrgBookingsTab({
             }
           />
         )}
-      </UICard>
+        </UICard>
+      </div>
 
       {isBookModalOpen && (
         <BookLaboratoryModal
@@ -516,54 +531,74 @@ export function OrgBookingsTab({
       )}
 
       {/* Reject Modal */}
-      <Modal
+      <RejectReasonModal
         isOpen={Boolean(rejectTarget)}
         onClose={() => setRejectTarget(null)}
         title="Từ chối yêu cầu đặt phòng"
         subtitle={rejectTarget?.laboratory_name}
-        icon="error"
-        iconTone="danger"
-        maxWidthClass="max-w-md"
-        footer={
-          <>
-            <Button variant="text" onClick={() => setRejectTarget(null)}>
-              Hủy
-            </Button>
-            <Button
-              variant="danger"
-              disabled={!rejectReason.trim() || actingId !== null || !rejectTarget || !allows(rejectTarget, "REJECT", nowMs)}
-              loading={rejectTarget !== null && actingId === rejectTarget.id}
-              onClick={async () => {
-                if (!rejectTarget || !rejectReason.trim()) return;
-                const id = rejectTarget.id;
-                setRejectTarget(null);
-                await runAction(
-                  id,
-                  () =>
-                    LaboratoryBookingApi.reject(
-                      organizationId,
-                      id,
-                      rejectReason.trim()
-                    ),
-                  "Đã từ chối yêu cầu mượn phòng."
-                );
-              }}
-            >
-              Xác nhận từ chối
-            </Button>
-          </>
+        placeholder="Nhập lý do từ chối yêu cầu đặt phòng…"
+        loading={rejectTarget !== null && actingId === rejectTarget.id}
+        disabled={
+          !rejectTarget ||
+          !allows(rejectTarget, "REJECT", nowMs) ||
+          (actingId !== null && actingId !== rejectTarget.id)
         }
-      >
-        <TextField
-          label="Lý do từ chối (bắt buộc)"
-          multiline
-          rows={3}
-          value={rejectReason}
-          onChange={(e) => setRejectReason(e.target.value)}
-          placeholder="Nhập lý do từ chối yêu cầu đặt phòng…"
-          leadingIcon="notes"
-        />
-      </Modal>
+        onConfirm={async (reason) => {
+          if (!rejectTarget) return;
+          const ok = await runAction(
+            rejectTarget.id,
+            () =>
+              LaboratoryBookingApi.reject(
+                organizationId,
+                rejectTarget.id,
+                reason
+              ),
+            "Đã từ chối yêu cầu mượn phòng."
+          );
+          if (ok) {
+            setRejectTarget(null);
+          }
+        }}
+      />
+
+      {/* Cancel Modal */}
+      <ConfirmDialog
+        isOpen={cancelTarget !== null}
+        onClose={() => setCancelTarget(null)}
+        onConfirm={async () => {
+          if (!cancelTarget) return;
+          const ok = await runAction(
+            cancelTarget.id,
+            () => LaboratoryBookingApi.cancel(organizationId, cancelTarget.id),
+            "Đã hủy yêu cầu mượn phòng."
+          );
+          if (ok) {
+            setCancelTarget(null);
+          }
+        }}
+        title="Xác nhận hủy phiếu đặt phòng"
+        description={
+          cancelTarget
+            ? currentUser && cancelTarget.creator_user_id === currentUser.id
+              ? `Bạn có chắc chắn muốn hủy phiếu đặt phòng "${cancelTarget.laboratory_name}"?`
+              : `Bạn có chắc chắn muốn hủy phiếu đặt phòng "${
+                  cancelTarget.laboratory_name
+                }" của ${
+                  cancelTarget.creator_display_name ||
+                  cancelTarget.creator_username
+                }?`
+            : ""
+        }
+        confirmLabel="Hủy phiếu"
+        tone={
+          cancelTarget &&
+          currentUser &&
+          cancelTarget.creator_user_id === currentUser.id
+            ? "warning"
+            : "danger"
+        }
+        loading={cancelTarget !== null && actingId === cancelTarget.id}
+      />
     </div>
   );
 }

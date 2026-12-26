@@ -5,10 +5,12 @@ import type { OrganizationItemDTO } from "../types/organization";
 import { getRoleLabel } from "../types/organization";
 import { Avatar, Badge, Icon, IconButton } from "../../../components/ui";
 import type { BadgeTone } from "../../../components/ui";
+import { formatDateVN } from "../../../utils/dateFormat";
 
 interface OrganizationCardProps {
   organization: OrganizationItemDTO;
   layout?: "grid" | "list";
+  showPendingBadges?: boolean;
   onEnter: (org: OrganizationItemDTO) => void;
   onCopyCode?: (code: string) => void;
   onViewRequests?: (org: OrganizationItemDTO) => void;
@@ -33,6 +35,7 @@ function getRoleTone(role: OrganizationItemDTO["user_role"]): BadgeTone {
 export function OrganizationCard({
   organization,
   layout = "grid",
+  showPendingBadges = true,
   onEnter,
   onCopyCode,
   onViewRequests,
@@ -70,15 +73,17 @@ export function OrganizationCard({
     organization.user_role === "OWNER" ||
     organization.user_role === "ORGANIZATION_MANAGER";
   const creatorName = organization.creator_display_name || "Chủ nhiệm phòng";
-  const pendingRequests = organization.pending_requests_count ?? 0;
+  const pendingRequests = showPendingBadges
+    ? organization.pending_requests_count ?? 0
+    : 0;
 
   const formattedJoinedDate = organization.user_joined_at
-    ? new Date(organization.user_joined_at).toLocaleDateString("vi-VN", {
-        day: "2-digit",
-        month: "2-digit",
-        year: "numeric",
-      })
+    ? formatDateVN(organization.user_joined_at)
     : "Mới tham gia";
+
+  const isPublic = organization.privacy === "PUBLIC";
+  const privacyLabel = isPublic ? "Công khai" : "Riêng tư";
+  const privacyIcon = isPublic ? "public" : "lock";
 
   const hasMenuActions = Boolean(
     onTogglePin || onCopyCode || onViewMembers || (canManageOrg && onEditOrg)
@@ -230,17 +235,32 @@ export function OrganizationCard({
                 <Icon name="content_copy" size={11} className="text-ink-3" />
               </button>
               <span aria-hidden="true">·</span>
-              <span>
-                {organization.privacy === "PUBLIC" ? "Công khai" : "Riêng tư"}
+              <span
+                className="inline-flex items-center text-ink-2"
+                title={privacyLabel}
+              >
+                <Icon name={privacyIcon} size={13} className="text-ink-3" />
+                <span className="sr-only">{privacyLabel}</span>
               </span>
               <span aria-hidden="true">·</span>
-              <span className="tabular-nums">
-                {organization.members_count} thành viên
+              <span
+                className="inline-flex items-center gap-1 tabular-nums"
+                title={`${organization.members_count} thành viên`}
+              >
+                <Icon name="group" size={13} className="text-ink-3" />
+                <span>{organization.members_count}</span>
+                <span className="sr-only"> thành viên</span>
               </span>
               <span aria-hidden="true" className="hidden md:inline">
                 ·
               </span>
-              <span className="hidden truncate md:inline">{creatorName}</span>
+              <span
+                className="hidden min-w-0 items-center gap-1 md:inline-flex"
+                title={`Chủ sở hữu: ${creatorName}`}
+              >
+                <Icon name="person" size={13} className="text-ink-3" />
+                <span className="truncate">{creatorName}</span>
+              </span>
             </div>
           </div>
         </div>
@@ -300,8 +320,12 @@ export function OrganizationCard({
                   {organization.code}
                 </span>
                 <span aria-hidden="true">·</span>
-                <span className="truncate">
-                  {organization.privacy === "PUBLIC" ? "Công khai" : "Riêng tư"}
+                <span
+                  className="inline-flex shrink-0 items-center text-ink-2"
+                  title={privacyLabel}
+                >
+                  <Icon name={privacyIcon} size={13} className="text-ink-3" />
+                  <span className="sr-only">{privacyLabel}</span>
                 </span>
               </div>
             </div>
@@ -314,8 +338,12 @@ export function OrganizationCard({
           <Badge tone={getRoleTone(organization.user_role)}>
             {getRoleLabel(organization.user_role)}
           </Badge>
-          <span className="truncate text-ui-caption text-ink-2">
-            {creatorName}
+          <span
+            className="inline-flex min-w-0 items-center gap-1 text-ui-caption text-ink-2"
+            title={`Chủ sở hữu: ${creatorName}`}
+          >
+            <Icon name="person" size={13} className="text-ink-3" />
+            <span className="truncate">{creatorName}</span>
           </span>
         </div>
 
@@ -342,9 +370,13 @@ export function OrganizationCard({
 
       <div className="flex items-center justify-between gap-2 border-t border-hairline pt-2.5">
         <div className="flex min-w-0 items-center gap-3 text-ui-caption tabular-nums text-ink-2">
-          <span className="inline-flex items-center gap-1">
+          <span
+            className="inline-flex items-center gap-1"
+            title={`${organization.members_count} thành viên`}
+          >
             <Icon name="group" size={13} className="text-ink-3" />
-            {organization.members_count} thành viên
+            <span>{organization.members_count}</span>
+            <span className="sr-only"> thành viên</span>
           </span>
           <span className="hidden truncate sm:inline">{formattedJoinedDate}</span>
         </div>

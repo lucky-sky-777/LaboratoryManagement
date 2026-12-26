@@ -1,26 +1,36 @@
-import { allows, useWorkflowTime, invalidateWorkflow } from "../utils/workflow";
-import { useMemo, useState } from "react";
-import { SearchField, SegmentedControl, UICard } from "@/components/lg";
+import { allows, getCancelBlockReason, useWorkflowTime, invalidateWorkflow } from "../utils/workflow";
+import { useState } from "react";
+import { SearchField, UICard } from "@/components/lg";
 import { EquipmentBorrowApi } from "../api/EquipmentBorrowApi";
 import {
   getBorrowStatusMeta,
   type EquipmentBorrowResponse,
   type EquipmentBorrowStatus,
+  type Page,
 } from "../types/OrganizationType";
 import {
   Badge,
   Button,
+  ConfirmDialog,
   EmptyState,
   FilterChip,
   PageHeader,
+  Pagination,
   Spinner,
 } from "../../../components/ui";
+import { getSystemSettings } from "../../settings/systemSettings";
+import { formatDateTimeSetting } from "../../../utils/dateFormat";
 
 interface MyBorrowsViewProps {
-  borrows: EquipmentBorrowResponse[];
+  borrowsPage: Page<EquipmentBorrowResponse>;
   isLoading: boolean;
+  statusFilter: EquipmentBorrowStatus | "ALL";
+  onStatusFilterChange: (status: EquipmentBorrowStatus | "ALL") => void;
+  searchQuery: string;
+  onSearchChange: (value: string) => void;
+  onPageChange: (page: number) => void;
+  onPageSizeChange: (size: number) => void;
   onBack: () => void;
-  onSwitchTab?: (tab: "borrows" | "bookings") => void;
   onRefresh: () => Promise<void> | void;
   onOpenOrgBorrows: (orgId: number) => void;
   onShowToast: (message: string, type?: "success" | "error" | "info") => void;
@@ -42,35 +52,33 @@ const STATUS_FILTERS: Array<{
 ];
 
 export function MyBorrowsView({
-  borrows,
+  borrowsPage,
   isLoading,
+  statusFilter,
+  onStatusFilterChange,
+  searchQuery,
+  onSearchChange,
+  onPageChange,
+  onPageSizeChange,
   onBack,
-  onSwitchTab,
   onRefresh,
   onOpenOrgBorrows,
   onShowToast,
 }: MyBorrowsViewProps) {
-  const [statusFilter, setStatusFilter] = useState<
-    EquipmentBorrowStatus | "ALL"
-  >("ALL");
-  const [searchQuery, setSearchQuery] = useState("");
   const [cancellingId, setCancellingId] = useState<number | null>(null);
-  const nowMs = useWorkflowTime(borrows, onRefresh);
+  const [confirmTarget, setConfirmTarget] =
+    useState<EquipmentBorrowResponse | null>(null);
+  const filteredBorrows = borrowsPage.content;
+  const nowMs = useWorkflowTime(filteredBorrows, onRefresh);
 
-
-
-  const filteredBorrows = useMemo(() => {
-    const q = searchQuery.trim().toLowerCase();
-    return borrows.filter((b) => {
-      if (statusFilter !== "ALL" && b.status !== statusFilter) return false;
-      if (!q) return true;
-      return (
-        b.equipment_name.toLowerCase().includes(q) ||
-        b.organization_name.toLowerCase().includes(q) ||
-        b.laboratory_name.toLowerCase().includes(q)
-      );
-    });
-  }, [borrows, statusFilter, searchQuery]);
+  const requestCancel = (b: EquipmentBorrowResponse) => {
+    if (!allows(b, "CANCEL", nowMs)) return;
+    if (getSystemSettings().confirmBeforeCancel) {
+      setConfirmTarget(b);
+    } else {
+      void handleCancel(b);
+    }
+  };
 
   const handleCancel = async (b: EquipmentBorrowResponse) => {
     setCancellingId(b.id);
@@ -99,62 +107,52 @@ export function MyBorrowsView({
   return (
     <div className="space-y-5">
       <PageHeader
-        title="Hoạt động của tôi"
-        description="Theo dõi toàn bộ phiếu mượn thiết bị và lịch đặt phòng thí nghiệm trên các tổ chức"
+        title="Phiếu mượn thiết bị"
+        description="Theo dõi toàn bộ phiếu mượn thiết bị của bạn trên các tổ chức"
         actions={
-          <div className="flex flex-wrap items-center gap-2">
-            {onSwitchTab && (
-              <SegmentedControl<"borrows" | "bookings">
-                aria-label="Chuyển loại phiếu hoạt động"
-                size="sm"
-                value="borrows"
-                onChange={(val) => onSwitchTab(val)}
-                options={[
-                  { value: "borrows", label: "Mượn thiết bị" },
-                  { value: "bookings", label: "Đặt phòng lab" },
-                ]}
-              />
-            )}
-            <Button
-              variant="outlined"
-              size="sm"
-              icon="arrow_back"
-              onClick={onBack}
-            >
-              Tổng quan
-            </Button>
-          </div>
+          <Button
+            variant="outlined"
+            size="sm"
+            icon="arrow_back"
+            onClick={onBack}
+          >
+            Tổng quan
+          </Button>
         }
       />
 
       <div className="space-y-3">
         <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
           <div className="flex flex-wrap items-center gap-1.5">
-            {STATUS_FILTERS.map((f) => {
-              const count =
-                f.value === "ALL"
-                  ? borrows.length
-                  : borrows.filter((b) => b.status === f.value).length;
-              if (f.value !== "ALL" && count === 0) return null;
-              return (
-                <FilterChip
-                  key={f.value}
-                  label={`${f.label} (${count})`}
-                  selected={statusFilter === f.value}
-                  onClick={() => setStatusFilter(f.value)}
-                />
-              );
-            })}
+            {STATUS_FILTERS.map((f) => (
+              <FilterChip
+                key={f.value}
+                label={f.label}
+                selected={statusFilter === f.value}
+                onClick={() => onStatusFilterChange(f.value)}
+              />
+            ))}
           </div>
 
           <div className="w-full sm:w-64">
             <SearchField
               value={searchQuery}
-              onChange={setSearchQuery}
+              onChange={onSearchChange}
               placeholder="Tìm thiết bị, phòng, tổ chức…"
             />
           </div>
         </div>
+
+        <Pagination
+          page={borrowsPage.number}
+          totalPages={borrowsPage.totalPages}
+          totalElements={borrowsPage.totalElements}
+          pageSize={borrowsPage.size}
+          disabled={isLoading}
+          onPageChange={onPageChange}
+          onPageSizeChange={onPageSizeChange}
+          itemLabel="phiếu mượn"
+        />
 
         <UICard padded={false}>
           {isLoading ? (
@@ -190,6 +188,7 @@ export function MyBorrowsView({
                     {filteredBorrows.map((b) => {
                       const badge = getBorrowStatusMeta(b.status);
                       const canCancel = allows(b, "CANCEL", nowMs);
+                      const cancelBlockReason = getCancelBlockReason(b, nowMs, true);
 
                       return (
                         <tr key={b.id}>
@@ -207,7 +206,7 @@ export function MyBorrowsView({
                             <button
                               type="button"
                               onClick={() => onOpenOrgBorrows(b.organization_id)}
-                              className="cursor-pointer font-medium text-accent-strong hover:underline"
+                              className="cursor-pointer text-left font-medium text-accent-strong hover:underline"
                             >
                               {b.organization_name}
                             </button>
@@ -220,17 +219,10 @@ export function MyBorrowsView({
                           </td>
                           <td className="tabular-nums text-ui-callout text-ink-2">
                             <div>
-                              {new Date(b.start_at).toLocaleString("vi-VN", {
-                                dateStyle: "short",
-                                timeStyle: "short",
-                              })}
+                              {formatDateTimeSetting(b.start_at)}
                             </div>
                             <div className="text-ui-caption text-ink-3">
-                              Hạn:{" "}
-                              {new Date(b.end_at).toLocaleString("vi-VN", {
-                                dateStyle: "short",
-                                timeStyle: "short",
-                              })}
+                              Hạn: {formatDateTimeSetting(b.end_at)}
                             </div>
                           </td>
                           <td>
@@ -248,18 +240,17 @@ export function MyBorrowsView({
                               >
                                 Mở tổ chức
                               </Button>
-                              {canCancel && (
-                                <Button
-                                  variant="danger-text"
-                                  size="sm"
-                                  icon="close"
-                                  loading={cancellingId === b.id}
-                                  disabled={cancellingId === b.id}
-                                  onClick={() => handleCancel(b)}
-                                >
-                                  Hủy
-                                </Button>
-                              )}
+                              <Button
+                                variant="danger-text"
+                                size="sm"
+                                icon="close"
+                                loading={cancellingId === b.id}
+                                disabled={!canCancel || cancellingId === b.id}
+                                title={cancelBlockReason ?? undefined}
+                                onClick={() => requestCancel(b)}
+                              >
+                                Hủy
+                              </Button>
                             </div>
                           </td>
                         </tr>
@@ -274,6 +265,7 @@ export function MyBorrowsView({
                 {filteredBorrows.map((b) => {
                   const badge = getBorrowStatusMeta(b.status);
                   const canCancel = allows(b, "CANCEL", nowMs);
+                  const cancelBlockReason = getCancelBlockReason(b, nowMs, true);
 
                   return (
                     <div key={b.id} className="space-y-2.5 p-card-ui">
@@ -293,16 +285,8 @@ export function MyBorrowsView({
                         <span>{b.laboratory_name}</span>
                       </div>
                       <div className="text-ui-caption tabular-nums text-ink-2">
-                        Từ:{" "}
-                        {new Date(b.start_at).toLocaleString("vi-VN", {
-                          dateStyle: "short",
-                          timeStyle: "short",
-                        })}{" "}
-                        · Hạn:{" "}
-                        {new Date(b.end_at).toLocaleString("vi-VN", {
-                          dateStyle: "short",
-                          timeStyle: "short",
-                        })}
+                        Từ: {formatDateTimeSetting(b.start_at)} · Hạn:{" "}
+                        {formatDateTimeSetting(b.end_at)}
                       </div>
                       {b.status === "REJECTED" && b.reject_reason && (
                         <p className="text-ui-caption text-danger-text">
@@ -317,18 +301,17 @@ export function MyBorrowsView({
                         >
                           Mở tổ chức
                         </Button>
-                        {canCancel && (
-                          <Button
-                            variant="danger-text"
-                            size="sm"
-                            icon="close"
-                            loading={cancellingId === b.id}
-                            disabled={cancellingId === b.id}
-                            onClick={() => handleCancel(b)}
-                          >
-                            Hủy
-                          </Button>
-                        )}
+                        <Button
+                          variant="danger-text"
+                          size="sm"
+                          icon="close"
+                          loading={cancellingId === b.id}
+                          disabled={!canCancel || cancellingId === b.id}
+                          title={cancelBlockReason ?? undefined}
+                          onClick={() => requestCancel(b)}
+                        >
+                          Hủy
+                        </Button>
                       </div>
                     </div>
                   );
@@ -348,6 +331,25 @@ export function MyBorrowsView({
           )}
         </UICard>
       </div>
+
+      <ConfirmDialog
+        isOpen={confirmTarget !== null}
+        onClose={() => setConfirmTarget(null)}
+        onConfirm={async () => {
+          if (!confirmTarget) return;
+          await handleCancel(confirmTarget);
+          setConfirmTarget(null);
+        }}
+        title="Hủy phiếu mượn thiết bị?"
+        description={
+          confirmTarget
+            ? `Bạn có chắc chắn muốn hủy yêu cầu mượn "${confirmTarget.equipment_name}"?`
+            : ""
+        }
+        confirmLabel="Hủy phiếu"
+        tone="warning"
+        loading={confirmTarget !== null && cancellingId === confirmTarget.id}
+      />
     </div>
   );
 }

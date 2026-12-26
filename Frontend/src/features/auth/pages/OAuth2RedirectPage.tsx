@@ -4,6 +4,7 @@ import { UICard } from "@/components/lg";
 import { useAuth } from "../context/AuthContext";
 import { AuthApi } from "../api/AuthApi";
 import { HttpError } from "../../../services/http/HttpError";
+import { getSystemSettings } from "../../settings/systemSettings";
 import { Button, Icon, Spinner } from "../../../components/ui";
 
 function OAuth2RedirectPage() {
@@ -41,7 +42,9 @@ function OAuth2RedirectPage() {
             response.data.access_token,
             response.data.refresh_token
           );
-          navigate("/", { replace: true });
+          navigate(getSystemSettings().defaultLandingRoute || "/", {
+            replace: true,
+          });
         } else {
           setErrorMessage(
             response.message || "Xác thực tài khoản Google thất bại."

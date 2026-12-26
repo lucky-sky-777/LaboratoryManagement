@@ -1,8 +1,12 @@
-import { useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { isAbortError } from "@/lib/queryCache";
+import { useDebouncedValue } from "../../../hooks/useDebouncedValue";
 import { EquipmentCategoryApi } from "../api/EquipmentCategoryApi";
-import type {
-  EquipmentCategoryResponse,
-  LaboratoryResponse,
+import {
+  createEmptyPage,
+  type EquipmentCategoryResponse,
+  type LaboratoryResponse,
+  type Page,
 } from "../types/OrganizationType";
 import {
   Button,
@@ -11,7 +15,9 @@ import {
   Icon,
   IconButton,
   Modal,
+  Pagination,
   Select,
+  Spinner,
   TextField,
 } from "../../../components/ui";
 
@@ -30,7 +36,6 @@ export function CategoryManagerModal({
   isOpen,
   organizationId,
   labs,
-  categories,
   defaultLabId,
   onClose,
   onUpdated,
@@ -48,6 +53,20 @@ export function CategoryManagerModal({
     return manageableLabs[0] ? String(manageableLabs[0].id) : "";
   });
 
+  const [searchQuery, setSearchQuery] = useState("");
+  const debouncedSearch = useDebouncedValue(searchQuery, 250);
+  const filterKey = `${selectedLabId}|${debouncedSearch}`;
+  const [pageState, setPageState] = useState({ key: filterKey, page: 0 });
+  const page = pageState.key === filterKey ? pageState.page : 0;
+  const setPage = useCallback(
+    (nextPage: number) => setPageState({ key: filterKey, page: nextPage }),
+    [filterKey]
+  );
+  const [categoryPage, setCategoryPage] = useState<Page<EquipmentCategoryResponse>>(
+    () => createEmptyPage(10)
+  );
+  const [loadingList, setLoadingList] = useState(false);
+
   const [newName, setNewName] = useState("");
   const [editingId, setEditingId] = useState<number | null>(null);
   const [editingName, setEditingName] = useState("");
@@ -55,13 +74,49 @@ export function CategoryManagerModal({
     useState<EquipmentCategoryResponse | null>(null);
   const [busy, setBusy] = useState(false);
 
-  const labCategories = useMemo(
-    () =>
-      categories.filter(
-        (c) => selectedLabId && c.laboratory_id === Number(selectedLabId)
-      ),
-    [categories, selectedLabId]
+  const labCategories = categoryPage.content;
+
+  const fetchCategories = useCallback(
+    async (labIdStr: string, pageIndex: number, keyword: string, signal?: AbortSignal) => {
+      if (!labIdStr) return;
+      setLoadingList(true);
+      try {
+        const res = await EquipmentCategoryApi.getByLaboratory(
+          organizationId,
+          Number(labIdStr),
+          {
+            keyword: keyword.trim() || undefined,
+            page: pageIndex,
+            size: 10,
+          },
+          signal
+        );
+        if (!signal?.aborted && res.success && res.data) {
+          setCategoryPage(res.data);
+          if (res.data.content.length === 0 && pageIndex > 0 && res.data.totalPages > 0) {
+            setPage(res.data.totalPages - 1);
+          }
+        }
+      } catch (err: unknown) {
+        if (!isAbortError(err) && !signal?.aborted) {
+          setCategoryPage(createEmptyPage(10));
+        }
+      } finally {
+        if (!signal?.aborted) setLoadingList(false);
+      }
+    },
+    [organizationId, setPage]
   );
+
+  useEffect(() => {
+    if (!isOpen || !selectedLabId) return;
+    const controller = new AbortController();
+    Promise.resolve().then(() => {
+      if (controller.signal.aborted) return;
+      void fetchCategories(selectedLabId, page, debouncedSearch, controller.signal);
+    });
+    return () => controller.abort();
+  }, [isOpen, selectedLabId, page, debouncedSearch, fetchCategories]);
 
   const handleCreate = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -76,7 +131,11 @@ export function CategoryManagerModal({
       if (res.success) {
         onShowToast(`Đã thêm danh mục "${newName.trim()}"!`);
         setNewName("");
-        await onUpdated();
+        setPage(0);
+        await Promise.all([
+          fetchCategories(selectedLabId, 0, debouncedSearch),
+          Promise.resolve(onUpdated()),
+        ]);
       } else {
         onShowToast(res.message || "Tạo danh mục thất bại.", "error");
       }
@@ -104,7 +163,10 @@ export function CategoryManagerModal({
         onShowToast("Đã cập nhật tên danh mục!");
         setEditingId(null);
         setEditingName("");
-        await onUpdated();
+        await Promise.all([
+          fetchCategories(selectedLabId, page, debouncedSearch),
+          Promise.resolve(onUpdated()),
+        ]);
       } else {
         onShowToast(res.message || "Cập nhật danh mục thất bại.", "error");
       }
@@ -130,7 +192,10 @@ export function CategoryManagerModal({
       if (res.success) {
         onShowToast(`Đã xóa danh mục "${categoryToDelete.name}".`, "info");
         setCategoryToDelete(null);
-        await onUpdated();
+        await Promise.all([
+          fetchCategories(selectedLabId, page, debouncedSearch),
+          Promise.resolve(onUpdated()),
+        ]);
       } else {
         onShowToast(res.message || "Xóa danh mục thất bại.", "error");
       }
@@ -148,7 +213,7 @@ export function CategoryManagerModal({
     <>
     <Modal
       isOpen={isOpen}
-      onClose={onClose}
+      onClose={categoryToDelete || busy ? () => {} : onClose}
       title="Quản lý danh mục thiết bị"
       subtitle="Danh mục phân loại được quản lý riêng theo từng phòng thí nghiệm"
       icon="category"
@@ -209,10 +274,34 @@ export function CategoryManagerModal({
             </form>
 
             <div className="space-y-2 border-t border-hairline pt-3">
-              <div className="text-ui-subhead text-ink-2">
-                Danh mục hiện có ({labCategories.length})
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="text-ui-subhead text-ink-2">
+                  Danh mục hiện có ({categoryPage.totalElements})
+                </div>
+                <input
+                  type="text"
+                  value={searchQuery}
+                  onChange={(e) => setSearchQuery(e.target.value)}
+                  placeholder="Tìm danh mục…"
+                  aria-label="Tìm danh mục"
+                  className="lg-ui-input h-8 max-w-[180px]"
+                />
               </div>
-              {labCategories.length > 0 ? (
+              <Pagination
+                compact
+                page={categoryPage.number}
+                totalPages={categoryPage.totalPages}
+                totalElements={categoryPage.totalElements}
+                pageSize={categoryPage.size}
+                disabled={loadingList || busy}
+                onPageChange={setPage}
+              />
+              {loadingList ? (
+                <div className="flex items-center justify-center gap-2 py-6 text-ui-callout text-ink-2">
+                  <Spinner size="sm" className="text-accent-strong" />
+                  <span>Đang tải danh mục…</span>
+                </div>
+              ) : labCategories.length > 0 ? (
                 <div className="max-h-64 space-y-2 overflow-y-auto pr-1">
                   {labCategories.map((cat) => (
                     <div
@@ -284,7 +373,9 @@ export function CategoryManagerModal({
                 </div>
               ) : (
                 <p className="py-3 text-center text-ui-callout text-ink-2">
-                  Phòng này chưa có danh mục thiết bị nào.
+                  {debouncedSearch.trim()
+                    ? "Không tìm thấy danh mục phù hợp."
+                    : "Phòng này chưa có danh mục thiết bị nào."}
                 </p>
               )}
             </div>

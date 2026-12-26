@@ -1,5 +1,6 @@
 package com.thienbao.laboratorymanagement.backend.domain.equipment.controller;
 
+import com.thienbao.laboratorymanagement.backend.common.dto.PageResponseDto;
 import com.thienbao.laboratorymanagement.backend.domain.auth.internal.dto.ResponseDTO;
 import com.thienbao.laboratorymanagement.backend.domain.auth.internal.service.AuthService;
 import com.thienbao.laboratorymanagement.backend.domain.equipment.dto.CreateEquipmentRequestDto;
@@ -11,6 +12,9 @@ import com.thienbao.laboratorymanagement.backend.domain.equipment.service.Equipm
 import lombok.AccessLevel;
 import lombok.RequiredArgsConstructor;
 import lombok.experimental.FieldDefaults;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Sort;
+import org.springframework.data.web.PageableDefault;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -22,8 +26,6 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
-
-import java.util.List;
 
 @FieldDefaults(level = AccessLevel.PRIVATE, makeFinal = true)
 @RequiredArgsConstructor
@@ -40,17 +42,18 @@ public class EquipmentController {
 	}
 
 	@GetMapping("/equipments")
-	public ResponseDTO<List<EquipmentResponseDto>> getOrganizationEquipments(
+	public ResponseDTO<PageResponseDto<EquipmentResponseDto>> getOrganizationEquipments(
 			@PathVariable("orgId") Long orgId,
 			@RequestParam(name = "lab_id", required = false) Long labId,
 			@RequestParam(name = "category_id", required = false) Long categoryId,
 			@RequestParam(name = "status", required = false) Equipment.Status status,
-			@RequestParam(name = "keyword", required = false) String keyword
+			@RequestParam(name = "keyword", required = false) String keyword,
+			@PageableDefault(page = 0, size = 10, sort = "createdAt", direction = Sort.Direction.DESC) Pageable pageable
 	) {
-		List<EquipmentResponseDto> list = equipmentService.getEquipments(
-				orgId, labId, categoryId, status, keyword, getCurrentUserId()
+		PageResponseDto<EquipmentResponseDto> page = equipmentService.getEquipments(
+				orgId, labId, categoryId, status, keyword, getCurrentUserId(), pageable
 		);
-		return ResponseDTO.ok("Get equipments successful", list);
+		return ResponseDTO.ok("Get equipments successful", page);
 	}
 
 	@GetMapping("/equipments/{equipmentId}")
@@ -72,17 +75,18 @@ public class EquipmentController {
 	}
 
 	@GetMapping("/laboratories/{labId}/equipments")
-	public ResponseDTO<List<EquipmentResponseDto>> getLaboratoryEquipments(
+	public ResponseDTO<PageResponseDto<EquipmentResponseDto>> getLaboratoryEquipments(
 			@PathVariable("orgId") Long orgId,
 			@PathVariable("labId") Long labId,
 			@RequestParam(name = "category_id", required = false) Long categoryId,
 			@RequestParam(name = "status", required = false) Equipment.Status status,
-			@RequestParam(name = "keyword", required = false) String keyword
+			@RequestParam(name = "keyword", required = false) String keyword,
+			@PageableDefault(page = 0, size = 10, sort = "createdAt", direction = Sort.Direction.DESC) Pageable pageable
 	) {
-		List<EquipmentResponseDto> list = equipmentService.getEquipments(
-				orgId, labId, categoryId, status, keyword, getCurrentUserId()
+		PageResponseDto<EquipmentResponseDto> page = equipmentService.getEquipments(
+				orgId, labId, categoryId, status, keyword, getCurrentUserId(), pageable
 		);
-		return ResponseDTO.ok("Get laboratory equipments successful", list);
+		return ResponseDTO.ok("Get laboratory equipments successful", page);
 	}
 
 	@PostMapping("/laboratories/{labId}/equipments")

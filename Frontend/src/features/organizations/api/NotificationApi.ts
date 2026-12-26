@@ -1,23 +1,25 @@
 import type { ResponseDTO } from "../../../dto/ResponseDTO";
 import { HttpService } from "../../../services/http/HttpService";
-import type { NotificationResponse } from "../types/OrganizationType";
+import type {
+  NotificationResponse,
+  Page,
+  PageQueryParams,
+} from "../types/OrganizationType";
 
 export class NotificationApi {
   public static async getMyNotifications(
-    unreadOnly?: boolean,
+    params?: PageQueryParams & { unread_only?: boolean },
     signal?: AbortSignal
-  ): Promise<ResponseDTO<NotificationResponse[]>> {
-    return HttpService.get<ResponseDTO<NotificationResponse[]>>(
+  ): Promise<ResponseDTO<Page<NotificationResponse>>> {
+    return HttpService.get<ResponseDTO<Page<NotificationResponse>>>(
       "/api/notifications",
-      { params: unreadOnly ? { unread_only: true } : undefined, signal }
+      { params, signal }
     );
   }
 
   public static async getUnreadCount(
     signal?: AbortSignal
-  ): Promise<
-    ResponseDTO<{ unread_count: number }>
-  > {
+  ): Promise<ResponseDTO<{ unread_count: number }>> {
     return HttpService.get<ResponseDTO<{ unread_count: number }>>(
       "/api/notifications/unread-count",
       { signal }

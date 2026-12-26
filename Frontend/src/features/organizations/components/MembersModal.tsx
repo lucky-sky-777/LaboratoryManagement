@@ -1,9 +1,13 @@
 import { useState, useEffect, useCallback } from "react";
+import { useDebouncedValue } from "../../../hooks/useDebouncedValue";
+import { formatDateVN } from "../../../utils/dateFormat";
 import { OrganizationUserApi } from "../api/OrganizationUserApi";
-import type {
-  OrganizationItemDTO,
-  OrganizationRole,
-  OrganizationUserResponse,
+import {
+  createEmptyPage,
+  type OrganizationItemDTO,
+  type OrganizationRole,
+  type OrganizationUserResponse,
+  type Page,
 } from "../types/OrganizationType";
 import { getRoleLabel } from "../types/OrganizationType";
 import type { UserProfile } from "../../auth/types/AuthType";
@@ -16,6 +20,7 @@ import {
   Icon,
   IconButton,
   Modal,
+  Pagination,
   Select,
   Spinner,
   TextField,
@@ -52,9 +57,22 @@ export function MembersModal({
   onShowToast,
   onRefreshOrg,
 }: MembersModalProps) {
-  const [members, setMembers] = useState<OrganizationUserResponse[]>([]);
+  const [membersPage, setMembersPage] = useState<Page<OrganizationUserResponse>>(
+    () => createEmptyPage(10)
+  );
+  const [searchQuery, setSearchQuery] = useState("");
+  const debouncedSearch = useDebouncedValue(searchQuery, 250);
+  const orgId = organization?.id;
+  const pageKey = `${isOpen}|${orgId ?? ""}|${debouncedSearch}`;
+  const [pageState, setPageState] = useState({ key: pageKey, page: 0 });
+  const page = pageState.key === pageKey ? pageState.page : 0;
+  const setPage = useCallback(
+    (nextPage: number) => setPageState({ key: pageKey, page: nextPage }),
+    [pageKey]
+  );
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const members = membersPage.content;
 
   const [isAddingMember, setIsAddingMember] = useState(false);
   const [newUsername, setNewUsername] = useState("");
@@ -68,55 +86,74 @@ export function MembersModal({
   const [transferLoading, setTransferLoading] = useState(false);
   const [removeLoading, setRemoveLoading] = useState(false);
 
-  const orgId = organization?.id;
-
-  const fetchMembers = useCallback(async () => {
-    if (!orgId) return;
-    try {
-      const res = await OrganizationUserApi.getMembers(orgId);
-      if (res.success && res.data) {
-        setMembers(res.data);
-        setError(null);
-      }
-    } catch (err: unknown) {
-      const msg =
-        err instanceof Error
-          ? err.message
-          : "Không thể tải danh sách thành viên.";
-      setError(msg);
-    } finally {
-      setLoading(false);
-    }
-  }, [orgId]);
-
-  useEffect(() => {
-    if (!isOpen || !orgId) return;
-    let active = true;
-
-    OrganizationUserApi.getMembers(orgId)
-      .then((res) => {
-        if (!active) return;
+  const fetchMembers = useCallback(
+    async (pageIndex = page, keyword = debouncedSearch) => {
+      if (!orgId) return;
+      try {
+        const res = await OrganizationUserApi.getMembers(orgId, {
+          keyword: keyword.trim() || undefined,
+          page: pageIndex,
+          size: 10,
+        });
         if (res.success && res.data) {
-          setMembers(res.data);
+          setMembersPage(res.data);
           setError(null);
+          if (res.data.content.length === 0 && pageIndex > 0 && res.data.totalPages > 0) {
+            setPage(res.data.totalPages - 1);
+          }
         }
-      })
-      .catch((err: unknown) => {
-        if (!active) return;
+      } catch (err: unknown) {
         const msg =
           err instanceof Error
             ? err.message
             : "Không thể tải danh sách thành viên.";
         setError(msg);
-      })
-      .finally(() => {
-        if (active) setLoading(false);
-      });
+      } finally {
+        setLoading(false);
+      }
+    },
+    [orgId, page, debouncedSearch, setPage]
+  );
+
+  useEffect(() => {
+    if (!isOpen || !orgId) return;
+    const controller = new AbortController();
+    Promise.resolve().then(() => {
+      if (controller.signal.aborted) return;
+      setLoading(true);
+      OrganizationUserApi.getMembers(
+        orgId,
+        {
+          keyword: debouncedSearch.trim() || undefined,
+          page,
+          size: 10,
+        },
+        controller.signal
+      )
+        .then((res) => {
+          if (controller.signal.aborted) return;
+          if (res.success && res.data) {
+            setMembersPage(res.data);
+            setError(null);
+          }
+        })
+        .catch((err: unknown) => {
+          if (controller.signal.aborted) return;
+          const msg =
+            err instanceof Error
+              ? err.message
+              : "Không thể tải danh sách thành viên.";
+          setError(msg);
+        })
+        .finally(() => {
+          if (!controller.signal.aborted) setLoading(false);
+        });
+    });
 
     return () => {
-      active = false;
+      controller.abort();
     };
-  }, [isOpen, orgId]);
+  }, [isOpen, orgId, page, debouncedSearch]);
 
   if (!organization) return null;
 
@@ -226,9 +263,9 @@ export function MembersModal({
     <>
       <Modal
         isOpen={isOpen}
-        onClose={onClose}
+        onClose={memberToRemove || memberToTransfer ? () => {} : onClose}
         title="Danh sách thành viên"
-        subtitle={`${organization.name} · [${organization.code}] · ${members.length} thành viên`}
+        subtitle={`${organization.name} · [${organization.code}] · ${membersPage.totalElements} thành viên`}
         icon="group"
         iconTone="info"
         maxWidthClass="max-w-2xl"
@@ -240,10 +277,15 @@ export function MembersModal({
       >
         <div className="space-y-4">
           {canManageMembers && (
-            <div className="flex items-center justify-between gap-3 rounded-ui-control bg-canvas-subtle px-4 py-2.5">
-              <span className="text-ui-subhead text-ink-2">
-                Thao tác thành viên
-              </span>
+            <div className="flex flex-wrap items-center justify-between gap-3 rounded-ui-control bg-canvas-subtle px-4 py-2.5">
+              <input
+                type="text"
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                placeholder="Tìm thành viên…"
+                aria-label="Tìm thành viên"
+                className="lg-ui-input h-8 max-w-xs bg-surface"
+              />
               <Button
                 variant={isAddingMember ? "outlined" : "filled"}
                 size="sm"
@@ -322,6 +364,16 @@ export function MembersModal({
             </form>
           )}
 
+          <Pagination
+            compact
+            page={membersPage.number}
+            totalPages={membersPage.totalPages}
+            totalElements={membersPage.totalElements}
+            pageSize={membersPage.size}
+            disabled={loading}
+            onPageChange={setPage}
+          />
+
           {loading ? (
             <div className="flex flex-col items-center justify-center gap-2 py-10 text-ui-callout text-ink-2">
               <Spinner size="md" className="text-accent-strong" />
@@ -354,13 +406,7 @@ export function MembersModal({
                   (isOwner || (isOrgManager && !isMemberOrgManager));
 
                 const displayName = m.display_name || m.username;
-                const joinedDateFormatted = new Date(
-                  m.joined_at
-                ).toLocaleDateString("vi-VN", {
-                  day: "2-digit",
-                  month: "2-digit",
-                  year: "numeric",
-                });
+                const joinedDateFormatted = formatDateVN(m.joined_at);
 
                 return (
                   <div

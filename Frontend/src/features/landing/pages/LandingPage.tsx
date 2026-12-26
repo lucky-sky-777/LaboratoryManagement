@@ -16,11 +16,12 @@ import {
   RailCard,
   RailControls,
   Reveal,
+  ScrollManager,
+  ScrollProgress,
   ScrollStory,
   Section,
   SectionHeader,
   SmartLink,
-  SmoothScroll,
   StackCards,
   Stat,
   TextReveal,
@@ -168,9 +169,8 @@ export default function LandingPage() {
   ];
 
   return (
-    <SmoothScroll>
-      <div className="lg-root flow-root">
-        <DockNav
+    <div className="lg-root flow-root">
+      <DockNav
           logo={<BrandLogo />}
           mark={<BrandMark />}
           items={site.nav}
@@ -500,7 +500,8 @@ export default function LandingPage() {
             </div>
           </Container>
         </footer>
-      </div>
-    </SmoothScroll>
+      <ScrollManager />
+      <ScrollProgress />
+    </div>
   );
 }

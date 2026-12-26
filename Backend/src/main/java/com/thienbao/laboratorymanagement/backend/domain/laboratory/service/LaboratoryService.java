@@ -1,5 +1,7 @@
 package com.thienbao.laboratorymanagement.backend.domain.laboratory.service;
 
+import com.thienbao.laboratorymanagement.backend.common.dto.PageResponseDto;
+import com.thienbao.laboratorymanagement.backend.common.util.PaginationUtils;
 import com.thienbao.laboratorymanagement.backend.domain.workflow.WorkflowGuard;
 import com.thienbao.laboratorymanagement.backend.common.exception.entity.GlobalException;
 import com.thienbao.laboratorymanagement.backend.domain.auth.internal.entity.User;
@@ -18,12 +20,18 @@ import com.thienbao.laboratorymanagement.backend.domain.org.entity.Organization;
 import com.thienbao.laboratorymanagement.backend.domain.org.service.OrganizationService;
 import com.thienbao.laboratorymanagement.backend.domain.org_user.entity.OrganizationUser;
 import com.thienbao.laboratorymanagement.backend.domain.org_user.service.OrganizationUserService;
+import jakarta.persistence.criteria.Predicate;
 import lombok.AccessLevel;
 import lombok.RequiredArgsConstructor;
 import lombok.experimental.FieldDefaults;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Sort;
+import org.springframework.data.jpa.domain.Specification;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 import java.util.Map;
@@ -34,6 +42,8 @@ import java.util.stream.Collectors;
 @RequiredArgsConstructor
 @Service
 public class LaboratoryService {
+
+	private static final Set<String> ALLOWED_SORTS = Set.of("createdAt", "name", "id");
 
 	WorkflowGuard workflow;
 
@@ -84,19 +94,43 @@ public class LaboratoryService {
 	}
 
 	@Transactional(readOnly = true)
-	public List<LaboratoryResponseDto> getOrganizationLaboratories(
+	public PageResponseDto<LaboratoryResponseDto> getOrganizationLaboratories(
 			Long orgId,
 			Laboratory.Status status,
-			Long currentUserId
+			String keyword,
+			Long currentUserId,
+			Pageable pageable
 	) {
 		organizationService.throwIfNotExistsById(orgId);
 		requireOrganizationMember(orgId, currentUserId);
 
-		List<Laboratory> laboratories = status != null
-				? laboratoryRepository.findAllByOrganizationIdAndStatusOrderByCreatedAtDesc(orgId, status)
-				: laboratoryRepository.findAllByOrganizationIdOrderByCreatedAtDesc(orgId);
+		Pageable normalized = PaginationUtils.normalize(
+				pageable,
+				PaginationUtils.DEFAULT_SIZE,
+				PaginationUtils.MAX_SIZE,
+				Sort.by(Sort.Direction.DESC, "createdAt"),
+				ALLOWED_SORTS
+		);
+		String likePattern = PaginationUtils.toLikePattern(keyword);
 
-		return enrichDtoList(laboratories, orgId, currentUserId);
+		Specification<Laboratory> spec = (root, query, cb) -> {
+			List<Predicate> predicates = new ArrayList<>();
+			predicates.add(cb.equal(root.get("organization").get("id"), orgId));
+			if (status != null) {
+				predicates.add(cb.equal(root.get("status"), status));
+			}
+			if (likePattern != null) {
+				predicates.add(cb.or(
+						cb.like(cb.lower(root.get("name")), likePattern, '\\'),
+						cb.like(cb.lower(cb.coalesce(root.get("location"), "")), likePattern, '\\'),
+						cb.like(cb.lower(cb.coalesce(root.get("description"), "")), likePattern, '\\')
+				));
+			}
+			return cb.and(predicates.toArray(new Predicate[0]));
+		};
+
+		Page<Laboratory> page = laboratoryRepository.findAll(spec, normalized);
+		return PageResponseDto.of(page, enrichDtoList(page.getContent(), orgId, currentUserId));
 	}
 
 	@Transactional(readOnly = true)

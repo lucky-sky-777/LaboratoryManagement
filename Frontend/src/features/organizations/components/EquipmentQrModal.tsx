@@ -182,7 +182,7 @@ export function EquipmentQrModal({
     <>
       <Modal
         isOpen={isOpen}
-        onClose={onClose}
+        onClose={confirmRegenerate ? () => {} : onClose}
         title="Tem mã QR thiết bị"
         subtitle={equipment.name}
         icon="qr_code"

@@ -14,6 +14,7 @@ import type {
   EquipmentResponse,
   EquipmentStatus,
   LaboratoryResponse,
+  Page,
 } from "../types/OrganizationType";
 import type { UserProfile } from "../../auth/types/AuthType";
 import {
@@ -23,6 +24,7 @@ import {
   EmptyState,
   FilterChip,
   IconButton,
+  Pagination,
   Select,
   Spinner,
   type BadgeTone,
@@ -32,7 +34,15 @@ interface OrgEquipmentsTabProps {
   organizationId: number;
   labs: LaboratoryResponse[];
   categories: EquipmentCategoryResponse[];
-  equipments: EquipmentResponse[];
+  equipmentsPage: Page<EquipmentResponse>;
+  searchQuery: string;
+  onSearchChange: (q: string) => void;
+  categoryFilter: string;
+  onCategoryFilterChange: (cat: string) => void;
+  statusFilter: EquipmentStatus | "ALL";
+  onStatusFilterChange: (status: EquipmentStatus | "ALL") => void;
+  onPageChange: (page: number) => void;
+  onPageSizeChange: (size: number) => void;
   loading: boolean;
   error: string | null;
   currentUser: UserProfile | null;
@@ -84,7 +94,15 @@ export function OrgEquipmentsTab({
   organizationId,
   labs,
   categories,
-  equipments,
+  equipmentsPage,
+  searchQuery,
+  onSearchChange,
+  categoryFilter,
+  onCategoryFilterChange,
+  statusFilter,
+  onStatusFilterChange,
+  onPageChange,
+  onPageSizeChange,
   loading,
   error,
   selectedLabIdFilter,
@@ -94,12 +112,6 @@ export function OrgEquipmentsTab({
   onBorrowCreated,
   onShowToast,
 }: OrgEquipmentsTabProps) {
-  const [searchQuery, setSearchQuery] = useState("");
-  const [categoryFilter, setCategoryFilter] = useState<string>("ALL");
-  const [statusFilter, setStatusFilter] = useState<EquipmentStatus | "ALL">(
-    "ALL"
-  );
-
   const [isCategoryModalOpen, setIsCategoryModalOpen] = useState(false);
   const [isCreateOpen, setIsCreateOpen] = useState(false);
   const [editingEquipment, setEditingEquipment] =
@@ -130,50 +142,14 @@ export function OrgEquipmentsTab({
     return categories.filter((c) => c.laboratory_id === selectedLabIdFilter);
   }, [categories, selectedLabIdFilter]);
 
-  const filteredEquipments = useMemo(() => {
-    const q = searchQuery.toLowerCase().trim();
-    return equipments.filter((eq) => {
-      if (selectedLabIdFilter && eq.laboratory_id !== selectedLabIdFilter) {
-        return false;
-      }
-      if (
-        categoryFilter !== "ALL" &&
-        String(eq.category_id ?? "") !== categoryFilter
-      ) {
-        return false;
-      }
-      if (statusFilter !== "ALL") {
-        if (statusFilter === "MAINTENANCE") {
-          if (eq.status !== "MAINTENANCE" && eq.maintenance_quantity <= 0) {
-            return false;
-          }
-        } else if (statusFilter === "BROKEN") {
-          if (eq.status !== "BROKEN" && eq.broken_quantity <= 0) {
-            return false;
-          }
-        } else if (statusFilter === "BORROWED") {
-          if (eq.status !== "BORROWED" && eq.borrowed_quantity <= 0) {
-            return false;
-          }
-        } else if (eq.status !== statusFilter) {
-          return false;
-        }
-      }
-      if (!q) return true;
-      return (
-        eq.name.toLowerCase().includes(q) ||
-        (eq.description || "").toLowerCase().includes(q) ||
-        eq.qr_code.toLowerCase().includes(q) ||
-        eq.laboratory_name.toLowerCase().includes(q)
-      );
-    });
-  }, [
-    equipments,
-    selectedLabIdFilter,
-    categoryFilter,
-    statusFilter,
-    searchQuery,
-  ]);
+  const equipments = equipmentsPage.content;
+  const filteredEquipments = equipments;
+  const hasActiveFilters = Boolean(
+    searchQuery.trim() ||
+      selectedLabIdFilter ||
+      categoryFilter !== "ALL" ||
+      statusFilter !== "ALL"
+  );
 
   const handleConfirmDelete = async () => {
     if (!equipmentToDelete) return;
@@ -210,7 +186,7 @@ export function OrgEquipmentsTab({
             <div className="min-w-[200px] max-w-xs flex-1">
               <SearchField
                 value={searchQuery}
-                onChange={setSearchQuery}
+                onChange={onSearchChange}
                 placeholder="Tìm tên thiết bị, mô tả, mã QR…"
               />
             </div>
@@ -222,7 +198,7 @@ export function OrgEquipmentsTab({
               onChange={(e) => {
                 const val = e.target.value;
                 onLabIdFilterChange(val === "ALL" ? null : Number(val));
-                setCategoryFilter("ALL");
+                onCategoryFilterChange("ALL");
               }}
               options={[
                 { value: "ALL", label: "Tất cả phòng" },
@@ -237,7 +213,7 @@ export function OrgEquipmentsTab({
               size="sm"
               inlineLabel="Danh mục:"
               value={categoryFilter}
-              onChange={(e) => setCategoryFilter(e.target.value)}
+              onChange={(e) => onCategoryFilterChange(e.target.value)}
               options={[
                 { value: "ALL", label: "Tất cả danh mục" },
                 ...availableCategories.map((c) => ({
@@ -305,14 +281,25 @@ export function OrgEquipmentsTab({
               key={f.value}
               label={f.label}
               selected={statusFilter === f.value}
-              onClick={() => setStatusFilter(f.value)}
+              onClick={() => onStatusFilterChange(f.value)}
             />
           ))}
         </div>
       </div>
 
       {/* Inventory Table / List */}
-      <UICard padded={false}>
+      <div className="space-y-3">
+        <Pagination
+          page={equipmentsPage.number}
+          totalPages={equipmentsPage.totalPages}
+          totalElements={equipmentsPage.totalElements}
+          pageSize={equipmentsPage.size}
+          disabled={loading}
+          onPageChange={onPageChange}
+          onPageSizeChange={onPageSizeChange}
+          itemLabel="thiết bị"
+        />
+        <UICard padded={false}>
         {loading ? (
           <div className="flex flex-col items-center justify-center space-y-3 py-16 text-ink-2">
             <Spinner size="lg" className="text-accent-strong" />
@@ -445,28 +432,43 @@ export function OrgEquipmentsTab({
                               ariaLabel={`Mã QR của ${eq.name}`}
                               title="Xem & in tem QR"
                             />
-                            {eq.can_manage && (
+                            {canManageAnyLab && (
                               <>
                                 <IconButton
                                   icon="history"
                                   size="sm"
+                                  disabled={!eq.can_manage}
                                   onClick={() => setHistoryEquipment(eq)}
                                   ariaLabel={`Lịch sử ${eq.name}`}
-                                  title="Lịch sử thiết bị"
+                                  title={
+                                    !eq.can_manage
+                                      ? "Bạn không phụ trách phòng chứa thiết bị này"
+                                      : "Lịch sử thiết bị"
+                                  }
                                 />
                                 <IconButton
                                   icon="edit"
                                   size="sm"
+                                  disabled={!eq.can_manage}
                                   onClick={() => setEditingEquipment(eq)}
                                   ariaLabel={`Sửa ${eq.name}`}
-                                  title="Chỉnh sửa thiết bị"
+                                  title={
+                                    !eq.can_manage
+                                      ? "Bạn không phụ trách phòng chứa thiết bị này"
+                                      : "Chỉnh sửa thiết bị"
+                                  }
                                 />
                                 <IconButton
                                   icon="delete"
                                   size="sm"
+                                  disabled={!eq.can_manage}
                                   onClick={() => setEquipmentToDelete(eq)}
                                   ariaLabel={`Xóa ${eq.name}`}
-                                  title="Xóa thiết bị"
+                                  title={
+                                    !eq.can_manage
+                                      ? "Bạn không phụ trách phòng chứa thiết bị này"
+                                      : "Xóa thiết bị"
+                                  }
                                   className="text-danger-text hover:bg-danger/[0.12]"
                                 />
                               </>
@@ -539,19 +541,31 @@ export function OrgEquipmentsTab({
                         onClick={() => setQrEquipment(eq)}
                         ariaLabel={`Mã QR của ${eq.name}`}
                       />
-                      {eq.can_manage && (
+                      {canManageAnyLab && (
                         <>
                           <IconButton
                             icon="edit"
                             size="sm"
+                            disabled={!eq.can_manage}
                             onClick={() => setEditingEquipment(eq)}
                             ariaLabel={`Sửa ${eq.name}`}
+                            title={
+                              !eq.can_manage
+                                ? "Bạn không phụ trách phòng chứa thiết bị này"
+                                : "Chỉnh sửa thiết bị"
+                            }
                           />
                           <IconButton
                             icon="delete"
                             size="sm"
+                            disabled={!eq.can_manage}
                             onClick={() => setEquipmentToDelete(eq)}
                             ariaLabel={`Xóa ${eq.name}`}
+                            title={
+                              !eq.can_manage
+                                ? "Bạn không phụ trách phòng chứa thiết bị này"
+                                : "Xóa thiết bị"
+                            }
                             className="text-danger-text hover:bg-danger/[0.12]"
                           />
                         </>
@@ -564,29 +578,29 @@ export function OrgEquipmentsTab({
           </>
         ) : (
           <EmptyState
-            icon={equipments.length === 0 ? "devices" : "search_off"}
+            icon={!hasActiveFilters ? "devices" : "search_off"}
             title={
-              equipments.length === 0
+              !hasActiveFilters
                 ? "Chưa có thiết bị nào"
                 : "Không tìm thấy thiết bị phù hợp"
             }
             description={
-              equipments.length === 0
+              !hasActiveFilters
                 ? canManageAnyLab
                   ? "Hãy thêm thiết bị đầu tiên vào phòng thí nghiệm để bắt đầu quản lý và cho mượn."
                   : "Tổ chức chưa khai báo thiết bị nào."
                 : "Thử thay đổi bộ lọc phòng, danh mục, trạng thái hoặc từ khóa tìm kiếm."
             }
             actions={
-              equipments.length > 0 ? (
+              hasActiveFilters ? (
                 <Button
                   variant="outlined"
                   size="sm"
                   onClick={() => {
-                    setSearchQuery("");
+                    onSearchChange("");
                     onLabIdFilterChange(null);
-                    setCategoryFilter("ALL");
-                    setStatusFilter("ALL");
+                    onCategoryFilterChange("ALL");
+                    onStatusFilterChange("ALL");
                   }}
                 >
                   Xóa bộ lọc
@@ -604,7 +618,8 @@ export function OrgEquipmentsTab({
             }
           />
         )}
-      </UICard>
+        </UICard>
+      </div>
 
       {/* Modals & Drawers */}
       {isCategoryModalOpen && (
@@ -703,7 +718,7 @@ export function OrgEquipmentsTab({
         isOpen={isOrgHistoryOpen}
         organizationId={organizationId}
         title="Nhật ký hoạt động thiết bị & mượn trả"
-        subtitle="100 sự kiện gần nhất trong phạm vi quản lý"
+        subtitle="Lịch sử thao tác trong phạm vi quản lý"
         filters={
           selectedLabIdFilter ? { lab_id: selectedLabIdFilter } : undefined
         }

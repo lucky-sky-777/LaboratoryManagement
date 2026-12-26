@@ -1,5 +1,6 @@
 package com.thienbao.laboratorymanagement.backend.domain.equipment_category.controller;
 
+import com.thienbao.laboratorymanagement.backend.common.dto.PageResponseDto;
 import com.thienbao.laboratorymanagement.backend.domain.auth.internal.dto.ResponseDTO;
 import com.thienbao.laboratorymanagement.backend.domain.auth.internal.service.AuthService;
 import com.thienbao.laboratorymanagement.backend.domain.equipment_category.dto.EquipmentCategoryRequestDto;
@@ -8,6 +9,9 @@ import com.thienbao.laboratorymanagement.backend.domain.equipment_category.servi
 import lombok.AccessLevel;
 import lombok.RequiredArgsConstructor;
 import lombok.experimental.FieldDefaults;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Sort;
+import org.springframework.data.web.PageableDefault;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -16,9 +20,8 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
-
-import java.util.List;
 
 @FieldDefaults(level = AccessLevel.PRIVATE, makeFinal = true)
 @RequiredArgsConstructor
@@ -35,17 +38,28 @@ public class EquipmentCategoryController {
 	}
 
 	@GetMapping("/categories")
-	public ResponseDTO<List<EquipmentCategoryResponseDto>> getCategoriesByOrg(@PathVariable("orgId") Long orgId) {
-		List<EquipmentCategoryResponseDto> categories = equipmentCategoryService.getCategoriesByOrganization(orgId, getCurrentUserId());
+	public ResponseDTO<PageResponseDto<EquipmentCategoryResponseDto>> getCategoriesByOrg(
+			@PathVariable("orgId") Long orgId,
+			@RequestParam(name = "lab_id", required = false) Long labId,
+			@RequestParam(name = "keyword", required = false) String keyword,
+			@PageableDefault(page = 0, size = 10, sort = "name", direction = Sort.Direction.ASC) Pageable pageable
+	) {
+		PageResponseDto<EquipmentCategoryResponseDto> categories = equipmentCategoryService.getCategoriesByOrganization(
+				orgId, labId, keyword, getCurrentUserId(), pageable
+		);
 		return ResponseDTO.ok("Get organization categories successful", categories);
 	}
 
 	@GetMapping("/laboratories/{labId}/categories")
-	public ResponseDTO<List<EquipmentCategoryResponseDto>> getCategoriesByLab(
+	public ResponseDTO<PageResponseDto<EquipmentCategoryResponseDto>> getCategoriesByLab(
 			@PathVariable("orgId") Long orgId,
-			@PathVariable("labId") Long labId
+			@PathVariable("labId") Long labId,
+			@RequestParam(name = "keyword", required = false) String keyword,
+			@PageableDefault(page = 0, size = 10, sort = "name", direction = Sort.Direction.ASC) Pageable pageable
 	) {
-		List<EquipmentCategoryResponseDto> categories = equipmentCategoryService.getCategoriesByLaboratory(orgId, labId, getCurrentUserId());
+		PageResponseDto<EquipmentCategoryResponseDto> categories = equipmentCategoryService.getCategoriesByLaboratory(
+				orgId, labId, keyword, getCurrentUserId(), pageable
+		);
 		return ResponseDTO.ok("Get laboratory categories successful", categories);
 	}
 

@@ -101,7 +101,7 @@ export function CommandPalette({
         id: "nav-settings",
         group: "navigation",
         label: "Cài đặt hệ thống",
-        description: "Giao diện sáng/tối và tùy chọn hiển thị",
+        description: "Giao diện, mật độ bảng, phân trang, QR, đồng bộ & sao lưu",
         icon: "settings",
         onSelect: () => onNavigate("/settings"),
       },
@@ -183,10 +183,15 @@ export function CommandPalette({
 
   useEffect(() => {
     if (!isOpen) return;
+    const previousOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
     const timer = window.setTimeout(() => {
       inputRef.current?.focus();
     }, 10);
-    return () => window.clearTimeout(timer);
+    return () => {
+      document.body.style.overflow = previousOverflow;
+      window.clearTimeout(timer);
+    };
   }, [isOpen]);
 
   useEffect(() => {
@@ -278,7 +283,7 @@ export function CommandPalette({
           </kbd>
         </div>
 
-        <div className="max-h-[55vh] overflow-y-auto p-2">
+        <div className="max-h-[55vh] overflow-y-auto overscroll-contain p-2">
           {grouped.length === 0 ? (
             <div className="py-10 text-center text-ui-callout text-ink-2">
               Không tìm thấy kết quả phù hợp cho &ldquo;{query}&rdquo;.

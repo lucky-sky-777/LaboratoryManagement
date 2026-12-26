@@ -1,7 +1,10 @@
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { isAbortError } from "@/lib/queryCache";
+import { getSystemSettings } from "../../settings/systemSettings";
+import { formatDateTimeSetting } from "../../../utils/dateFormat";
 import { AuditLogApi } from "../api/AuditLogApi";
 import {
+  createEmptyPage,
   getBookingStatusMeta,
   getBorrowStatusMeta,
   type AuditLogResponse,
@@ -9,6 +12,7 @@ import {
   type EquipmentCategoryResponse,
   type EquipmentResponse,
   type LaboratoryBookingStatus,
+  type Page,
 } from "../types/OrganizationType";
 import {
   Badge,
@@ -16,6 +20,7 @@ import {
   Drawer,
   EmptyState,
   Icon,
+  Pagination,
   Spinner,
   type BadgeTone,
 } from "../../../components/ui";
@@ -221,10 +226,7 @@ function formatDateTime(value: unknown): string {
   if (Number.isNaN(date.getTime())) {
     return String(value);
   }
-  return date.toLocaleString("vi-VN", {
-    dateStyle: "short",
-    timeStyle: "short",
-  });
+  return formatDateTimeSetting(date);
 }
 
 function isEmptyValue(value: unknown): boolean {
@@ -550,9 +552,15 @@ export function AuditHistoryModal({
   categories = [],
   onClose,
 }: AuditHistoryModalProps) {
-  const [logs, setLogs] = useState<AuditLogResponse[]>([]);
+  const [logsPage, setLogsPage] = useState<Page<AuditLogResponse>>(() =>
+    createEmptyPage(getSystemSettings().defaultPageSize)
+  );
+  const [pageSize, setPageSize] = useState<number>(
+    () => getSystemSettings().defaultPageSize
+  );
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const logs = logsPage.content;
 
   const equipmentMap = useMemo(() => {
     const map = new Map<number, EquipmentResponse>();
@@ -574,19 +582,21 @@ export function AuditHistoryModal({
   const entityTypeFilter = filters?.entity_type;
   const entityIdFilter = filters?.entity_id;
 
+  const filterKey = `${isOpen}|${organizationId}|${labIdFilter ?? ""}|${entityTypeFilter ?? ""}|${entityIdFilter ?? ""}`;
+  const [pageState, setPageState] = useState({ key: filterKey, page: 0 });
+  const page = pageState.key === filterKey ? pageState.page : 0;
+  const setPage = (nextPage: number) => setPageState({ key: filterKey, page: nextPage });
+
   useEffect(() => {
     if (!isOpen) return;
     const controller = new AbortController();
-    const queryFilters =
-      labIdFilter !== undefined ||
-      entityTypeFilter !== undefined ||
-      entityIdFilter !== undefined
-        ? {
-            lab_id: labIdFilter,
-            entity_type: entityTypeFilter,
-            entity_id: entityIdFilter,
-          }
-        : undefined;
+    const queryFilters = {
+      lab_id: labIdFilter,
+      entity_type: entityTypeFilter,
+      entity_id: entityIdFilter,
+      page,
+      size: pageSize,
+    };
 
     Promise.resolve().then(() => {
       if (controller.signal.aborted) return;
@@ -600,7 +610,7 @@ export function AuditHistoryModal({
         .then((res) => {
           if (controller.signal.aborted) return;
           if (res.success && res.data) {
-            setLogs(res.data);
+            setLogsPage(res.data);
           } else {
             setError(res.message || "Không thể tải lịch sử hoạt động.");
           }
@@ -627,6 +637,8 @@ export function AuditHistoryModal({
     labIdFilter,
     entityTypeFilter,
     entityIdFilter,
+    page,
+    pageSize,
   ]);
 
   return (
@@ -643,6 +655,39 @@ export function AuditHistoryModal({
         </Button>
       }
     >
+      {(logsPage.totalPages > 1 || logsPage.totalElements > 10) && (
+        <div className="mb-3 flex flex-col gap-2 rounded-ui-control border border-hairline bg-canvas-subtle px-3 py-2 sm:flex-row sm:items-center sm:justify-between">
+          <div className="min-w-0 flex-1">
+            <Pagination
+              compact
+              page={logsPage.number}
+              totalPages={logsPage.totalPages}
+              totalElements={logsPage.totalElements}
+              pageSize={logsPage.size}
+              disabled={loading}
+              onPageChange={setPage}
+              className="border-0 bg-transparent p-0"
+            />
+          </div>
+          {logsPage.totalElements > 10 && (
+            <div className="flex shrink-0 items-center justify-end">
+              <select
+                value={pageSize}
+                onChange={(e) => {
+                  setPageSize(Number(e.target.value));
+                  setPage(0);
+                }}
+                aria-label="Số sự kiện mỗi trang"
+                className="h-8 cursor-pointer rounded-ui-control border border-hairline-strong bg-surface px-2 text-ui-caption tabular-nums text-ink focus:outline-none focus:ring-2 focus:ring-accent-strong"
+              >
+                <option value={10}>10 / trang</option>
+                <option value={20}>20 / trang</option>
+                <option value={50}>50 / trang</option>
+              </select>
+            </div>
+          )}
+        </div>
+      )}
       {loading ? (
         <div className="flex flex-col items-center justify-center gap-2 py-10 text-ui-callout text-ink-2">
           <Spinner size="md" className="text-accent-strong" />
@@ -691,10 +736,7 @@ export function AuditHistoryModal({
                     )}
                   </div>
                   <span className="text-ui-caption tabular-nums text-ink-2">
-                    {new Date(log.created_at).toLocaleString("vi-VN", {
-                      dateStyle: "short",
-                      timeStyle: "short",
-                    })}
+                    {formatDateTimeSetting(log.created_at)}
                   </span>
                 </div>
 

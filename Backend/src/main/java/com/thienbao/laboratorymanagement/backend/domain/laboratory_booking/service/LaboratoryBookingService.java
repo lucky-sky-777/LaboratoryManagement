@@ -1,5 +1,7 @@
 package com.thienbao.laboratorymanagement.backend.domain.laboratory_booking.service;
 
+import com.thienbao.laboratorymanagement.backend.common.dto.PageResponseDto;
+import com.thienbao.laboratorymanagement.backend.common.util.PaginationUtils;
 import com.thienbao.laboratorymanagement.backend.domain.workflow.WorkflowGuard;
 import com.thienbao.laboratorymanagement.backend.domain.workflow.ReservationWindow;
 import java.time.Clock;
@@ -22,15 +24,25 @@ import com.thienbao.laboratorymanagement.backend.domain.org.service.Organization
 import com.thienbao.laboratorymanagement.backend.domain.org_user.entity.OrganizationUser;
 import com.thienbao.laboratorymanagement.backend.domain.org_user.repository.OrganizationUserRepository;
 import com.thienbao.laboratorymanagement.backend.domain.org_user.service.OrganizationUserService;
+import jakarta.persistence.criteria.CriteriaBuilder;
+import jakarta.persistence.criteria.Join;
+import jakarta.persistence.criteria.JoinType;
+import jakarta.persistence.criteria.Predicate;
+import jakarta.persistence.criteria.Root;
 import lombok.AccessLevel;
 import lombok.RequiredArgsConstructor;
 import lombok.experimental.FieldDefaults;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Sort;
+import org.springframework.data.jpa.domain.Specification;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.Collections;
-import java.util.Comparator;
+import java.util.EnumSet;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -42,6 +54,8 @@ import java.util.stream.Collectors;
 @RequiredArgsConstructor
 @Service
 public class LaboratoryBookingService {
+
+	private static final Set<String> ALLOWED_SORTS = Set.of("createdAt", "startAt", "endAt", "id");
 
 	WorkflowGuard workflow;
 	Clock clock;
@@ -137,12 +151,15 @@ public class LaboratoryBookingService {
 	}
 
 	@Transactional(readOnly = true)
-	public List<LaboratoryBookingResponseDto> getOrganizationBookings(
+	public PageResponseDto<LaboratoryBookingResponseDto> getOrganizationBookings(
 			Long orgId,
 			Long labId,
 			LaboratoryBooking.Status status,
+			List<LaboratoryBooking.Status> statuses,
 			Boolean mineOnly,
-			Long currentUserId
+			String keyword,
+			Long currentUserId,
+			Pageable pageable
 	) {
 		organizationService.throwIfNotExistsById(orgId);
 		OrganizationUser member = organizationUserService.getMemberOrThrow(orgId, currentUserId);
@@ -154,35 +171,66 @@ public class LaboratoryBookingService {
 				? laboratoryManagerRepository.findManagedLaboratoryIdsByUserIdAndOrgId(currentUserId, orgId)
 				: Collections.emptySet();
 
-		List<LaboratoryBooking> bookings;
-		if (Boolean.TRUE.equals(mineOnly) || OrganizationUser.Role.MEMBER.equals(member.getRole())) {
-			bookings = laboratoryBookingRepository.findAllByLaboratoryOrganizationIdAndCreatorIdOrderByCreatedAtDesc(
-					orgId,
-					currentUserId
-			);
-		} else if (isOrgManager) {
-			bookings = laboratoryBookingRepository.findAllByLaboratoryOrganizationIdOrderByCreatedAtDesc(orgId);
-		} else {
-			bookings = laboratoryBookingRepository.findAllByLaboratoryOrganizationIdOrderByCreatedAtDesc(orgId)
-					.stream()
-					.filter(b -> b.getCreator().getId().equals(currentUserId)
-							|| managedLabIds.contains(b.getLaboratory().getId()))
-					.toList();
-		}
+		Pageable normalized = PaginationUtils.normalize(
+				pageable,
+				PaginationUtils.DEFAULT_SIZE,
+				PaginationUtils.MAX_SIZE,
+				Sort.by(Sort.Direction.DESC, "createdAt"),
+				ALLOWED_SORTS
+		);
+		Instant now = clock.instant();
+		String likePattern = PaginationUtils.toLikePattern(keyword);
+		Set<LaboratoryBooking.Status> targetStatuses = collectStatuses(status, statuses);
 
-		List<LaboratoryBooking> filtered = bookings.stream()
-				.filter(b -> labId == null || Objects.equals(b.getLaboratory().getId(), labId))
-				.filter(b -> status == null || effectiveStatus(b) == status)
-				.toList();
+		Specification<LaboratoryBooking> spec = (root, query, cb) -> {
+			List<Predicate> predicates = new ArrayList<>();
+			Join<Object, Object> labJoin = root.join("laboratory", JoinType.INNER);
+			predicates.add(cb.equal(labJoin.get("organization").get("id"), orgId));
 
-		return enrichDtoList(filtered, isOrgManager, isLabManager, managedLabIds, currentUserId);
+			if (Boolean.TRUE.equals(mineOnly) || OrganizationUser.Role.MEMBER.equals(member.getRole())) {
+				predicates.add(cb.equal(root.get("creator").get("id"), currentUserId));
+			} else if (!isOrgManager) {
+				if (managedLabIds.isEmpty()) {
+					predicates.add(cb.equal(root.get("creator").get("id"), currentUserId));
+				} else {
+					predicates.add(cb.or(
+							cb.equal(root.get("creator").get("id"), currentUserId),
+							labJoin.get("id").in(managedLabIds)
+					));
+				}
+			}
+
+			if (labId != null) {
+				predicates.add(cb.equal(labJoin.get("id"), labId));
+			}
+			if (!targetStatuses.isEmpty()) {
+				predicates.add(buildEffectiveStatusPredicate(root, cb, targetStatuses, now));
+			}
+			if (likePattern != null) {
+				Join<Object, Object> creatorJoin = root.join("creator", JoinType.INNER);
+				predicates.add(cb.or(
+						cb.like(cb.lower(cb.coalesce(labJoin.get("name"), "")), likePattern, '\\'),
+						cb.like(cb.lower(cb.coalesce(labJoin.get("location"), "")), likePattern, '\\'),
+						cb.like(cb.lower(cb.coalesce(creatorJoin.get("displayName"), "")), likePattern, '\\'),
+						cb.like(cb.lower(cb.coalesce(creatorJoin.get("username"), "")), likePattern, '\\')
+				));
+			}
+			return cb.and(predicates.toArray(new Predicate[0]));
+		};
+
+		Page<LaboratoryBooking> page = laboratoryBookingRepository.findAll(spec, normalized);
+		return PageResponseDto.of(
+				page,
+				enrichDtoList(page.getContent(), isOrgManager, isLabManager, managedLabIds, currentUserId)
+		);
 	}
 
 	@Transactional(readOnly = true)
-	public List<LaboratoryBookingResponseDto> getLaboratorySchedule(
+	public PageResponseDto<LaboratoryBookingResponseDto> getLaboratorySchedule(
 			Long orgId,
 			Long labId,
-			Long currentUserId
+			Long currentUserId,
+			Pageable pageable
 	) {
 		organizationService.throwIfNotExistsById(orgId);
 		if (!organizationUserService.isUserInOrganization(orgId, currentUserId)) {
@@ -193,25 +241,72 @@ public class LaboratoryBookingService {
 		}
 		laboratoryService.findByIdAndOrganizationIdOrThrow(labId, orgId);
 
+		Pageable normalized = PaginationUtils.normalize(
+				pageable,
+				20,
+				PaginationUtils.MAX_SIZE,
+				Sort.by(Sort.Direction.ASC, "startAt"),
+				ALLOWED_SORTS
+		);
 		Instant now = clock.instant();
-		List<LaboratoryBooking> active = laboratoryBookingRepository
-				.findAllByLaboratoryIdAndStatusIn(labId, RESERVING_STATUSES)
-				.stream()
-				.filter(b -> b.getStatus() == LaboratoryBooking.Status.IN_USE || b.getEndAt().isAfter(now))
-				.sorted(Comparator.comparing(LaboratoryBooking::getStartAt))
-				.toList();
 
-		return enrichDtoList(active, orgId, currentUserId);
+		Specification<LaboratoryBooking> spec = (root, query, cb) -> cb.and(
+				cb.equal(root.get("laboratory").get("id"), labId),
+				cb.or(
+						cb.equal(root.get("status"), LaboratoryBooking.Status.IN_USE),
+						cb.and(
+								root.get("status").in(LaboratoryBooking.Status.PENDING, LaboratoryBooking.Status.APPROVED),
+								cb.greaterThan(root.get("endAt"), now)
+						)
+				)
+		);
+
+		Page<LaboratoryBooking> page = laboratoryBookingRepository.findAll(spec, normalized);
+		return PageResponseDto.of(page, enrichDtoList(page.getContent(), orgId, currentUserId));
 	}
 
 	@Transactional(readOnly = true)
-	public List<LaboratoryBookingResponseDto> getMyBookingsAcrossOrgs(
+	public PageResponseDto<LaboratoryBookingResponseDto> getMyBookingsAcrossOrgs(
 			LaboratoryBooking.Status status,
-			Long currentUserId
+			List<LaboratoryBooking.Status> statuses,
+			String keyword,
+			Long currentUserId,
+			Pageable pageable
 	) {
-		List<LaboratoryBooking> bookings = laboratoryBookingRepository.findAllByCreatorIdOrderByCreatedAtDesc(currentUserId);
+		Pageable normalized = PaginationUtils.normalize(
+				pageable,
+				PaginationUtils.DEFAULT_SIZE,
+				PaginationUtils.MAX_SIZE,
+				Sort.by(Sort.Direction.DESC, "createdAt"),
+				ALLOWED_SORTS
+		);
+		Instant now = clock.instant();
+		String likePattern = PaginationUtils.toLikePattern(keyword);
+		Set<LaboratoryBooking.Status> targetStatuses = collectStatuses(status, statuses);
+
+		Specification<LaboratoryBooking> spec = (root, query, cb) -> {
+			List<Predicate> predicates = new ArrayList<>();
+			predicates.add(cb.equal(root.get("creator").get("id"), currentUserId));
+
+			if (!targetStatuses.isEmpty()) {
+				predicates.add(buildEffectiveStatusPredicate(root, cb, targetStatuses, now));
+			}
+			if (likePattern != null) {
+				Join<Object, Object> labJoin = root.join("laboratory", JoinType.INNER);
+				Join<Object, Object> orgJoin = labJoin.join("organization", JoinType.INNER);
+				predicates.add(cb.or(
+						cb.like(cb.lower(cb.coalesce(labJoin.get("name"), "")), likePattern, '\\'),
+						cb.like(cb.lower(cb.coalesce(labJoin.get("location"), "")), likePattern, '\\'),
+						cb.like(cb.lower(cb.coalesce(orgJoin.get("name"), "")), likePattern, '\\')
+				));
+			}
+			return cb.and(predicates.toArray(new Predicate[0]));
+		};
+
+		Page<LaboratoryBooking> page = laboratoryBookingRepository.findAll(spec, normalized);
+		List<LaboratoryBooking> bookings = page.getContent();
 		if (bookings.isEmpty()) {
-			return Collections.emptyList();
+			return PageResponseDto.of(page, Collections.emptyList());
 		}
 
 		Map<Long, OrganizationUser.Role> roleByOrgId = new HashMap<>();
@@ -221,8 +316,7 @@ public class LaboratoryBookingService {
 		Set<Long> managedLabIds = laboratoryManagerRepository.findAllManagedLaboratoryIdsByUserId(currentUserId);
 
 		var commitments = commitments(bookings);
-		return bookings.stream()
-				.filter(b -> status == null || effectiveStatus(b) == status)
+		List<LaboratoryBookingResponseDto> dtos = bookings.stream()
 				.map(b -> {
 					LaboratoryBookingResponseDto dto = laboratoryBookingMapper.toDto(b);
 					Long orgId = b.getLaboratory().getOrganization().getId();
@@ -236,6 +330,7 @@ public class LaboratoryBookingService {
 					return dto;
 				})
 				.toList();
+		return PageResponseDto.of(page, dtos);
 	}
 
 	@Transactional(readOnly = true)
@@ -731,12 +826,51 @@ public class LaboratoryBookingService {
 		dto.setAllowedActions(actions);
 	}
 
-	private LaboratoryBooking.Status effectiveStatus(LaboratoryBooking b) {
-		if (!clock.instant().isBefore(b.getEndAt())) {
-			if (b.getStatus() == LaboratoryBooking.Status.PENDING || b.getStatus() == LaboratoryBooking.Status.APPROVED)
-				return LaboratoryBooking.Status.EXPIRED;
-
+	private Set<LaboratoryBooking.Status> collectStatuses(
+			LaboratoryBooking.Status single,
+			List<LaboratoryBooking.Status> multiple
+	) {
+		EnumSet<LaboratoryBooking.Status> result = EnumSet.noneOf(LaboratoryBooking.Status.class);
+		if (single != null) {
+			result.add(single);
 		}
-		return b.getStatus();
+		if (multiple != null) {
+			for (LaboratoryBooking.Status s : multiple) {
+				if (s != null) {
+					result.add(s);
+				}
+			}
+		}
+		return result;
+	}
+
+	private Predicate buildEffectiveStatusPredicate(
+			Root<LaboratoryBooking> root,
+			CriteriaBuilder cb,
+			Set<LaboratoryBooking.Status> statuses,
+			Instant now
+	) {
+		List<Predicate> options = new ArrayList<>(statuses.size());
+		for (LaboratoryBooking.Status s : statuses) {
+			switch (s) {
+				case PENDING -> options.add(cb.and(
+						cb.equal(root.get("status"), LaboratoryBooking.Status.PENDING),
+						cb.greaterThan(root.get("endAt"), now)
+				));
+				case APPROVED -> options.add(cb.and(
+						cb.equal(root.get("status"), LaboratoryBooking.Status.APPROVED),
+						cb.greaterThan(root.get("endAt"), now)
+				));
+				case EXPIRED -> options.add(cb.or(
+						cb.equal(root.get("status"), LaboratoryBooking.Status.EXPIRED),
+						cb.and(
+								root.get("status").in(LaboratoryBooking.Status.PENDING, LaboratoryBooking.Status.APPROVED),
+								cb.lessThanOrEqualTo(root.get("endAt"), now)
+						)
+				));
+				default -> options.add(cb.equal(root.get("status"), s));
+			}
+		}
+		return cb.or(options.toArray(new Predicate[0]));
 	}
 }

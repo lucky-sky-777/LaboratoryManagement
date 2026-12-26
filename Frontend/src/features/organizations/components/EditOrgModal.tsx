@@ -116,7 +116,7 @@ export function EditOrgModal({
     <>
       <Modal
         isOpen={isOpen}
-        onClose={loading ? () => {} : onClose}
+        onClose={loading || Boolean(confirmAction) ? () => {} : onClose}
         title="Cấu hình tổ chức"
         subtitle={`Mã tổ chức: [${organization.code}]`}
         icon="settings"

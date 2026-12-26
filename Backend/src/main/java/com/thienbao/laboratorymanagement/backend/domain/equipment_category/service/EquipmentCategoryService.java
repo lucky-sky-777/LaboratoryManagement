@@ -1,6 +1,8 @@
 package com.thienbao.laboratorymanagement.backend.domain.equipment_category.service;
 
+import com.thienbao.laboratorymanagement.backend.common.dto.PageResponseDto;
 import com.thienbao.laboratorymanagement.backend.common.exception.entity.GlobalException;
+import com.thienbao.laboratorymanagement.backend.common.util.PaginationUtils;
 import com.thienbao.laboratorymanagement.backend.domain.equipment_category.dto.EquipmentCategoryRequestDto;
 import com.thienbao.laboratorymanagement.backend.domain.equipment_category.dto.EquipmentCategoryResponseDto;
 import com.thienbao.laboratorymanagement.backend.domain.equipment_category.entity.EquipmentCategory;
@@ -11,18 +13,27 @@ import com.thienbao.laboratorymanagement.backend.domain.laboratory.service.Labor
 import com.thienbao.laboratorymanagement.backend.domain.laboratory_manager.service.LaboratoryManagerService;
 import com.thienbao.laboratorymanagement.backend.domain.org.service.OrganizationService;
 import com.thienbao.laboratorymanagement.backend.domain.org_user.service.OrganizationUserService;
+import jakarta.persistence.criteria.Predicate;
 import lombok.AccessLevel;
 import lombok.RequiredArgsConstructor;
 import lombok.experimental.FieldDefaults;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Sort;
+import org.springframework.data.jpa.domain.Specification;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.util.ArrayList;
 import java.util.List;
+import java.util.Set;
 
 @FieldDefaults(level = AccessLevel.PRIVATE, makeFinal = true)
 @RequiredArgsConstructor
 @Service
 public class EquipmentCategoryService {
+
+	private static final Set<String> ALLOWED_SORTS = Set.of("name", "createdAt", "id");
 
 	EquipmentCategoryRepository equipmentCategoryRepository;
 	LaboratoryService laboratoryService;
@@ -32,22 +43,64 @@ public class EquipmentCategoryService {
 	EquipmentCategoryMapper equipmentCategoryMapper;
 
 	@Transactional(readOnly = true)
-	public List<EquipmentCategoryResponseDto> getCategoriesByOrganization(Long orgId, Long currentUserId) {
+	public PageResponseDto<EquipmentCategoryResponseDto> getCategoriesByOrganization(
+			Long orgId,
+			Long labId,
+			String keyword,
+			Long currentUserId,
+			Pageable pageable
+	) {
 		organizationService.throwIfNotExistsById(orgId);
 		requireOrgMember(orgId, currentUserId);
-		return equipmentCategoryMapper.toDtoList(
-				equipmentCategoryRepository.findAllByLaboratoryOrganizationIdOrderByNameAsc(orgId)
-		);
+		if (labId != null) {
+			laboratoryService.findByIdAndOrganizationIdOrThrow(labId, orgId);
+		}
+		return queryCategories(orgId, labId, keyword, pageable);
 	}
 
 	@Transactional(readOnly = true)
-	public List<EquipmentCategoryResponseDto> getCategoriesByLaboratory(Long orgId, Long labId, Long currentUserId) {
+	public PageResponseDto<EquipmentCategoryResponseDto> getCategoriesByLaboratory(
+			Long orgId,
+			Long labId,
+			String keyword,
+			Long currentUserId,
+			Pageable pageable
+	) {
 		organizationService.throwIfNotExistsById(orgId);
 		requireOrgMember(orgId, currentUserId);
 		laboratoryService.findByIdAndOrganizationIdOrThrow(labId, orgId);
-		return equipmentCategoryMapper.toDtoList(
-				equipmentCategoryRepository.findAllByLaboratoryIdOrderByNameAsc(labId)
+		return queryCategories(orgId, labId, keyword, pageable);
+	}
+
+	private PageResponseDto<EquipmentCategoryResponseDto> queryCategories(
+			Long orgId,
+			Long labId,
+			String keyword,
+			Pageable pageable
+	) {
+		Pageable normalized = PaginationUtils.normalize(
+				pageable,
+				PaginationUtils.DEFAULT_SIZE,
+				PaginationUtils.MAX_SIZE,
+				Sort.by(Sort.Direction.ASC, "name"),
+				ALLOWED_SORTS
 		);
+		String likePattern = PaginationUtils.toLikePattern(keyword);
+
+		Specification<EquipmentCategory> spec = (root, query, cb) -> {
+			List<Predicate> predicates = new ArrayList<>();
+			predicates.add(cb.equal(root.get("laboratory").get("organization").get("id"), orgId));
+			if (labId != null) {
+				predicates.add(cb.equal(root.get("laboratory").get("id"), labId));
+			}
+			if (likePattern != null) {
+				predicates.add(cb.like(cb.lower(root.get("name")), likePattern, '\\'));
+			}
+			return cb.and(predicates.toArray(new Predicate[0]));
+		};
+
+		Page<EquipmentCategory> page = equipmentCategoryRepository.findAll(spec, normalized);
+		return PageResponseDto.of(page, equipmentCategoryMapper.toDtoList(page.getContent()));
 	}
 
 	@Transactional

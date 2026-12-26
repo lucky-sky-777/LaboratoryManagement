@@ -1,13 +1,16 @@
 import { invalidateWorkflow } from "../utils/workflow";
-import { useState, useEffect, useMemo, useCallback } from "react";
+import { useState, useEffect, useCallback } from "react";
+import { getSystemSettings } from "../../settings/systemSettings";
 import { cn } from "@/lib/cn";
 import {
   STALE_TIMES,
+  buildCacheKey,
   fetchWithCache,
   invalidateQueryKeys,
   isAbortError,
   queryKeys,
 } from "@/lib/queryCache";
+import { useDebouncedValue } from "../../../hooks/useDebouncedValue";
 import { OrganizationApi } from "../api/OrganizationApi";
 import { OrganizationUserApi } from "../api/OrganizationUserApi";
 import { OrganizationJoinRequestApi } from "../api/OrganizationJoinRequestApi";
@@ -28,22 +31,30 @@ import { OrgRequestsTab } from "./OrgRequestsTab";
 import { OrgInvitesTab } from "./OrgInvitesTab";
 import { OrgSettingsTab } from "./OrgSettingsTab";
 import type { OrgNavCounts } from "../../home/components/Sidebar";
-import type {
-  EquipmentBorrowResponse,
-  EquipmentCategoryResponse,
-  EquipmentResponse,
-  InviteStatus,
-  LaboratoryBookingResponse,
-  LaboratoryResponse,
-  OrganizationInviteResponse,
-  OrganizationItemDTO,
-  OrganizationRole,
-  OrganizationSummaryResponse,
-  OrganizationUserResponse,
+import {
+  createEmptyPage,
+  getRoleLabel,
+  type EquipmentBorrowResponse,
+  type EquipmentBorrowStatus,
+  type EquipmentCategoryResponse,
+  type EquipmentResponse,
+  type EquipmentStatus,
+  type InviteStatus,
+  type JoinRequestStatus,
+  type LaboratoryBookingResponse,
+  type LaboratoryBookingStatus,
+  type LaboratoryResponse,
+  type LaboratoryStatus,
+  type OrganizationInviteResponse,
+  type OrganizationItemDTO,
+  type OrganizationRole,
+  type OrganizationSummaryResponse,
+  type OrganizationUserResponse,
+  type Page,
 } from "../types/OrganizationType";
-import { getRoleLabel } from "../types/OrganizationType";
 import type { OrganizationJoinRequestEntity } from "../../home/types/organization";
 import type { UserProfile } from "../../auth/types/AuthType";
+import { RouteStatusView } from "../../../routes/RouteStatusView";
 import {
   Badge,
   Button,
@@ -96,59 +107,161 @@ export function OrganizationDetailView({
     onTabChange?.(tab);
   };
 
-  // Organization Summary & Lazy-Loaded Slices state
+  const isOwner = organization.user_role === "OWNER";
+  const isOrgManager = organization.user_role === "ORGANIZATION_MANAGER";
+  const canManage = isOwner || isOrgManager;
+  const canManageAnyLabOrOrg =
+    canManage || organization.user_role === "LABORATORY_MANAGER";
+
+  // Summary state
   const [summary, setSummary] = useState<OrganizationSummaryResponse | null>(
     null
   );
-  const [loadedOrgId, setLoadedOrgId] = useState<number | null>(null);
-  const [loadedSlices, setLoadedSlices] = useState<{
-    members?: boolean;
-    labs?: boolean;
-    equipments?: boolean;
-    borrows?: boolean;
-    bookings?: boolean;
-    requests?: boolean;
-    invites?: boolean;
-  }>({});
 
-  // Members state
-  const [members, setMembers] = useState<OrganizationUserResponse[]>([]);
-  const [loading, setLoading] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  // Reference dropdown options (separate from paginated table views)
+  const [labOptions, setLabOptions] = useState<LaboratoryResponse[]>([]);
+  const [categoryOptions, setCategoryOptions] = useState<
+    EquipmentCategoryResponse[]
+  >([]);
 
-  // Laboratories state
-  const [labs, setLabs] = useState<LaboratoryResponse[]>([]);
+  const initialSettings = getSystemSettings();
+  const initialWorkflowScope: "ALL" | "MINE" =
+    initialSettings.defaultWorkflowScope === "MINE"
+      ? "MINE"
+      : canManageAnyLabOrOrg
+      ? "ALL"
+      : "MINE";
+
+  // Members state (paginated)
+  const [membersPage, setMembersPage] = useState<
+    Page<OrganizationUserResponse>
+  >(() => createEmptyPage(initialSettings.defaultPageSize));
+  const [membersPageIndex, setMembersPageIndex] = useState(0);
+  const [membersPageSize, setMembersPageSize] = useState<number>(
+    initialSettings.defaultPageSize
+  );
+  const [memberSearchQuery, setMemberSearchQuery] = useState("");
+  const debouncedMemberSearch = useDebouncedValue(memberSearchQuery, 300);
+  const [roleFilter, setRoleFilter] = useState<OrganizationRole | "ALL">("ALL");
+  const [loadingMembers, setLoadingMembers] = useState(false);
+  const [membersError, setMembersError] = useState<string | null>(null);
+
+  // Labs state (paginated)
+  const [labsPage, setLabsPage] = useState<Page<LaboratoryResponse>>(() =>
+    createEmptyPage(initialSettings.defaultPageSize)
+  );
+  const [labsPageIndex, setLabsPageIndex] = useState(0);
+  const [labsPageSize, setLabsPageSize] = useState<number>(
+    initialSettings.defaultPageSize
+  );
+  const [labSearchQuery, setLabSearchQuery] = useState("");
+  const debouncedLabSearch = useDebouncedValue(labSearchQuery, 300);
+  const [labStatusFilter, setLabStatusFilter] = useState<
+    LaboratoryStatus | "ALL"
+  >("ALL");
   const [loadingLabs, setLoadingLabs] = useState(false);
   const [labsError, setLabsError] = useState<string | null>(null);
 
-  // Equipments & Categories state
-  const [categories, setCategories] = useState<EquipmentCategoryResponse[]>([]);
-  const [equipments, setEquipments] = useState<EquipmentResponse[]>([]);
-  const [loadingEquipments, setLoadingEquipments] = useState(false);
-  const [equipmentsError, setEquipmentsError] = useState<string | null>(null);
+  // Equipments state (paginated)
+  const [equipmentsPage, setEquipmentsPage] = useState<Page<EquipmentResponse>>(
+    () => createEmptyPage(initialSettings.defaultPageSize)
+  );
+  const [equipmentsPageIndex, setEquipmentsPageIndex] = useState(0);
+  const [equipmentsPageSize, setEquipmentsPageSize] = useState<number>(
+    initialSettings.defaultPageSize
+  );
+  const [equipmentSearchQuery, setEquipmentSearchQuery] = useState("");
+  const debouncedEquipmentSearch = useDebouncedValue(equipmentSearchQuery, 300);
   const [selectedLabIdFilter, setSelectedLabIdFilter] = useState<number | null>(
     null
   );
+  const [equipmentCategoryFilter, setEquipmentCategoryFilter] =
+    useState<string>("ALL");
+  const [equipmentStatusFilter, setEquipmentStatusFilter] = useState<
+    EquipmentStatus | "ALL"
+  >("ALL");
+  const [loadingEquipments, setLoadingEquipments] = useState(false);
+  const [equipmentsError, setEquipmentsError] = useState<string | null>(null);
 
-  // Borrows state
-  const [borrows, setBorrows] = useState<EquipmentBorrowResponse[]>([]);
+  // Borrows state (paginated)
+  const [borrowsPage, setBorrowsPage] = useState<
+    Page<EquipmentBorrowResponse>
+  >(() => createEmptyPage(initialSettings.defaultPageSize));
+  const [borrowsPageIndex, setBorrowsPageIndex] = useState(0);
+  const [borrowsPageSize, setBorrowsPageSize] = useState<number>(
+    initialSettings.defaultPageSize
+  );
+  const [borrowScopeFilter, setBorrowScopeFilter] = useState<"ALL" | "MINE">(
+    initialWorkflowScope
+  );
+  const [borrowStatusFilter, setBorrowStatusFilter] = useState<
+    EquipmentBorrowStatus | "ALL"
+  >("ALL");
+  const [borrowSearchQuery, setBorrowSearchQuery] = useState("");
+  const debouncedBorrowSearch = useDebouncedValue(borrowSearchQuery, 300);
   const [loadingBorrows, setLoadingBorrows] = useState(false);
   const [borrowsError, setBorrowsError] = useState<string | null>(null);
 
-  // Laboratory Bookings state
-  const [bookings, setBookings] = useState<LaboratoryBookingResponse[]>([]);
+  // Bookings state (paginated)
+  const [bookingsPage, setBookingsPage] = useState<
+    Page<LaboratoryBookingResponse>
+  >(() => createEmptyPage(initialSettings.defaultPageSize));
+  const [bookingsPageIndex, setBookingsPageIndex] = useState(0);
+  const [bookingsPageSize, setBookingsPageSize] = useState<number>(
+    initialSettings.defaultPageSize
+  );
+  const [bookingScopeFilter, setBookingScopeFilter] = useState<"ALL" | "MINE">(
+    initialWorkflowScope
+  );
+  const [bookingStatusFilter, setBookingStatusFilter] = useState<
+    LaboratoryBookingStatus | "ALL"
+  >("ALL");
+  const [bookingSearchQuery, setBookingSearchQuery] = useState("");
+  const debouncedBookingSearch = useDebouncedValue(bookingSearchQuery, 300);
   const [loadingBookings, setLoadingBookings] = useState(false);
   const [bookingsError, setBookingsError] = useState<string | null>(null);
 
-  // Search & Filter (Members)
-  const [searchQuery, setSearchQuery] = useState("");
-  const [roleFilter, setRoleFilter] = useState<OrganizationRole | "ALL">("ALL");
+  // Join Requests state (paginated)
+  const [requestsPage, setRequestsPage] = useState<
+    Page<OrganizationJoinRequestEntity>
+  >(() => createEmptyPage(initialSettings.defaultPageSize));
+  const [requestsPageIndex, setRequestsPageIndex] = useState(0);
+  const [requestsPageSize, setRequestsPageSize] = useState<number>(
+    initialSettings.defaultPageSize
+  );
+  const [requestStatusFilter, setRequestStatusFilter] = useState<
+    JoinRequestStatus | "ALL"
+  >("PENDING");
+  const [loadingRequests, setLoadingRequests] = useState(false);
+
+  // Invites state (paginated)
+  const [invitesPage, setInvitesPage] = useState<
+    Page<OrganizationInviteResponse>
+  >(() => createEmptyPage(initialSettings.defaultPageSize));
+  const [invitesPageIndex, setInvitesPageIndex] = useState(0);
+  const [invitesPageSize, setInvitesPageSize] = useState<number>(
+    initialSettings.defaultPageSize
+  );
+  const [inviteStatusFilter, setInviteStatusFilter] = useState<
+    InviteStatus | "ALL"
+  >("ALL");
+  const [loadingInvites, setLoadingInvites] = useState(false);
+  const [invitesError, setInvitesError] = useState<string | null>(null);
+  const [inviteIdentifier, setInviteIdentifier] = useState("");
+  const [inviteLoading, setInviteLoading] = useState(false);
+  const [inviteError, setInviteError] = useState<string | null>(null);
+  const [cancellingInviteId, setCancellingInviteId] = useState<number | null>(
+    null
+  );
+  const [inviteToCancel, setInviteToCancel] = useState<{
+    id: number;
+    receiverName: string;
+  } | null>(null);
 
   // Dialog states
   const [selectedMemberForRole, setSelectedMemberForRole] =
     useState<OrganizationUserResponse | null>(null);
   const [isRoleDialogOpen, setIsRoleDialogOpen] = useState(false);
-
   const [memberToRemove, setMemberToRemove] =
     useState<OrganizationUserResponse | null>(null);
   const [memberToTransfer, setMemberToTransfer] =
@@ -156,33 +269,7 @@ export function OrganizationDetailView({
   const [transferLoading, setTransferLoading] = useState(false);
   const [deletingUserId, setDeletingUserId] = useState<number | null>(null);
 
-  // Join Requests state
-  const [orgRequests, setOrgRequests] = useState<
-    OrganizationJoinRequestEntity[]
-  >([]);
-  const [loadingRequests, setLoadingRequests] = useState(false);
-
-  // Invites state
-  const [orgInvites, setOrgInvites] = useState<OrganizationInviteResponse[]>(
-    []
-  );
-  const [loadingInvites, setLoadingInvites] = useState(false);
-  const [invitesError, setInvitesError] = useState<string | null>(null);
-  const [inviteStatusFilter, setInviteStatusFilter] = useState<
-    InviteStatus | "ALL"
-  >("ALL");
-  const [inviteIdentifier, setInviteIdentifier] = useState("");
-  const [inviteLoading, setInviteLoading] = useState(false);
-  const [inviteError, setInviteError] = useState<string | null>(null);
-  const [cancellingInviteId, setCancellingInviteId] = useState<number | null>(
-    null
-  );
-
-  const isOwner = organization.user_role === "OWNER";
-  const isOrgManager = organization.user_role === "ORGANIZATION_MANAGER";
-  const canManage = isOwner || isOrgManager;
-  const canManageAnyLabOrOrg =
-    canManage || organization.user_role === "LABORATORY_MANAGER";
+  // -------- Fetchers --------
 
   const fetchSummary = useCallback(
     async (options?: { forceRefresh?: boolean; signal?: AbortSignal }) => {
@@ -203,51 +290,129 @@ export function OrganizationDetailView({
     [organization.id]
   );
 
-  const fetchMembers = useCallback(
+  const fetchLabOptions = useCallback(
     async (options?: { forceRefresh?: boolean; signal?: AbortSignal }) => {
       const { forceRefresh = false, signal } = options ?? {};
-      setLoading(true);
       try {
         const res = await fetchWithCache(
-          queryKeys.orgMembers(organization.id),
-          (s) => OrganizationUserApi.getMembers(organization.id, s),
-          { staleTimeMs: STALE_TIMES.ORG_MEMBERS, forceRefresh, signal }
+          queryKeys.orgLabOptions(organization.id),
+          (s) =>
+            LaboratoryApi.getByOrganization(
+              organization.id,
+              { page: 0, size: 100 },
+              s
+            ),
+          { staleTimeMs: STALE_TIMES.ORG_LABS, forceRefresh, signal }
         );
-        if (signal?.aborted) return;
-        if (res.success && res.data) {
-          setMembers(res.data);
-          setError(null);
-          setLoadedSlices((prev) => ({ ...prev, members: true }));
-        } else {
-          setError(res.message || "Không thể tải danh sách thành viên.");
+        if (!signal?.aborted && res.success && res.data) {
+          setLabOptions(res.data.content);
         }
-      } catch (err: unknown) {
-        if (isAbortError(err) || signal?.aborted) return;
-        const msg =
-          err instanceof Error ? err.message : "Lỗi khi tải thành viên.";
-        setError(msg);
-      } finally {
-        if (!signal?.aborted) setLoading(false);
+      } catch {
+        // Ignore
       }
     },
     [organization.id]
   );
 
+  const fetchCategoryOptions = useCallback(
+    async (options?: { forceRefresh?: boolean; signal?: AbortSignal }) => {
+      const { forceRefresh = false, signal } = options ?? {};
+      try {
+        const res = await fetchWithCache(
+          queryKeys.orgCategoryOptions(organization.id),
+          (s) =>
+            EquipmentCategoryApi.getByOrganization(
+              organization.id,
+              { page: 0, size: 100 },
+              s
+            ),
+          { staleTimeMs: STALE_TIMES.ORG_CATEGORIES, forceRefresh, signal }
+        );
+        if (!signal?.aborted && res.success && res.data) {
+          setCategoryOptions(res.data.content);
+        }
+      } catch {
+        // Ignore
+      }
+    },
+    [organization.id]
+  );
+
+  const fetchMembers = useCallback(
+    async (options?: { forceRefresh?: boolean; signal?: AbortSignal }) => {
+      const { forceRefresh = false, signal } = options ?? {};
+      const params = {
+        keyword: debouncedMemberSearch.trim() || undefined,
+        role: roleFilter === "ALL" ? undefined : roleFilter,
+        page: membersPageIndex,
+        size: membersPageSize,
+      };
+      setLoadingMembers(true);
+      try {
+        const res = await fetchWithCache(
+          buildCacheKey(queryKeys.orgMembers(organization.id), params),
+          (s) => OrganizationUserApi.getMembers(organization.id, params, s),
+          { staleTimeMs: STALE_TIMES.ORG_MEMBERS, forceRefresh, signal }
+        );
+        if (signal?.aborted) return;
+        if (res.success && res.data) {
+          setMembersPage(res.data);
+          setMembersError(null);
+          if (
+            res.data.content.length === 0 &&
+            membersPageIndex > 0 &&
+            res.data.totalPages > 0
+          ) {
+            setMembersPageIndex(res.data.totalPages - 1);
+          }
+        } else {
+          setMembersError(res.message || "Không thể tải danh sách thành viên.");
+        }
+      } catch (err: unknown) {
+        if (isAbortError(err) || signal?.aborted) return;
+        setMembersError(
+          err instanceof Error ? err.message : "Lỗi khi tải thành viên."
+        );
+      } finally {
+        if (!signal?.aborted) setLoadingMembers(false);
+      }
+    },
+    [
+      organization.id,
+      debouncedMemberSearch,
+      roleFilter,
+      membersPageIndex,
+      membersPageSize,
+    ]
+  );
+
   const fetchLabs = useCallback(
     async (options?: { forceRefresh?: boolean; signal?: AbortSignal }) => {
       const { forceRefresh = false, signal } = options ?? {};
+      const params = {
+        keyword: debouncedLabSearch.trim() || undefined,
+        status: labStatusFilter === "ALL" ? undefined : labStatusFilter,
+        page: labsPageIndex,
+        size: labsPageSize,
+      };
       setLoadingLabs(true);
       try {
         const res = await fetchWithCache(
-          queryKeys.orgLabs(organization.id),
-          (s) => LaboratoryApi.getByOrganization(organization.id, undefined, s),
+          buildCacheKey(queryKeys.orgLabs(organization.id), params),
+          (s) => LaboratoryApi.getByOrganization(organization.id, params, s),
           { staleTimeMs: STALE_TIMES.ORG_LABS, forceRefresh, signal }
         );
         if (signal?.aborted) return;
         if (res.success && res.data) {
-          setLabs(res.data);
+          setLabsPage(res.data);
           setLabsError(null);
-          setLoadedSlices((prev) => ({ ...prev, labs: true }));
+          if (
+            res.data.content.length === 0 &&
+            labsPageIndex > 0 &&
+            res.data.totalPages > 0
+          ) {
+            setLabsPageIndex(res.data.totalPages - 1);
+          }
         } else {
           setLabsError(
             res.message || "Không thể tải danh sách phòng thí nghiệm."
@@ -255,164 +420,244 @@ export function OrganizationDetailView({
         }
       } catch (err: unknown) {
         if (isAbortError(err) || signal?.aborted) return;
-        const msg =
+        setLabsError(
           err instanceof Error
             ? err.message
-            : "Lỗi khi tải danh sách phòng thí nghiệm.";
-        setLabsError(msg);
+            : "Lỗi khi tải danh sách phòng thí nghiệm."
+        );
       } finally {
         if (!signal?.aborted) setLoadingLabs(false);
       }
     },
-    [organization.id]
+    [
+      organization.id,
+      debouncedLabSearch,
+      labStatusFilter,
+      labsPageIndex,
+      labsPageSize,
+    ]
   );
 
-  const fetchEquipmentsAndCategories = useCallback(
+  const fetchEquipments = useCallback(
     async (options?: { forceRefresh?: boolean; signal?: AbortSignal }) => {
       const { forceRefresh = false, signal } = options ?? {};
+      const params = {
+        lab_id: selectedLabIdFilter ?? undefined,
+        category_id:
+          equipmentCategoryFilter === "ALL"
+            ? undefined
+            : Number(equipmentCategoryFilter),
+        status:
+          equipmentStatusFilter === "ALL" ? undefined : equipmentStatusFilter,
+        keyword: debouncedEquipmentSearch.trim() || undefined,
+        page: equipmentsPageIndex,
+        size: equipmentsPageSize,
+      };
       setLoadingEquipments(true);
       try {
-        const [eqRes, catRes] = await Promise.all([
-          fetchWithCache(
-            queryKeys.orgEquipments(organization.id),
-            (s) => EquipmentApi.getByOrganization(organization.id, undefined, s),
-            { staleTimeMs: STALE_TIMES.ORG_EQUIPMENTS, forceRefresh, signal }
-          ),
-          fetchWithCache(
-            queryKeys.orgCategories(organization.id),
-            (s) => EquipmentCategoryApi.getByOrganization(organization.id, s),
-            { staleTimeMs: STALE_TIMES.ORG_CATEGORIES, forceRefresh, signal }
-          ),
-        ]);
+        const res = await fetchWithCache(
+          buildCacheKey(queryKeys.orgEquipments(organization.id), params),
+          (s) => EquipmentApi.getByOrganization(organization.id, params, s),
+          { staleTimeMs: STALE_TIMES.ORG_EQUIPMENTS, forceRefresh, signal }
+        );
         if (signal?.aborted) return;
-        if (eqRes.success && eqRes.data) {
-          setEquipments(eqRes.data);
+        if (res.success && res.data) {
+          setEquipmentsPage(res.data);
           setEquipmentsError(null);
-          setLoadedSlices((prev) => ({ ...prev, equipments: true }));
+          if (
+            res.data.content.length === 0 &&
+            equipmentsPageIndex > 0 &&
+            res.data.totalPages > 0
+          ) {
+            setEquipmentsPageIndex(res.data.totalPages - 1);
+          }
         } else {
           setEquipmentsError(
-            eqRes.message || "Không thể tải danh sách thiết bị."
+            res.message || "Không thể tải danh sách thiết bị."
           );
-        }
-        if (catRes.success && catRes.data) {
-          setCategories(catRes.data);
         }
       } catch (err: unknown) {
         if (isAbortError(err) || signal?.aborted) return;
-        const msg =
-          err instanceof Error ? err.message : "Lỗi khi tải danh sách thiết bị.";
-        setEquipmentsError(msg);
+        setEquipmentsError(
+          err instanceof Error ? err.message : "Lỗi khi tải danh sách thiết bị."
+        );
       } finally {
         if (!signal?.aborted) setLoadingEquipments(false);
       }
     },
-    [organization.id]
+    [
+      organization.id,
+      selectedLabIdFilter,
+      equipmentCategoryFilter,
+      equipmentStatusFilter,
+      debouncedEquipmentSearch,
+      equipmentsPageIndex,
+      equipmentsPageSize,
+    ]
   );
 
   const fetchBorrows = useCallback(
     async (options?: { forceRefresh?: boolean; signal?: AbortSignal }) => {
       const { forceRefresh = false, signal } = options ?? {};
+      const params = {
+        status: borrowStatusFilter === "ALL" ? undefined : borrowStatusFilter,
+        mine_only: borrowScopeFilter === "MINE" ? true : undefined,
+        keyword: debouncedBorrowSearch.trim() || undefined,
+        page: borrowsPageIndex,
+        size: borrowsPageSize,
+      };
       setLoadingBorrows(true);
       try {
         const res = await fetchWithCache(
-          queryKeys.orgBorrows(organization.id),
+          buildCacheKey(queryKeys.orgBorrows(organization.id), params),
           (s) =>
-            EquipmentBorrowApi.getByOrganization(organization.id, undefined, s),
+            EquipmentBorrowApi.getByOrganization(organization.id, params, s),
           { staleTimeMs: STALE_TIMES.ORG_BORROWS, forceRefresh, signal }
         );
         if (signal?.aborted) return;
         if (res.success && res.data) {
-          setBorrows(res.data);
+          setBorrowsPage(res.data);
           setBorrowsError(null);
-          setLoadedSlices((prev) => ({ ...prev, borrows: true }));
+          if (
+            res.data.content.length === 0 &&
+            borrowsPageIndex > 0 &&
+            res.data.totalPages > 0
+          ) {
+            setBorrowsPageIndex(res.data.totalPages - 1);
+          }
         } else {
           setBorrowsError(res.message || "Không thể tải danh sách mượn/trả.");
         }
       } catch (err: unknown) {
         if (isAbortError(err) || signal?.aborted) return;
-        const msg =
+        setBorrowsError(
           err instanceof Error
             ? err.message
-            : "Lỗi khi tải danh sách mượn/trả.";
-        setBorrowsError(msg);
+            : "Lỗi khi tải danh sách mượn/trả."
+        );
       } finally {
         if (!signal?.aborted) setLoadingBorrows(false);
       }
     },
-    [organization.id]
+    [
+      organization.id,
+      borrowStatusFilter,
+      borrowScopeFilter,
+      debouncedBorrowSearch,
+      borrowsPageIndex,
+      borrowsPageSize,
+    ]
   );
 
   const fetchBookings = useCallback(
     async (options?: { forceRefresh?: boolean; signal?: AbortSignal }) => {
       const { forceRefresh = false, signal } = options ?? {};
+      const params = {
+        status: bookingStatusFilter === "ALL" ? undefined : bookingStatusFilter,
+        mine_only: bookingScopeFilter === "MINE" ? true : undefined,
+        keyword: debouncedBookingSearch.trim() || undefined,
+        page: bookingsPageIndex,
+        size: bookingsPageSize,
+      };
       setLoadingBookings(true);
       try {
         const res = await fetchWithCache(
-          queryKeys.orgBookings(organization.id),
+          buildCacheKey(queryKeys.orgBookings(organization.id), params),
           (s) =>
-            LaboratoryBookingApi.getByOrganization(organization.id, undefined, s),
+            LaboratoryBookingApi.getByOrganization(organization.id, params, s),
           { staleTimeMs: STALE_TIMES.ORG_BOOKINGS, forceRefresh, signal }
         );
         if (signal?.aborted) return;
         if (res.success && res.data) {
-          setBookings(res.data);
+          setBookingsPage(res.data);
           setBookingsError(null);
-          setLoadedSlices((prev) => ({ ...prev, bookings: true }));
+          if (
+            res.data.content.length === 0 &&
+            bookingsPageIndex > 0 &&
+            res.data.totalPages > 0
+          ) {
+            setBookingsPageIndex(res.data.totalPages - 1);
+          }
         } else {
-          setBookingsError(res.message || "Không thể tải danh sách mượn phòng.");
+          setBookingsError(
+            res.message || "Không thể tải danh sách mượn phòng."
+          );
         }
       } catch (err: unknown) {
         if (isAbortError(err) || signal?.aborted) return;
-        const msg =
+        setBookingsError(
           err instanceof Error
             ? err.message
-            : "Lỗi khi tải danh sách mượn phòng.";
-        setBookingsError(msg);
+            : "Lỗi khi tải danh sách mượn phòng."
+        );
       } finally {
         if (!signal?.aborted) setLoadingBookings(false);
       }
     },
-    [organization.id]
+    [
+      organization.id,
+      bookingStatusFilter,
+      bookingScopeFilter,
+      debouncedBookingSearch,
+      bookingsPageIndex,
+      bookingsPageSize,
+    ]
   );
 
   const fetchOrgRequests = useCallback(
     async (options?: { forceRefresh?: boolean; signal?: AbortSignal }) => {
       if (!canManage) return;
       const { forceRefresh = false, signal } = options ?? {};
+      const params = {
+        status: requestStatusFilter === "ALL" ? undefined : requestStatusFilter,
+        page: requestsPageIndex,
+        size: requestsPageSize,
+      };
       setLoadingRequests(true);
       try {
         const res = await fetchWithCache(
-          queryKeys.orgRequests(organization.id),
+          buildCacheKey(queryKeys.orgRequests(organization.id), params),
           (s) =>
             OrganizationJoinRequestApi.getByOrganization(
               organization.id,
-              undefined,
+              params,
               s
             ),
           { staleTimeMs: STALE_TIMES.ORG_REQUESTS, forceRefresh, signal }
         );
         if (signal?.aborted) return;
         if (res.success && res.data) {
-          const mapped = res.data.map((r) => ({
-            id: r.id,
-            organization_id: r.organization_id,
-            creator_user_id: r.creator_user_id,
-            status: r.status,
-            message: r.message,
-            created_at: r.created_at,
-            creator_user_name:
-              r.creator_display_name ||
-              r.creator_username ||
-              `Người dùng #${r.creator_user_id}`,
-            creator_user_email: r.creator_email || "Chưa có email",
-            actor_user_id: r.actor_user_id,
-            actor_username: r.actor_username,
-            actor_display_name: r.actor_display_name,
-            acted_at: r.acted_at,
-            reject_reason: r.reject_reason,
-          }));
-          setOrgRequests(mapped);
-          setLoadedSlices((prev) => ({ ...prev, requests: true }));
+          const mapped: OrganizationJoinRequestEntity[] = res.data.content.map(
+            (r) => ({
+              id: r.id,
+              organization_id: r.organization_id,
+              creator_user_id: r.creator_user_id,
+              status: r.status,
+              message: r.message,
+              created_at: r.created_at,
+              creator_user_name:
+                r.creator_display_name ||
+                r.creator_username ||
+                `Người dùng #${r.creator_user_id}`,
+              creator_user_email: r.creator_email || "Chưa có email",
+              actor_user_id: r.actor_user_id,
+              actor_username: r.actor_username,
+              actor_display_name: r.actor_display_name,
+              acted_at: r.acted_at,
+              reject_reason: r.reject_reason,
+            })
+          );
+          setRequestsPage({
+            ...res.data,
+            content: mapped,
+          });
+          if (
+            mapped.length === 0 &&
+            requestsPageIndex > 0 &&
+            res.data.totalPages > 0
+          ) {
+            setRequestsPageIndex(res.data.totalPages - 1);
+          }
         }
       } catch {
         // Ignore
@@ -420,71 +665,103 @@ export function OrganizationDetailView({
         if (!signal?.aborted) setLoadingRequests(false);
       }
     },
-    [organization.id, canManage]
+    [
+      organization.id,
+      canManage,
+      requestStatusFilter,
+      requestsPageIndex,
+      requestsPageSize,
+    ]
   );
 
   const fetchOrgInvites = useCallback(
     async (options?: { forceRefresh?: boolean; signal?: AbortSignal }) => {
       if (!canManage) return;
       const { forceRefresh = false, signal } = options ?? {};
+      const params = {
+        status: inviteStatusFilter === "ALL" ? undefined : inviteStatusFilter,
+        page: invitesPageIndex,
+        size: invitesPageSize,
+      };
       setLoadingInvites(true);
       try {
         const res = await fetchWithCache(
-          queryKeys.orgInvites(organization.id),
+          buildCacheKey(queryKeys.orgInvites(organization.id), params),
           (s) =>
-            OrganizationInviteApi.getByOrganization(
-              organization.id,
-              undefined,
-              s
-            ),
+            OrganizationInviteApi.getByOrganization(organization.id, params, s),
           { staleTimeMs: STALE_TIMES.ORG_INVITES, forceRefresh, signal }
         );
         if (signal?.aborted) return;
         if (res.success && res.data) {
-          setOrgInvites(res.data);
+          setInvitesPage(res.data);
           setInvitesError(null);
-          setLoadedSlices((prev) => ({ ...prev, invites: true }));
+          if (
+            res.data.content.length === 0 &&
+            invitesPageIndex > 0 &&
+            res.data.totalPages > 0
+          ) {
+            setInvitesPageIndex(res.data.totalPages - 1);
+          }
         } else {
           setInvitesError(res.message || "Không thể tải danh sách lời mời.");
         }
       } catch (err: unknown) {
         if (isAbortError(err) || signal?.aborted) return;
-        const msg =
+        setInvitesError(
           err instanceof Error
             ? err.message
-            : "Không thể tải danh sách lời mời.";
-        setInvitesError(msg);
+            : "Không thể tải danh sách lời mời."
+        );
       } finally {
         if (!signal?.aborted) setLoadingInvites(false);
       }
     },
-    [organization.id, canManage]
+    [
+      organization.id,
+      canManage,
+      inviteStatusFilter,
+      invitesPageIndex,
+      invitesPageSize,
+    ]
   );
 
-  // Reset per-org loaded state and fetch lightweight organization summary on org switch
+  // Reset per-org state and load summary on org change
   useEffect(() => {
     const controller = new AbortController();
     Promise.resolve().then(() => {
       if (controller.signal.aborted) return;
-      setLoadedOrgId(organization.id);
-      setLoadedSlices({});
       setSummary(null);
-      setMembers([]);
-      setLabs([]);
-      setEquipments([]);
-      setCategories([]);
-      setBorrows([]);
-      setBookings([]);
-      setOrgRequests([]);
-      setOrgInvites([]);
+      setLabOptions([]);
+      setCategoryOptions([]);
+      setMembersPage(createEmptyPage(membersPageSize));
+      setLabsPage(createEmptyPage(labsPageSize));
+      setEquipmentsPage(createEmptyPage(equipmentsPageSize));
+      setBorrowsPage(createEmptyPage(borrowsPageSize));
+      setBookingsPage(createEmptyPage(bookingsPageSize));
+      setRequestsPage(createEmptyPage(requestsPageSize));
+      setInvitesPage(createEmptyPage(invitesPageSize));
+      setMembersPageIndex(0);
+      setLabsPageIndex(0);
+      setEquipmentsPageIndex(0);
+      setBorrowsPageIndex(0);
+      setBookingsPageIndex(0);
+      setRequestsPageIndex(0);
+      setInvitesPageIndex(0);
+      const preferredScope: "ALL" | "MINE" =
+        getSystemSettings().defaultWorkflowScope === "MINE"
+          ? "MINE"
+          : canManageAnyLabOrOrg
+          ? "ALL"
+          : "MINE";
+      setBorrowScopeFilter(preferredScope);
+      setBookingScopeFilter(preferredScope);
       void fetchSummary({ signal: controller.signal });
     });
-    return () => {
-      controller.abort();
-    };
-  }, [organization.id, fetchSummary]);
+    return () => controller.abort();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [organization.id, canManageAnyLabOrOrg, fetchSummary]);
 
-  // Lazy-load only the data required for the active tab (with AbortController)
+  // Lazy-load active tab slice
   useEffect(() => {
     const controller = new AbortController();
     const signal = controller.signal;
@@ -492,13 +769,13 @@ export function OrganizationDetailView({
       if (signal.aborted) return;
       if (activeTab === "labs") {
         void fetchLabs({ signal });
-        void fetchMembers({ signal });
       } else if (activeTab === "bookings") {
         void fetchBookings({ signal });
-        void fetchLabs({ signal });
+        void fetchLabOptions({ signal });
       } else if (activeTab === "equipments") {
-        void fetchEquipmentsAndCategories({ signal });
-        void fetchLabs({ signal });
+        void fetchEquipments({ signal });
+        void fetchLabOptions({ signal });
+        void fetchCategoryOptions({ signal });
       } else if (activeTab === "borrows") {
         void fetchBorrows({ signal });
       } else if (activeTab === "members") {
@@ -509,21 +786,22 @@ export function OrganizationDetailView({
         void fetchOrgInvites({ signal });
       }
     });
-    return () => {
-      controller.abort();
-    };
+    return () => controller.abort();
   }, [
-    organization.id,
     activeTab,
     canManage,
     fetchBookings,
     fetchBorrows,
-    fetchEquipmentsAndCategories,
+    fetchCategoryOptions,
+    fetchEquipments,
+    fetchLabOptions,
     fetchLabs,
     fetchMembers,
     fetchOrgInvites,
     fetchOrgRequests,
   ]);
+
+  // -------- Actions --------
 
   const handleSendInvite = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -547,6 +825,7 @@ export function OrganizationDetailView({
           trimmed;
         onShowToast(`Đã gửi lời mời tham gia tới "${receiverLabel}"!`);
         setInviteIdentifier("");
+        setInvitesPageIndex(0);
         invalidateQueryKeys([
           queryKeys.orgInvites(organization.id),
           queryKeys.orgSummary(organization.id),
@@ -559,19 +838,23 @@ export function OrganizationDetailView({
         setInviteError(res.message || "Gửi lời mời thất bại.");
       }
     } catch (err: unknown) {
-      const msg = err instanceof Error ? err.message : "Gửi lời mời thất bại.";
-      setInviteError(msg);
+      setInviteError(
+        err instanceof Error ? err.message : "Gửi lời mời thất bại."
+      );
     } finally {
       setInviteLoading(false);
     }
   };
 
-  const handleCancelInvite = async (inviteId: number, receiverName: string) => {
+  const handleConfirmCancelInvite = async () => {
+    if (!inviteToCancel) return;
+    const { id: inviteId, receiverName } = inviteToCancel;
     setCancellingInviteId(inviteId);
     try {
       const res = await OrganizationInviteApi.cancel(inviteId);
       if (res.success) {
         onShowToast(`Đã hủy lời mời gửi tới "${receiverName}".`, "info");
+        setInviteToCancel(null);
         invalidateQueryKeys([
           queryKeys.orgInvites(organization.id),
           queryKeys.orgSummary(organization.id),
@@ -584,8 +867,10 @@ export function OrganizationDetailView({
         onShowToast(res.message || "Hủy lời mời thất bại.", "error");
       }
     } catch (err: unknown) {
-      const msg = err instanceof Error ? err.message : "Hủy lời mời thất bại.";
-      onShowToast(msg, "error");
+      onShowToast(
+        err instanceof Error ? err.message : "Hủy lời mời thất bại.",
+        "error"
+      );
     } finally {
       setCancellingInviteId(null);
     }
@@ -610,10 +895,10 @@ export function OrganizationDetailView({
           queryKeys.orgMembers(organization.id),
           queryKeys.orgSummary(organization.id),
           queryKeys.joinedOrgs(),
+          queryKeys.personalSummary(),
         ]);
         await Promise.all([
           fetchOrgRequests({ forceRefresh: true }),
-          fetchMembers({ forceRefresh: true }),
           fetchSummary({ forceRefresh: true }),
         ]);
         onRefreshOrg?.();
@@ -621,15 +906,17 @@ export function OrganizationDetailView({
         onShowToast(res.message || "Phê duyệt thất bại.", "error");
       }
     } catch (err: unknown) {
-      const msg = err instanceof Error ? err.message : "Phê duyệt thất bại.";
-      onShowToast(msg, "error");
+      onShowToast(
+        err instanceof Error ? err.message : "Phê duyệt thất bại.",
+        "error"
+      );
     }
   };
 
   const handleRejectOrgRequest = async (
     requestId: number,
-    reason = "Từ chối yêu cầu gia nhập"
-  ) => {
+    reason: string
+  ): Promise<boolean> => {
     try {
       const res = await OrganizationJoinRequestApi.reject(requestId, reason);
       if (res.success) {
@@ -638,18 +925,24 @@ export function OrganizationDetailView({
           queryKeys.orgRequests(organization.id),
           queryKeys.orgSummary(organization.id),
           queryKeys.joinedOrgs(),
+          queryKeys.personalSummary(),
         ]);
         await Promise.all([
           fetchOrgRequests({ forceRefresh: true }),
           fetchSummary({ forceRefresh: true }),
         ]);
         onRefreshOrg?.();
+        return true;
       } else {
         onShowToast(res.message || "Từ chối thất bại.", "error");
+        return false;
       }
     } catch (err: unknown) {
-      const msg = err instanceof Error ? err.message : "Từ chối thất bại.";
-      onShowToast(msg, "error");
+      onShowToast(
+        err instanceof Error ? err.message : "Từ chối thất bại.",
+        "error"
+      );
+      return false;
     }
   };
 
@@ -670,12 +963,13 @@ export function OrganizationDetailView({
         invalidateQueryKeys([
           queryKeys.orgMembers(organization.id),
           queryKeys.orgLabs(organization.id),
+          queryKeys.orgLabOptions(organization.id),
           queryKeys.orgSummary(organization.id),
           queryKeys.joinedOrgs(),
+          queryKeys.personalSummary(),
         ]);
         await Promise.all([
           fetchMembers({ forceRefresh: true }),
-          fetchLabs({ forceRefresh: true }),
           fetchSummary({ forceRefresh: true }),
         ]);
         onRefreshOrg?.();
@@ -683,9 +977,10 @@ export function OrganizationDetailView({
         onShowToast(res.message || "Xóa thành viên thất bại.", "error");
       }
     } catch (err: unknown) {
-      const msg =
-        err instanceof Error ? err.message : "Xóa thành viên thất bại.";
-      onShowToast(msg, "error");
+      onShowToast(
+        err instanceof Error ? err.message : "Xóa thành viên thất bại.",
+        "error"
+      );
     } finally {
       setDeletingUserId(null);
     }
@@ -708,6 +1003,7 @@ export function OrganizationDetailView({
           queryKeys.orgMembers(organization.id),
           queryKeys.orgSummary(organization.id),
           queryKeys.joinedOrgs(),
+          queryKeys.personalSummary(),
         ]);
         await Promise.all([
           fetchMembers({ forceRefresh: true }),
@@ -718,113 +1014,27 @@ export function OrganizationDetailView({
         onShowToast(res.message || "Chuyển quyền sở hữu thất bại.", "error");
       }
     } catch (err: unknown) {
-      const msg =
-        err instanceof Error ? err.message : "Chuyển quyền sở hữu thất bại.";
-      onShowToast(msg, "error");
+      onShowToast(
+        err instanceof Error ? err.message : "Chuyển quyền sở hữu thất bại.",
+        "error"
+      );
     } finally {
       setTransferLoading(false);
     }
   };
 
-  const filteredMembers = useMemo(() => {
-    return members.filter((m) => {
-      if (roleFilter !== "ALL" && m.role !== roleFilter) return false;
-
-      if (searchQuery.trim()) {
-        const q = searchQuery.toLowerCase().trim();
-        const matchName = (m.display_name || "").toLowerCase().includes(q);
-        const matchUser = (m.username || "").toLowerCase().includes(q);
-        const matchEmail = (m.email || "").toLowerCase().includes(q);
-        return matchName || matchUser || matchEmail;
-      }
-      return true;
-    });
-  }, [members, roleFilter, searchQuery]);
-
-  const stats = useMemo(() => {
-    const total = members.length;
-    const managers = members.filter(
-      (m) =>
-        m.role === "OWNER" ||
-        m.role === "ORGANIZATION_MANAGER" ||
-        m.role === "LABORATORY_MANAGER"
-    ).length;
-    const regular = members.filter((m) => m.role === "MEMBER").length;
-    return { total, managers, regular };
-  }, [members]);
-
-  const pendingRequestsCount = useMemo(
-    () => orgRequests.filter((r) => r.status === "PENDING").length,
-    [orgRequests]
-  );
-
-  const pendingInvitesCount = useMemo(
-    () => orgInvites.filter((inv) => inv.status === "PENDING").length,
-    [orgInvites]
-  );
-
-  const pendingBookingsCount = useMemo(
-    () =>
-      bookings.filter(
-        (b) =>
-          b.status === "PENDING" ||
-          b.status === "APPROVED" ||
-          b.status === "IN_USE"
-      ).length,
-    [bookings]
-  );
-
-  const pendingBorrowsCount = useMemo(
-    () =>
-      borrows.filter(
-        (b) =>
-          b.status === "PENDING" ||
-          b.status === "APPROVED" ||
-          b.status === "HANDED_OVER" ||
-          b.status === "OVERDUE"
-      ).length,
-    [borrows]
-  );
-
-  const isSameOrgLoaded = loadedOrgId === organization.id;
+  // Summary counts (authoritative server totals)
   const effectiveMembersCount =
-    isSameOrgLoaded && loadedSlices.members
-      ? members.length
-      : summary?.members_count ?? organization.members_count ?? 0;
-  const effectiveManagersCount =
-    isSameOrgLoaded && loadedSlices.members
-      ? stats.managers
-      : summary?.managers_count ?? 0;
-  const effectiveRegularCount =
-    isSameOrgLoaded && loadedSlices.members
-      ? stats.regular
-      : summary?.regular_members_count ?? 0;
-  const effectiveLabsCount =
-    isSameOrgLoaded && loadedSlices.labs
-      ? labs.length
-      : summary?.labs_count ?? 0;
-  const effectiveEquipmentsCount =
-    isSameOrgLoaded && loadedSlices.equipments
-      ? equipments.length
-      : summary?.equipments_count ?? 0;
-  const effectivePendingBookingsCount =
-    isSameOrgLoaded && loadedSlices.bookings
-      ? pendingBookingsCount
-      : summary?.pending_bookings_count ?? 0;
-  const effectivePendingBorrowsCount =
-    isSameOrgLoaded && loadedSlices.borrows
-      ? pendingBorrowsCount
-      : summary?.pending_borrows_count ?? 0;
+    summary?.members_count ?? organization.members_count ?? 0;
+  const effectiveManagersCount = summary?.managers_count ?? 0;
+  const effectiveRegularCount = summary?.regular_members_count ?? 0;
+  const effectiveLabsCount = summary?.labs_count ?? 0;
+  const effectiveEquipmentsCount = summary?.equipments_count ?? 0;
+  const effectivePendingBookingsCount = summary?.pending_bookings_count ?? 0;
+  const effectivePendingBorrowsCount = summary?.pending_borrows_count ?? 0;
   const effectivePendingRequestsCount =
-    isSameOrgLoaded && loadedSlices.requests
-      ? pendingRequestsCount
-      : summary?.pending_requests_count ??
-        organization.pending_requests_count ??
-        0;
-  const effectivePendingInvitesCount =
-    isSameOrgLoaded && loadedSlices.invites
-      ? pendingInvitesCount
-      : summary?.pending_invites_count ?? 0;
+    summary?.pending_requests_count ?? organization.pending_requests_count ?? 0;
+  const effectivePendingInvitesCount = summary?.pending_invites_count ?? 0;
 
   useEffect(() => {
     onOrgCountsChange?.({
@@ -846,11 +1056,6 @@ export function OrganizationDetailView({
     effectivePendingBookingsCount,
     effectivePendingBorrowsCount,
   ]);
-
-  const filteredOrgInvites = useMemo(() => {
-    if (inviteStatusFilter === "ALL") return orgInvites;
-    return orgInvites.filter((inv) => inv.status === inviteStatusFilter);
-  }, [orgInvites, inviteStatusFilter]);
 
   const mobileTabs: Array<{
     id: OrganizationDetailTab;
@@ -950,7 +1155,7 @@ export function OrganizationDetailView({
         </Button>
       </div>
 
-      {/* Compact Horizontal Nav for Tablet / Mobile (< lg), hidden on desktop where Contextual Sidebar handles navigation */}
+      {/* Compact Horizontal Nav for Tablet / Mobile (< lg) */}
       <div
         role="tablist"
         aria-label="Mục quản lý tổ chức"
@@ -1008,8 +1213,24 @@ export function OrganizationDetailView({
       {activeTab === "labs" && (
         <OrganizationLabsTab
           organizationId={organization.id}
-          labs={labs}
-          members={members}
+          labsPage={labsPage}
+          totalLabsCount={effectiveLabsCount}
+          searchQuery={labSearchQuery}
+          onSearchChange={(q) => {
+            setLabSearchQuery(q);
+            setLabsPageIndex(0);
+          }}
+          statusFilter={labStatusFilter}
+          onStatusFilterChange={(status) => {
+            setLabStatusFilter(status);
+            setLabsPageIndex(0);
+          }}
+          onPageChange={setLabsPageIndex}
+          onPageSizeChange={(size) => {
+            setLabsPageSize(size);
+            setLabsPageIndex(0);
+          }}
+          members={membersPage.content}
           loading={loadingLabs}
           error={labsError}
           canManageOrg={canManage}
@@ -1017,10 +1238,12 @@ export function OrganizationDetailView({
             invalidateWorkflow(organization.id);
             invalidateQueryKeys([
               queryKeys.orgLabs(organization.id),
+              queryKeys.orgLabOptions(organization.id),
               queryKeys.orgSummary(organization.id),
             ]);
             await Promise.all([
               fetchLabs({ forceRefresh: true }),
+              fetchLabOptions({ forceRefresh: true }),
               fetchSummary({ forceRefresh: true }),
             ]);
           }}
@@ -1029,6 +1252,7 @@ export function OrganizationDetailView({
               queryKeys.orgBookings(organization.id),
               queryKeys.orgSummary(organization.id),
               queryKeys.myBookings(),
+              queryKeys.personalSummary(),
             ]);
             await Promise.all([
               fetchBookings({ forceRefresh: true }),
@@ -1037,6 +1261,8 @@ export function OrganizationDetailView({
           }}
           onOpenEquipments={(labId) => {
             setSelectedLabIdFilter(labId);
+            setEquipmentCategoryFilter("ALL");
+            setEquipmentsPageIndex(0);
             handleTabClick("equipments");
           }}
           onShowToast={onShowToast}
@@ -1046,8 +1272,28 @@ export function OrganizationDetailView({
       {activeTab === "bookings" && (
         <OrgBookingsTab
           organizationId={organization.id}
-          labs={labs}
-          bookings={bookings}
+          labs={labOptions}
+          bookingsPage={bookingsPage}
+          scopeFilter={bookingScopeFilter}
+          onScopeFilterChange={(scope) => {
+            setBookingScopeFilter(scope);
+            setBookingsPageIndex(0);
+          }}
+          statusFilter={bookingStatusFilter}
+          onStatusFilterChange={(status) => {
+            setBookingStatusFilter(status);
+            setBookingsPageIndex(0);
+          }}
+          searchQuery={bookingSearchQuery}
+          onSearchChange={(q) => {
+            setBookingSearchQuery(q);
+            setBookingsPageIndex(0);
+          }}
+          onPageChange={setBookingsPageIndex}
+          onPageSizeChange={(size) => {
+            setBookingsPageSize(size);
+            setBookingsPageIndex(0);
+          }}
           loading={loadingBookings}
           error={bookingsError}
           currentUser={currentUser}
@@ -1058,6 +1304,7 @@ export function OrganizationDetailView({
               queryKeys.orgBookings(organization.id),
               queryKeys.orgSummary(organization.id),
               queryKeys.myBookings(),
+              queryKeys.personalSummary(),
             ]);
             await Promise.all([
               fetchBookings({ forceRefresh: true }),
@@ -1071,23 +1318,48 @@ export function OrganizationDetailView({
       {activeTab === "equipments" && (
         <OrgEquipmentsTab
           organizationId={organization.id}
-          labs={labs}
-          categories={categories}
-          equipments={equipments}
+          labs={labOptions}
+          categories={categoryOptions}
+          equipmentsPage={equipmentsPage}
+          searchQuery={equipmentSearchQuery}
+          onSearchChange={(q) => {
+            setEquipmentSearchQuery(q);
+            setEquipmentsPageIndex(0);
+          }}
+          categoryFilter={equipmentCategoryFilter}
+          onCategoryFilterChange={(cat) => {
+            setEquipmentCategoryFilter(cat);
+            setEquipmentsPageIndex(0);
+          }}
+          statusFilter={equipmentStatusFilter}
+          onStatusFilterChange={(status) => {
+            setEquipmentStatusFilter(status);
+            setEquipmentsPageIndex(0);
+          }}
+          onPageChange={setEquipmentsPageIndex}
+          onPageSizeChange={(size) => {
+            setEquipmentsPageSize(size);
+            setEquipmentsPageIndex(0);
+          }}
           loading={loadingEquipments}
           error={equipmentsError}
           currentUser={currentUser}
           selectedLabIdFilter={selectedLabIdFilter}
-          onLabIdFilterChange={setSelectedLabIdFilter}
+          onLabIdFilterChange={(labId) => {
+            setSelectedLabIdFilter(labId);
+            setEquipmentsPageIndex(0);
+          }}
           onRefresh={async () => {
             invalidateWorkflow(organization.id);
             invalidateQueryKeys([
               queryKeys.orgEquipments(organization.id),
               queryKeys.orgCategories(organization.id),
+              queryKeys.orgCategoryOptions(organization.id),
               queryKeys.orgSummary(organization.id),
             ]);
             await Promise.all([
-              fetchEquipmentsAndCategories({ forceRefresh: true }),
+              fetchEquipments({ forceRefresh: true }),
+              fetchCategoryOptions({ forceRefresh: true }),
               fetchSummary({ forceRefresh: true }),
             ]);
           }}
@@ -1096,12 +1368,14 @@ export function OrganizationDetailView({
               queryKeys.orgBorrows(organization.id),
               queryKeys.orgEquipments(organization.id),
               queryKeys.orgCategories(organization.id),
+              queryKeys.orgCategoryOptions(organization.id),
               queryKeys.orgSummary(organization.id),
               queryKeys.myBorrows(),
+              queryKeys.personalSummary(),
             ]);
             await Promise.all([
-              fetchBorrows({ forceRefresh: true }),
-              fetchEquipmentsAndCategories({ forceRefresh: true }),
+              fetchEquipments({ forceRefresh: true }),
+              fetchCategoryOptions({ forceRefresh: true }),
               fetchSummary({ forceRefresh: true }),
             ]);
           }}
@@ -1110,12 +1384,14 @@ export function OrganizationDetailView({
               queryKeys.orgBorrows(organization.id),
               queryKeys.orgEquipments(organization.id),
               queryKeys.orgCategories(organization.id),
+              queryKeys.orgCategoryOptions(organization.id),
               queryKeys.orgSummary(organization.id),
               queryKeys.myBorrows(),
+              queryKeys.personalSummary(),
             ]);
             await Promise.all([
-              fetchBorrows({ forceRefresh: true }),
-              fetchEquipmentsAndCategories({ forceRefresh: true }),
+              fetchEquipments({ forceRefresh: true }),
+              fetchCategoryOptions({ forceRefresh: true }),
               fetchSummary({ forceRefresh: true }),
             ]);
           }}
@@ -1126,7 +1402,27 @@ export function OrganizationDetailView({
       {activeTab === "borrows" && (
         <OrgBorrowsTab
           organizationId={organization.id}
-          borrows={borrows}
+          borrowsPage={borrowsPage}
+          scopeFilter={borrowScopeFilter}
+          onScopeFilterChange={(scope) => {
+            setBorrowScopeFilter(scope);
+            setBorrowsPageIndex(0);
+          }}
+          statusFilter={borrowStatusFilter}
+          onStatusFilterChange={(status) => {
+            setBorrowStatusFilter(status);
+            setBorrowsPageIndex(0);
+          }}
+          searchQuery={borrowSearchQuery}
+          onSearchChange={(q) => {
+            setBorrowSearchQuery(q);
+            setBorrowsPageIndex(0);
+          }}
+          onPageChange={setBorrowsPageIndex}
+          onPageSizeChange={(size) => {
+            setBorrowsPageSize(size);
+            setBorrowsPageIndex(0);
+          }}
           loading={loadingBorrows}
           error={borrowsError}
           currentUser={currentUser}
@@ -1136,13 +1432,12 @@ export function OrganizationDetailView({
             invalidateQueryKeys([
               queryKeys.orgBorrows(organization.id),
               queryKeys.orgEquipments(organization.id),
-              queryKeys.orgCategories(organization.id),
               queryKeys.orgSummary(organization.id),
               queryKeys.myBorrows(),
+              queryKeys.personalSummary(),
             ]);
             await Promise.all([
               fetchBorrows({ forceRefresh: true }),
-              fetchEquipmentsAndCategories({ forceRefresh: true }),
               fetchSummary({ forceRefresh: true }),
             ]);
           }}
@@ -1153,18 +1448,32 @@ export function OrganizationDetailView({
       {activeTab === "members" && (
         <OrgMembersTab
           organizationId={organization.id}
-          members={members}
-          filteredMembers={filteredMembers}
-          stats={stats}
-          loading={loading}
-          error={error}
+          membersPage={membersPage}
+          stats={{
+            total: effectiveMembersCount,
+            managers: effectiveManagersCount,
+            regular: effectiveRegularCount,
+          }}
+          loading={loadingMembers}
+          error={membersError}
           currentUser={currentUser}
           isOwner={isOwner}
           isOrgManager={isOrgManager}
-          searchQuery={searchQuery}
-          onSearchChange={setSearchQuery}
+          searchQuery={memberSearchQuery}
+          onSearchChange={(q) => {
+            setMemberSearchQuery(q);
+            setMembersPageIndex(0);
+          }}
           roleFilter={roleFilter}
-          onRoleFilterChange={setRoleFilter}
+          onRoleFilterChange={(role) => {
+            setRoleFilter(role);
+            setMembersPageIndex(0);
+          }}
+          onPageChange={setMembersPageIndex}
+          onPageSizeChange={(size) => {
+            setMembersPageSize(size);
+            setMembersPageIndex(0);
+          }}
           transferLoading={transferLoading}
           deletingUserId={deletingUserId}
           onRetry={() => {
@@ -1175,6 +1484,7 @@ export function OrganizationDetailView({
               queryKeys.orgMembers(organization.id),
               queryKeys.orgSummary(organization.id),
               queryKeys.joinedOrgs(),
+              queryKeys.personalSummary(),
             ]);
             await Promise.all([
               fetchMembers({ forceRefresh: true }),
@@ -1192,41 +1502,124 @@ export function OrganizationDetailView({
         />
       )}
 
-      {activeTab === "requests" && (
-        <OrgRequestsTab
-          organizationName={organization.name}
-          requests={orgRequests}
-          loading={loadingRequests}
-          onBackToOverview={() => handleTabClick("overview")}
-          onApprove={handleApproveOrgRequest}
-          onReject={handleRejectOrgRequest}
-        />
-      )}
+      {activeTab === "requests" &&
+        (canManage ? (
+          <OrgRequestsTab
+            organizationName={organization.name}
+            requestsPage={requestsPage}
+            pendingCount={effectivePendingRequestsCount}
+            statusFilter={requestStatusFilter}
+            onStatusFilterChange={(status) => {
+              setRequestStatusFilter(status);
+              setRequestsPageIndex(0);
+            }}
+            onPageChange={setRequestsPageIndex}
+            onPageSizeChange={(size) => {
+              setRequestsPageSize(size);
+              setRequestsPageIndex(0);
+            }}
+            loading={loadingRequests}
+            onBackToOverview={() => handleTabClick("overview")}
+            onApprove={handleApproveOrgRequest}
+            onReject={handleRejectOrgRequest}
+          />
+        ) : (
+          <RouteStatusView
+            layout="embedded"
+            kind="forbidden"
+            title="Không có quyền truy cập mục yêu cầu gia nhập"
+            description="Chỉ Chủ sở hữu hoặc Quản lý tổ chức mới có quyền xem và xét duyệt yêu cầu gia nhập."
+            path={`/laboratories/${organization.id}/requests`}
+            hint={
+              <>
+                <span>Vai trò hiện tại của bạn:</span>
+                <Badge tone="neutral">
+                  {getRoleLabel(organization.user_role)}
+                </Badge>
+              </>
+            }
+            actions={
+              <>
+                <Button
+                  variant="outlined"
+                  icon="dashboard"
+                  onClick={() => handleTabClick("overview")}
+                >
+                  Về tổng quan tổ chức
+                </Button>
+                <Button variant="filled" icon="home" onClick={onBack}>
+                  Tất cả tổ chức
+                </Button>
+              </>
+            }
+          />
+        ))}
 
-      {activeTab === "invites" && canManage && (
-        <OrgInvitesTab
-          orgInvites={orgInvites}
-          filteredOrgInvites={filteredOrgInvites}
-          loadingInvites={loadingInvites}
-          invitesError={invitesError}
-          inviteStatusFilter={inviteStatusFilter}
-          onStatusFilterChange={setInviteStatusFilter}
-          inviteIdentifier={inviteIdentifier}
-          onInviteIdentifierChange={(val) => {
-            setInviteIdentifier(val);
-            if (inviteError) setInviteError(null);
-          }}
-          inviteLoading={inviteLoading}
-          inviteError={inviteError}
-          cancellingInviteId={cancellingInviteId}
-          onSendInvite={handleSendInvite}
-          onCancelInvite={handleCancelInvite}
-          onRetry={() => {
-            void fetchOrgInvites({ forceRefresh: true });
-          }}
-          onBackToOverview={() => handleTabClick("overview")}
-        />
-      )}
+      {activeTab === "invites" &&
+        (canManage ? (
+          <OrgInvitesTab
+            invitesPage={invitesPage}
+            pendingCount={effectivePendingInvitesCount}
+            loadingInvites={loadingInvites}
+            invitesError={invitesError}
+            inviteStatusFilter={inviteStatusFilter}
+            onStatusFilterChange={(status) => {
+              setInviteStatusFilter(status);
+              setInvitesPageIndex(0);
+            }}
+            onPageChange={setInvitesPageIndex}
+            onPageSizeChange={(size) => {
+              setInvitesPageSize(size);
+              setInvitesPageIndex(0);
+            }}
+            inviteIdentifier={inviteIdentifier}
+            onInviteIdentifierChange={(val) => {
+              setInviteIdentifier(val);
+              if (inviteError) setInviteError(null);
+            }}
+            inviteLoading={inviteLoading}
+            inviteError={inviteError}
+            cancellingInviteId={cancellingInviteId}
+            onSendInvite={handleSendInvite}
+            onCancelInvite={(inviteId, receiverName) =>
+              setInviteToCancel({ id: inviteId, receiverName })
+            }
+            onRetry={() => {
+              void fetchOrgInvites({ forceRefresh: true });
+            }}
+            onBackToOverview={() => handleTabClick("overview")}
+          />
+        ) : (
+          <RouteStatusView
+            layout="embedded"
+            kind="forbidden"
+            title="Không có quyền truy cập mục lời mời"
+            description="Chỉ Chủ sở hữu hoặc Quản lý tổ chức mới có quyền xem và quản lý lời mời tham gia."
+            path={`/laboratories/${organization.id}/invites`}
+            hint={
+              <>
+                <span>Vai trò hiện tại của bạn:</span>
+                <Badge tone="neutral">
+                  {getRoleLabel(organization.user_role)}
+                </Badge>
+              </>
+            }
+            actions={
+              <>
+                <Button
+                  variant="outlined"
+                  icon="dashboard"
+                  onClick={() => handleTabClick("overview")}
+                >
+                  Về tổng quan tổ chức
+                </Button>
+                <Button variant="filled" icon="home" onClick={onBack}>
+                  Tất cả tổ chức
+                </Button>
+              </>
+            }
+          />
+        ))}
 
       {activeTab === "settings" && (
         <OrgSettingsTab
@@ -1255,12 +1648,13 @@ export function OrganizationDetailView({
           invalidateQueryKeys([
             queryKeys.orgMembers(organization.id),
             queryKeys.orgLabs(organization.id),
+            queryKeys.orgLabOptions(organization.id),
             queryKeys.orgSummary(organization.id),
             queryKeys.joinedOrgs(),
+            queryKeys.personalSummary(),
           ]);
           await Promise.all([
             fetchMembers({ forceRefresh: true }),
-            fetchLabs({ forceRefresh: true }),
             fetchSummary({ forceRefresh: true }),
           ]);
           onRefreshOrg?.();
@@ -1281,6 +1675,22 @@ export function OrganizationDetailView({
         tone="danger"
         loading={
           memberToRemove !== null && deletingUserId === memberToRemove.user_id
+        }
+      />
+
+      {/* Confirm Cancel Invite */}
+      <ConfirmDialog
+        isOpen={Boolean(inviteToCancel)}
+        onClose={() => setInviteToCancel(null)}
+        onConfirm={handleConfirmCancelInvite}
+        title="Xác nhận hủy lời mời"
+        description={`Bạn có chắc chắn muốn hủy lời mời tham gia tổ chức gửi tới "${
+          inviteToCancel?.receiverName || ""
+        }"?\nNgười nhận sẽ không thể chấp nhận lời mời này nữa.`}
+        confirmLabel="Hủy lời mời"
+        tone="danger"
+        loading={
+          inviteToCancel !== null && cancellingInviteId === inviteToCancel.id
         }
       />
 

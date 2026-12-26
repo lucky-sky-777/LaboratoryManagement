@@ -802,6 +802,30 @@ select cron.schedule(
 );
 ```
 
+### 3.19. Bảng user\_settings
+
+Lưu tùy chọn cài đặt hệ thống và danh sách tổ chức đã ghim của từng người dùng để đồng bộ xuyên suốt giữa nhiều thiết bị khi đăng nhập cùng tài khoản.
+
+| Cột | Kiểu dữ liệu | Mô tả |
+| --- | --- | --- |
+| user\_id | bigint | Khóa chính, đồng thời là khóa ngoại tham chiếu `users.id` (xóa theo cascade) |
+| theme\_mode | text | Chủ đề giao diện \[`light`, `dark`, `system`\], mặc định `system` |
+| settings | jsonb | Đối tượng JSON chứa các tùy chọn đã chuẩn hóa theo allow-list, mặc định `{}` |
+| pinned\_org\_ids | jsonb | Mảng JSON chứa tối đa 100 ID tổ chức đã ghim (không trùng lặp, số nguyên dương), mặc định `[]` |
+| version | integer | Bộ đếm phiên bản tăng dần sau mỗi lần cập nhật (`>= 1`), mặc định `1` |
+| updated\_at | timestamptz | Thời điểm cập nhật gần nhất |
+
+```sql
+create table if not exists public."user_settings" (
+  "user_id" bigint not null primary key references public."users"("id") on delete cascade,
+  "theme_mode" text not null default 'system' check ("theme_mode" in ('light', 'dark', 'system')),
+  "settings" jsonb not null default '{}'::jsonb,
+  "pinned_org_ids" jsonb not null default '[]'::jsonb,
+  "version" integer not null default 1 check ("version" >= 1),
+  "updated_at" timestamptz not null default now()
+);
+```
+
 ## 4. Mô tả chức năng
 
 Mô tả ngắn gọn từng chức năng của hệ thống, gồm các ràng buộc, trạng thái và quy trình xử lý.
@@ -812,8 +836,10 @@ Thêm, sửa, xóa tổ chức và quản lý thành viên trong tổ chức.
 
 - **Thêm:** nhập tên, mô tả và chế độ truy cập PUBLIC hoặc PRIVATE (mặc định PRIVATE). Mã tổ chức (duy nhất, tối đa 10 ký tự) được hệ thống tự động tạo. Người tạo trở thành Owner.
 - **Xem danh sách & tổng quan:**
-  - Danh sách tổ chức đã tham gia (`GET /api/organizations/joined`) trả kèm thông tin tóm tắt tổ chức (`organization_description`, `organization_privacy`, `organization_created_at`, thông tin người tạo, `member_count`, `pending_join_request_count`) để giảm số lượng yêu cầu truy vấn từ giao diện.
-  - Endpoint tổng quan tổ chức (`GET /api/organizations/{id}/summary`) cung cấp các bộ đếm tổng hợp (`members_count`, `managers_count`, `regular_members_count`, `labs_count`, `equipments_count`, `pending_bookings_count`, `pending_borrows_count`, `pending_requests_count`, `pending_invites_count`) theo đúng phạm vi vai trò của thành viên đang truy cập.
+  - Danh sách tổ chức đã tham gia (`GET /api/organizations/joined`) hỗ trợ phân trang phía server (`page`, `size`, mặc định `0`/`10`, tối đa `100`), tìm kiếm (`keyword`), lọc (`role_group`: `all`/`managed`/`joined`; `privacy`: `PUBLIC`/`PRIVATE`) và sắp xếp (`sort_by`: `name`/`members`/`joined_at`), trả kèm thông tin tóm tắt tổ chức (`organization_description`, `organization_privacy`, `organization_created_at`, thông tin người tạo, `member_count`, `pending_join_request_count`) để giảm số lượng yêu cầu truy vấn từ giao diện.
+  - Endpoint tổng quan không gian làm việc cá nhân (`GET /api/organizations/my-summary`) trả các bộ đếm tổng hợp trên toàn hệ thống của người dùng hiện tại (`joined_orgs_count`, `managed_orgs_count`, `member_orgs_count`, `pending_join_requests_count`, `pending_invites_count`, `active_borrows_count`, `overdue_borrows_count`, `total_borrows_count`, `active_bookings_count`, `total_bookings_count`).
+  - Endpoint tổng quan tổ chức (`GET /api/organizations/{id}/summary`) cung cấp các bộ đếm tổng hợp (`members_count`, `managers_count`, `regular_members_count`, `labs_count`, `equipments_count`, `pending_bookings_count`, `pending_borrows_count`, `pending_requests_count`, `pending_invites_count`) cùng thông tin vai trò hiện tại (`my_role`, `my_joined_at`) theo đúng phạm vi của thành viên đang truy cập.
+  - **Quy chuẩn phân trang chung:** Mọi API trả danh sách có khả năng tăng trưởng dài (tổ chức đã tham gia, thành viên, yêu cầu gia nhập, lời mời, phòng thí nghiệm, người phụ trách phòng, danh mục thiết bị, thiết bị, phiếu mượn thiết bị, phiếu đặt phòng và lịch phòng, thông báo, nhật ký hoạt động) đều phân trang, lọc và tìm kiếm trực tiếp tại tầng CSDL/backend và trả về cấu trúc `PageResponseDto` (`content`, `totalElements`, `totalPages`, `size`, `number`, `first`, `last`, `empty`) bên trong `ResponseDTO.data`. Kích thước trang `size` được giới hạn trong khoảng `1..100` (mặc định `10`, riêng nhật ký hoạt động và lịch phòng mặc định `20`) và luôn có tiêu chí phụ `id DESC` để ổn định thứ tự giữa các trang. Với phiếu mượn thiết bị và đặt phòng, lọc `status` hoặc `statuses` áp dụng trạng thái hiệu lực theo thời gian thực UTC (`PENDING`/`APPROVED` quá `end_at` được coi là `EXPIRED`, `HANDED_OVER` quá `end_at` được coi là `OVERDUE`).
 - **Sửa:** Owner và Organization Manager cập nhật thông tin và chế độ truy cập của tổ chức.
 - **Xóa:** chỉ Owner được xóa tổ chức.
 
@@ -824,6 +850,7 @@ Người dùng gửi yêu cầu kèm lời nhắn để xin vào tổ chức (PE
 - Owner hoặc Organization Manager duyệt (APPROVED): người dùng trở thành MEMBER.
 - Hoặc từ chối kèm lý do (REJECTED).
 - Người gửi có thể hủy khi yêu cầu còn PENDING (CANCELLED).
+- Danh sách yêu cầu gia nhập hỗ trợ phân trang, lọc theo `status`: theo tổ chức (`GET /api/organizations/{orgId}/join-requests`), các yêu cầu do người dùng gửi (`GET /api/organizations/join-requests/my`), và hộp thư tổng hợp trên tất cả tổ chức người dùng quản lý với vai trò Owner/Organization Manager (`GET /api/organizations/join-requests/managed`).
 
 #### 4.1.2. Lời mời tham gia
 
@@ -831,6 +858,7 @@ Thành viên gửi lời mời tới người dùng khác (PENDING). Mỗi ngư�
 
 - Người nhận chấp nhận (APPROVED) hoặc từ chối (REJECTED).
 - Người gửi có thể thu hồi khi lời mời còn PENDING (CANCELLED).
+- Danh sách lời mời theo tổ chức (`GET /api/organizations/{orgId}/invites`) và lời mời người dùng nhận được (`GET /api/organizations/invites/my`) hỗ trợ phân trang và lọc theo `status`.
 
 #### 4.1.3. Quản lý thành viên
 
@@ -841,6 +869,7 @@ Quản lý danh sách thành viên và vai trò của họ trong tổ chức.
 - Owner và Organization Manager quản lý các thành viên còn lại, gồm đổi vai trò, phân công Laboratory Manager và xóa thành viên.
 - Khi thành viên bị hạ vai trò từ LABORATORY\_MANAGER xuống MEMBER hoặc bị xóa khỏi tổ chức, các phân công phụ trách phòng thí nghiệm (`laboratory_managers`) của người đó được gỡ bỏ tự động.
 - Thành viên có thể tự rời tổ chức.
+- Danh sách thành viên (`GET /api/organizations/{orgId}/members`) hỗ trợ phân trang, tìm kiếm (`keyword` theo tên hiển thị/username/email) và lọc theo `role`.
 
 ### 4.2. Quản lý phòng thí nghiệm
 
@@ -850,6 +879,7 @@ Thêm, sửa, xóa phòng thí nghiệm thuộc tổ chức và quản lý trạ
 - **Sửa:** Owner, Organization Manager và Laboratory Manager của phòng cập nhật thông tin và đổi trạng thái. Phòng INACTIVE tạm ngừng hoạt động và không nhận đăng ký sử dụng mới.
 - **Xóa:** Owner và Organization Manager chỉ xóa phòng khi không còn phiếu mở. Danh mục, thiết bị và các bản ghi liên quan của phòng cũng bị xóa theo.
 - **Phạm vi quản lý:** Laboratory Manager chỉ quản lý các phòng được phân công.
+- **Tra cứu phân trang:** Danh sách phòng thí nghiệm (`GET /api/organizations/{orgId}/laboratories`) hỗ trợ phân trang, lọc theo `status` và tìm kiếm `keyword` (tên, vị trí, mô tả); danh sách người phụ trách phòng (`GET /api/organizations/{orgId}/laboratories/{labId}/managers`) hỗ trợ phân trang.
 
 #### 4.2.1. Phân công Laboratory Manager
 
@@ -869,7 +899,7 @@ Thêm, sửa, xóa thiết bị thuộc phòng thí nghiệm và theo dõi số 
   - Với thiết bị `QUANTITY`: quản lý trạng thái theo **số lượng cụ thể** qua `maintenance_quantity` (đang bảo trì) và `broken_quantity` (hư hỏng), đảm bảo ràng buộc `borrowed_quantity + maintenance_quantity + broken_quantity <= quantity`. Số lượng còn dùng được là `usable_quantity = quantity - maintenance_quantity - broken_quantity`, và số lượng sẵn sàng cho mượn là `available_quantity = max(0, usable_quantity - borrowed_quantity)`. Trạng thái tổng thể `status` tự động suy ra để không khóa các đơn vị còn dùng được: `AVAILABLE` nếu `available_quantity > 0`, ngược lại `BORROWED` nếu `borrowed_quantity > 0`, ngược lại `MAINTENANCE` nếu `maintenance_quantity > 0`, ngược lại `BROKEN` nếu `broken_quantity > 0` (hoặc `AVAILABLE` nếu `quantity == 0`).
   - Mọi thay đổi trạng thái, phân bổ số lượng trạng thái và tổng số lượng đều được ghi vào lịch sử hoạt động.
 - **Xóa:** chỉ xóa khi không còn phiếu mở. Xóa thiết bị kéo theo các yêu cầu mượn và điều chuyển liên quan đến thiết bị đó.
-- **Tra cứu:** mọi thành viên xem được danh sách và chi tiết thiết bị của tổ chức, tìm kiếm và lọc theo phòng, danh mục, trạng thái; quét mã QR để mở nhanh thông tin thiết bị.
+- **Tra cứu:** mọi thành viên xem được danh sách và chi tiết thiết bị của tổ chức, phân trang, tìm kiếm (`keyword` theo tên, mô tả, mã QR, tên phòng) và lọc theo phòng (`lab_id`), danh mục (`category_id`), trạng thái (`status`, bao gồm các thiết bị `QUANTITY` có một phần `borrowed_quantity`/`maintenance_quantity`/`broken_quantity`); quét mã QR để mở nhanh thông tin thiết bị. Danh mục thiết bị (`GET /api/organizations/{orgId}/categories` và `GET /api/organizations/{orgId}/laboratories/{labId}/categories`) cũng hỗ trợ phân trang và tìm kiếm `keyword` (`lab_id` tùy chọn trên endpoint cấp tổ chức).
 - **Vị trí:** thiết bị thuộc một phòng tại một thời điểm; vị trí thay đổi khi điều chuyển sang phòng khác.
 
 #### 4.3.1. Hình thức theo dõi
@@ -912,6 +942,7 @@ Quản lý quy trình thành viên đăng ký mượn thiết bị và quản l�
 - **Quá hạn** Khi đến end_at, phiếu HANDED_OVER chuyển sang OVERDUE và vẫn giữ thiết bị cho đến khi trả.
 - **Hoàn trả (`HANDED_OVER | OVERDUE -> RETURNED`):** quản lý có thẩm quyền xác nhận hoàn trả, ghi nhận `returned_at` và cập nhật lại trạng thái thiết bị (không được chọn `BORROWED`): với `INDIVIDUAL` chuyển về `AVAILABLE`, `MAINTENANCE` hoặc `BROKEN`; với `QUANTITY` cho phép chỉ định số lượng cụ thể cần bảo trì (`maintenance_quantity`) và số lượng hư hỏng (`broken_quantity`) trong số thiết bị được trả (`maintenance_quantity + broken_quantity <= borrow.quantity`), cộng dồn vào `equipments.maintenance_quantity` / `equipments.broken_quantity` và đồng bộ lại trạng thái tổng thể để các đơn vị còn tốt vẫn `AVAILABLE`.
 - **Trạng thái kết thúc (`REJECTED`, `CANCELLED`, `RETURNED`, `EXPIRED`):** không cho phép chuyển sang bất kỳ trạng thái nào khác.
+- **Tra cứu phân trang:** `GET /api/borrows/my`, `GET /api/organizations/{orgId}/borrows` và `GET /api/organizations/{orgId}/borrows/my` đều hỗ trợ phân trang, tìm kiếm `keyword`, lọc `status` hoặc danh sách `statuses` (theo trạng thái hiệu lực UTC).
 
 ### 4.5. Quản lý đăng ký sử dụng phòng thí nghiệm
 
@@ -926,6 +957,7 @@ Quản lý quy trình thành viên đăng ký sử dụng phòng thí nghiệm t
 - **Trả phòng (`IN_USE -> COMPLETED`):** quản lý có thẩm quyền xác nhận hoàn tất sử dụng phòng và ghi nhận `finished_at`.
 - **Hết hạn** Phiếu PENDING và APPROVED chưa nhận chuyển sang EXPIRED khi đến end_at.
 - **Trạng thái kết thúc (`REJECTED`, `CANCELLED`, `COMPLETED`, `EXPIRED`):** không cho phép chuyển sang bất kỳ trạng thái nào khác.
+- **Tra cứu phân trang:** `GET /api/bookings/my`, `GET /api/organizations/{orgId}/bookings`, `GET /api/organizations/{orgId}/bookings/my` hỗ trợ phân trang, tìm kiếm `keyword`, lọc `status` hoặc `statuses` (theo trạng thái hiệu lực UTC); lịch phòng (`GET /api/organizations/{orgId}/laboratories/{labId}/bookings/schedule`) hỗ trợ phân trang (mặc định `size=20`, sắp xếp `startAt ASC`).
 
 #### Quy tắc chung cho cả hai quy trình
 
@@ -940,7 +972,7 @@ Quản lý quy trình thành viên đăng ký sử dụng phòng thí nghiệm t
 Thông báo cho người dùng về các sự kiện mượn/trả thiết bị, đăng ký phòng thí nghiệm và trạng thái quá hạn/hết hạn.
 
 - Phát sinh thông báo khi có yêu cầu mượn thiết bị hoặc đăng ký phòng mới (gửi tới các quản lý phụ trách phòng/tổ chức), khi yêu cầu được duyệt/từ chối/hủy bởi quản lý/bàn giao/hoàn trả/nhận phòng/trả phòng, và khi yêu cầu chuyển sang `OVERDUE` hoặc `EXPIRED` (gửi tới người tạo yêu cầu).
-- Người dùng xem danh sách thông báo, đếm số thông báo chưa đọc và đánh dấu đã đọc từng thông báo hoặc tất cả.
+- Người dùng xem danh sách thông báo có phân trang (`GET /api/notifications`, hỗ trợ `unread_only`, `page`, `size`), đếm số thông báo chưa đọc và đánh dấu đã đọc từng thông báo hoặc tất cả.
 
 ### 4.7. Lịch sử hoạt động
 
@@ -948,3 +980,20 @@ Ghi nhận nhật ký thay đổi trạng thái/số lượng thiết bị và c
 
 - Owner và Organization Manager xem toàn bộ lịch sử trong tổ chức.
 - Laboratory Manager xem lịch sử thuộc các phòng được phân công phụ trách.
+- Danh sách lịch sử (`GET /api/organizations/{orgId}/audit-logs`) hỗ trợ phân trang đầy đủ (`page`, `size` mặc định `20`, tối đa `100`) cùng các bộ lọc `lab_id`, `entity_type`, `entity_id` thay vì cắt cứng 50/100 bản ghi gần nhất.
+
+### 4.8. Cài đặt hệ thống
+
+Cung cấp màn hình `/settings` cho phép mỗi người dùng tùy chỉnh trải nghiệm sử dụng ứng dụng và **đồng bộ giữa nhiều thiết bị thông qua tài khoản** (`GET /api/users/me/settings`, `PUT /api/users/me/settings`, `DELETE /api/users/me/settings`). Dữ liệu được lưu song song tại `localStorage` (khóa `hikarilab_ui_settings`, `lg-theme`, `hikarilab_pinned_orgs`, `hikarilab_settings_owner_id`) để áp dụng tức thì trước khi render và tại bảng `user_settings` ở backend. Khi mất mạng, ứng dụng vẫn hoạt động với bản lưu cục bộ và tự động thử đồng bộ lại khi có kết nối. Mọi endpoint đều yêu cầu xác thực JWT, cô lập tuyệt đối theo `user_id` hiện tại và không ảnh hưởng tới quyền hạn RBAC nghiệp vụ.
+
+- **Giao diện & Trợ năng:** chủ đề màu (`light`, `dark`, `system`), màu nhấn đạt độ tương phản WCAG AA+ (`cobalt`, `teal`, `indigo`, `slate`, hoặc `custom` với bộ chọn màu thủ công `customAccentHex` chuẩn `#RRGGBB` — backend kiểm tra regex hợp lệ và frontend tự cân chỉnh độ sáng chữ/liên kết đạt tương phản `>= 4.5:1` theo chủ đề sáng/tối), cỡ chữ giao diện (`sm`, `md`, `lg`), mật độ bảng dữ liệu (`compact`, `default`, `comfy`), chế độ tăng độ tương phản cao, giảm hiệu ứng chuyển động, bố cục danh sách tổ chức mặc định (danh sách/lưới thẻ) và trạng thái mở sẵn thanh điều hướng trên máy tính.
+- **Điều hướng & Danh sách:** trang mở mặc định sau khi đăng nhập trực tiếp (`/`, `/borrows`, `/bookings`, `/requests`, `/invites`), số mục mặc định mỗi trang (`10`, `20`, `50`), thứ tự sắp xếp và bộ lọc vai trò tổ chức mặc định, phạm vi mặc định của phiếu mượn/đặt phòng trong tổ chức (`AUTO` theo vai trò hoặc `MINE` chỉ của tôi), bật/tắt huy hiệu yêu cầu chờ duyệt (áp dụng đồng nhất trên thanh điều hướng, dải cảnh báo và thẻ tổ chức), bật/tắt bộ đếm mục trên thanh điều hướng và phím tắt tìm kiếm nhanh `Ctrl/Cmd + K`.
+- **Định dạng ngày giờ:** chọn định dạng ngày (`dd/MM/yyyy`, `MM/dd/yyyy`, `yyyy-MM-dd`) và định dạng giờ (`24h`, `12h`) kèm xem trước trực tiếp; áp dụng thống nhất trên các bảng, thẻ, lời mời, hộp thông báo và lịch sử hoạt động.
+- **Mượn/Trả, Đặt phòng & Mã QR:** độ trễ thời điểm bắt đầu mặc định (`+15/+30/+60` phút), thời lượng đặt phòng mặc định (`1/2/4/8` giờ), thời lượng mượn thiết bị mặc định (`2/4/24/72/168` giờ), tùy chọn hỏi xác nhận trước khi hủy phiếu/yêu cầu của bản thân (mặc định bật), chế độ mở mặc định của trình quét QR (`camera`, `image`, `manual`), mức sửa lỗi khi tạo/in tem QR (`M`, `Q`, `H`), hiển thị mã UUID trên tem QR và phản hồi âm thanh/rung khi quét thành công.
+- **Thông báo & Đồng bộ dữ liệu:** thời lượng tự đóng thông báo nhanh toast (`3s`, `5s`, `8s` hoặc giữ lại), lọc mặc định thông báo chưa đọc, chu kỳ kiểm tra thông báo mới (`0/15/30/60/120` giây), chu kỳ tự làm mới dữ liệu danh sách (`0/30/60/120/300` giây), tạm dừng đồng bộ khi tab trình duyệt ẩn và thông báo màn hình trình duyệt (tùy chọn bật được đồng bộ theo tài khoản, còn quyền `Notification.permission` được cấp riêng trên từng thiết bị).
+- **Dữ liệu cục bộ, Bảo mật phiên & Môi trường:** xem thống kê và xóa bộ nhớ đệm truy vấn tạm thời (có hộp thoại xác nhận), quản lý danh sách tổ chức đã ghim (đồng bộ qua `pinned_org_ids`, bỏ ghim tất cả có hộp thoại xác nhận), xuất/nhập cấu hình JSON (có kiểm tra và chuẩn hóa giá trị hợp lệ trước khi áp dụng và đẩy lên tài khoản), khôi phục mặc định (có hộp thoại xác nhận, mặc định giữ nguyên tổ chức đã ghim), trạng thái đồng bộ tài khoản (phiên bản, lần đồng bộ gần nhất, nút đồng bộ ngay), xem trạng thái phiên đăng nhập hiện tại (phương thức xác thực, xác thực email, hạn Access Token) kèm nút làm mới phiên, lối tắt hồ sơ/đổi mật khẩu, đăng xuất (có hộp thoại xác nhận) và kiểm tra khả năng trình duyệt (Camera QR, Web Notifications, Web Audio, Clipboard, LocalStorage, nguồn kết nối API).
+- **Quy tắc đồng bộ & an toàn dữ liệu:**
+  - Backend kiểm tra chặt `theme_mode` (trả HTTP 400 nếu sai), lọc `settings` theo allow-list (bỏ qua khóa lạ hoặc sai kiểu/giá trị), loại trùng và giới hạn `pinned_org_ids` tối đa 100 phần tử dương.
+  - `PUT /api/users/me/settings` thực hiện upsert theo kiểu gộp khóa hợp lệ vào cấu hình hiện có và tăng `version` đơn điệu.
+  - Lần đăng nhập đầu tiên khi server chưa có bản ghi (`version = 0`): chỉ đẩy cài đặt cục bộ lên nếu trình duyệt đang thuộc cùng tài khoản (hoặc chưa gắn tài khoản trước đó) để tránh rò rỉ tùy chọn giữa hai người dùng khác nhau trên máy dùng chung.
+  - Hỗ trợ tìm kiếm nhanh cài đặt theo từ khóa và lọc theo nhóm danh mục; mọi thiết lập đều được áp dụng ngay lập tức.

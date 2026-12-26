@@ -1,5 +1,6 @@
 package com.thienbao.laboratorymanagement.backend.domain.org_invite.controller;
 
+import com.thienbao.laboratorymanagement.backend.common.dto.PageResponseDto;
 import com.thienbao.laboratorymanagement.backend.domain.auth.internal.dto.ResponseDTO;
 import com.thienbao.laboratorymanagement.backend.domain.auth.internal.service.AuthService;
 import com.thienbao.laboratorymanagement.backend.domain.org_invite.dto.CreateInviteRequestDto;
@@ -9,6 +10,9 @@ import com.thienbao.laboratorymanagement.backend.domain.org_invite.service.Organ
 import lombok.AccessLevel;
 import lombok.RequiredArgsConstructor;
 import lombok.experimental.FieldDefaults;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Sort;
+import org.springframework.data.web.PageableDefault;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -17,8 +21,6 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
-
-import java.util.List;
 
 @FieldDefaults(level = AccessLevel.PRIVATE, makeFinal = true)
 @RequiredArgsConstructor
@@ -50,18 +52,20 @@ public class OrganizationInviteController {
 	}
 
 	@GetMapping("/{orgId}/invites")
-	public ResponseDTO<List<OrganizationInviteResponseDto>> getOrganizationInvites(
+	public ResponseDTO<PageResponseDto<OrganizationInviteResponseDto>> getOrganizationInvites(
 			@PathVariable(name = "orgId") Long orgId,
-			@RequestParam(name = "status", required = false) OrganizationInvite.Status status
+			@RequestParam(name = "status", required = false) OrganizationInvite.Status status,
+			@PageableDefault(page = 0, size = 10, sort = "sentAt", direction = Sort.Direction.DESC) Pageable pageable
 	) {
 		Long currentUserId = getCurrentUserId();
-		List<OrganizationInviteResponseDto> invites = organizationInviteService.getOrganizationInvites(
+		PageResponseDto<OrganizationInviteResponseDto> invites = organizationInviteService.getOrganizationInvites(
 				orgId,
 				status,
-				currentUserId
+				currentUserId,
+				pageable
 		);
 
-		return ResponseDTO.<List<OrganizationInviteResponseDto>>builder()
+		return ResponseDTO.<PageResponseDto<OrganizationInviteResponseDto>>builder()
 				.success(true)
 				.message("Get organization invitations successful")
 				.data(invites)
@@ -69,13 +73,18 @@ public class OrganizationInviteController {
 	}
 
 	@GetMapping("/invites/my")
-	public ResponseDTO<List<OrganizationInviteResponseDto>> getMyInvites(
-			@RequestParam(name = "status", required = false) OrganizationInvite.Status status
+	public ResponseDTO<PageResponseDto<OrganizationInviteResponseDto>> getMyInvites(
+			@RequestParam(name = "status", required = false) OrganizationInvite.Status status,
+			@PageableDefault(page = 0, size = 10, sort = "sentAt", direction = Sort.Direction.DESC) Pageable pageable
 	) {
 		Long currentUserId = getCurrentUserId();
-		List<OrganizationInviteResponseDto> invites = organizationInviteService.getMyInvites(status, currentUserId);
+		PageResponseDto<OrganizationInviteResponseDto> invites = organizationInviteService.getMyInvites(
+				status,
+				currentUserId,
+				pageable
+		);
 
-		return ResponseDTO.<List<OrganizationInviteResponseDto>>builder()
+		return ResponseDTO.<PageResponseDto<OrganizationInviteResponseDto>>builder()
 				.success(true)
 				.message("Get my invitations successful")
 				.data(invites)

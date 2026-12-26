@@ -9,6 +9,7 @@ import type {
 import {
   Badge,
   Button,
+  ConfirmDialog,
   Icon,
   Modal,
   Select,
@@ -45,6 +46,7 @@ export function EditEquipmentModal({
   const [brokenQty, setBrokenQty] = useState<string>(
     String(equipment.broken_quantity ?? 0)
   );
+  const [confirmReduceOpen, setConfirmReduceOpen] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -71,6 +73,52 @@ export function EditEquipmentModal({
     !isIndividual &&
     equipment.borrowed_quantity + parsedMaintQty + parsedBrokenQty >
       parsedTotalQty;
+
+  const performUpdate = async () => {
+    const trimmedName = name.trim();
+    setLoading(true);
+    setError(null);
+    try {
+      const res = await EquipmentApi.update(
+        organizationId,
+        equipment.laboratory_id,
+        equipment.id,
+        isIndividual
+          ? {
+              name: trimmedName,
+              description: description.trim(),
+              category_id: categoryId ? Number(categoryId) : undefined,
+              clear_category: !categoryId,
+              quantity: 1,
+              status,
+            }
+          : {
+              name: trimmedName,
+              description: description.trim(),
+              category_id: categoryId ? Number(categoryId) : undefined,
+              clear_category: !categoryId,
+              quantity: parsedTotalQty,
+              maintenance_quantity: parsedMaintQty,
+              broken_quantity: parsedBrokenQty,
+            }
+      );
+      if (res.success && res.data) {
+        setConfirmReduceOpen(false);
+        await onSaved(`Đã cập nhật thiết bị "${res.data.name}"!`, res.data);
+        onClose();
+      } else {
+        setConfirmReduceOpen(false);
+        setError(res.message || "Cập nhật thiết bị thất bại.");
+      }
+    } catch (err: unknown) {
+      setConfirmReduceOpen(false);
+      setError(
+        err instanceof Error ? err.message : "Cập nhật thiết bị thất bại."
+      );
+    } finally {
+      setLoading(false);
+    }
+  };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -99,51 +147,30 @@ export function EditEquipmentModal({
       }
     }
 
-    setLoading(true);
-    setError(null);
-    try {
-      const res = await EquipmentApi.update(
-        organizationId,
-        equipment.laboratory_id,
-        equipment.id,
-        isIndividual
-          ? {
-              name: trimmedName,
-              description: description.trim(),
-              category_id: categoryId ? Number(categoryId) : undefined,
-              clear_category: !categoryId,
-              quantity: 1,
-              status,
-            }
-          : {
-              name: trimmedName,
-              description: description.trim(),
-              category_id: categoryId ? Number(categoryId) : undefined,
-              clear_category: !categoryId,
-              quantity: parsedTotalQty,
-              maintenance_quantity: parsedMaintQty,
-              broken_quantity: parsedBrokenQty,
-            }
-      );
-      if (res.success && res.data) {
-        await onSaved(`Đã cập nhật thiết bị "${res.data.name}"!`, res.data);
-        onClose();
-      } else {
-        setError(res.message || "Cập nhật thiết bị thất bại.");
-      }
-    } catch (err: unknown) {
-      setError(
-        err instanceof Error ? err.message : "Cập nhật thiết bị thất bại."
-      );
-    } finally {
-      setLoading(false);
+    const reducesUsable = isIndividual
+      ? equipment.status === "AVAILABLE" &&
+        (status === "MAINTENANCE" || status === "BROKEN")
+      : Math.max(0, parsedTotalQty - parsedMaintQty - parsedBrokenQty) <
+        Math.max(
+          0,
+          equipment.quantity -
+            (equipment.maintenance_quantity ?? 0) -
+            (equipment.broken_quantity ?? 0)
+        );
+
+    if (reducesUsable) {
+      setConfirmReduceOpen(true);
+      return;
     }
+
+    await performUpdate();
   };
 
   return (
+    <>
     <Modal
       isOpen={isOpen}
-      onClose={loading ? () => {} : onClose}
+      onClose={loading || confirmReduceOpen ? () => {} : onClose}
       title="Chỉnh sửa thiết bị"
       subtitle={`Cập nhật thông tin, số lượng và trạng thái của "${equipment.name}"`}
       icon="edit"
@@ -361,5 +388,17 @@ export function EditEquipmentModal({
         </p>
       </form>
     </Modal>
+
+    <ConfirmDialog
+      isOpen={confirmReduceOpen}
+      onClose={() => setConfirmReduceOpen(false)}
+      onConfirm={() => void performUpdate()}
+      title="Xác nhận giảm thiết bị khả dụng"
+      description="Khi chuyển sang Bảo trì/Hư hỏng hoặc giảm số lượng dùng được, hệ thống sẽ tự động hủy các phiếu mượn chưa nhận không còn đủ số lượng."
+      confirmLabel="Tiếp tục lưu"
+      tone="warning"
+      loading={loading}
+    />
+    </>
   );
 }

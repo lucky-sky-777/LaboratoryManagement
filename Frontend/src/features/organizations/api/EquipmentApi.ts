@@ -4,21 +4,23 @@ import type {
   CreateEquipmentRequest,
   EquipmentResponse,
   EquipmentStatus,
+  Page,
+  PageQueryParams,
   UpdateEquipmentRequest,
 } from "../types/OrganizationType";
 
 export class EquipmentApi {
   public static async getByOrganization(
     orgId: number,
-    filters?: {
+    filters?: PageQueryParams & {
       lab_id?: number;
       category_id?: number;
       status?: EquipmentStatus;
       keyword?: string;
     },
     signal?: AbortSignal
-  ): Promise<ResponseDTO<EquipmentResponse[]>> {
-    return HttpService.get<ResponseDTO<EquipmentResponse[]>>(
+  ): Promise<ResponseDTO<Page<EquipmentResponse>>> {
+    return HttpService.get<ResponseDTO<Page<EquipmentResponse>>>(
       `/api/organizations/${orgId}/equipments`,
       { params: filters, signal }
     );

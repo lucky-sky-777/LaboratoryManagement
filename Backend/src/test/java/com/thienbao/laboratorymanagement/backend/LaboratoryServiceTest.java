@@ -204,21 +204,26 @@ class LaboratoryServiceTest {
 				.build();
 
 		when(organizationUserService.isUserInOrganization(10L, 2L)).thenReturn(true);
-		when(laboratoryRepository.findAllByOrganizationIdOrderByCreatedAtDesc(10L))
-				.thenReturn(List.of(labActive, labInactive));
-		when(laboratoryRepository.findAllByOrganizationIdAndStatusOrderByCreatedAtDesc(10L, Laboratory.Status.INACTIVE))
-				.thenReturn(List.of(labInactive));
+		when(laboratoryRepository.findAll(
+				any(org.springframework.data.jpa.domain.Specification.class),
+				any(org.springframework.data.domain.Pageable.class)
+		)).thenReturn(new org.springframework.data.domain.PageImpl<>(List.of(labActive, labInactive)))
+				.thenReturn(new org.springframework.data.domain.PageImpl<>(List.of(labInactive)));
 
-		List<LaboratoryResponseDto> all = laboratoryService.getOrganizationLaboratories(10L, null, 2L);
-		assertEquals(2, all.size());
+		var pageable = org.springframework.data.domain.PageRequest.of(0, 10);
+		var all = laboratoryService.getOrganizationLaboratories(10L, null, null, 2L, pageable);
+		assertEquals(2, all.getContent().size());
+		assertEquals(2L, all.getTotalElements());
 
-		List<LaboratoryResponseDto> inactiveOnly = laboratoryService.getOrganizationLaboratories(
+		var inactiveOnly = laboratoryService.getOrganizationLaboratories(
 				10L,
 				Laboratory.Status.INACTIVE,
-				2L
+				"Inactive",
+				2L,
+				pageable
 		);
-		assertEquals(1, inactiveOnly.size());
-		assertEquals("Lab Inactive", inactiveOnly.get(0).getName());
+		assertEquals(1, inactiveOnly.getContent().size());
+		assertEquals("Lab Inactive", inactiveOnly.getContent().get(0).getName());
 	}
 
 	@Test
@@ -227,10 +232,19 @@ class LaboratoryServiceTest {
 
 		GlobalException ex = assertThrows(
 				GlobalException.class,
-				() -> laboratoryService.getOrganizationLaboratories(10L, null, 99L)
+				() -> laboratoryService.getOrganizationLaboratories(
+						10L,
+						null,
+						null,
+						99L,
+						org.springframework.data.domain.PageRequest.of(0, 10)
+				)
 		);
 		assertEquals(403, ex.getCode());
-		verify(laboratoryRepository, never()).findAllByOrganizationIdOrderByCreatedAtDesc(any());
+		verify(laboratoryRepository, never()).findAll(
+				any(org.springframework.data.jpa.domain.Specification.class),
+				any(org.springframework.data.domain.Pageable.class)
+		);
 	}
 
 	@Test

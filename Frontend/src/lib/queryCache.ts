@@ -27,15 +27,19 @@ export const STALE_TIMES = {
 
 export const queryKeys = {
   joinedOrgs: () => "orgs:joined",
+  personalSummary: () => "orgs:my-summary",
   myInvites: () => "invites:my",
   myJoinRequests: () => "join-requests:my",
+  managedJoinRequests: () => "join-requests:managed",
   myBorrows: () => "borrows:my",
   myBookings: () => "bookings:my",
   orgDetail: (orgId: number) => `org:${orgId}:detail`,
   orgSummary: (orgId: number) => `org:${orgId}:summary`,
   orgMembers: (orgId: number) => `org:${orgId}:members`,
   orgLabs: (orgId: number) => `org:${orgId}:labs`,
+  orgLabOptions: (orgId: number) => `org:${orgId}:lab-options`,
   orgCategories: (orgId: number) => `org:${orgId}:categories`,
+  orgCategoryOptions: (orgId: number) => `org:${orgId}:category-options`,
   orgEquipments: (orgId: number) => `org:${orgId}:equipments`,
   orgBorrows: (orgId: number) => `org:${orgId}:borrows`,
   orgBookings: (orgId: number) => `org:${orgId}:bookings`,
@@ -43,6 +47,20 @@ export const queryKeys = {
   orgInvites: (orgId: number) => `org:${orgId}:invites`,
   orgPrefix: (orgId: number) => `org:${orgId}:`,
 } as const;
+
+export function buildCacheKey(
+  base: string,
+  params?: Record<string, string | number | boolean | null | undefined | string[]>
+): string {
+  if (!params) return base;
+  const entries = Object.entries(params)
+    .filter(([, value]) => value !== undefined && value !== null && value !== "")
+    .sort(([a], [b]) => a.localeCompare(b))
+    .map(([key, value]) =>
+      Array.isArray(value) ? `${key}=${value.join(",")}` : `${key}=${String(value)}`
+    );
+  return entries.length > 0 ? `${base}?${entries.join("&")}` : base;
+}
 
 const cacheStore = new Map<string, CacheEntry<unknown>>();
 const inFlightStore = new Map<string, InFlightEntry<unknown>>();
@@ -165,4 +183,11 @@ export function clearQueryCache(): void {
     entry.controller.abort();
   }
   inFlightStore.clear();
+}
+
+export function getQueryCacheStats(): { entries: number; inFlight: number } {
+  return {
+    entries: cacheStore.size,
+    inFlight: inFlightStore.size,
+  };
 }

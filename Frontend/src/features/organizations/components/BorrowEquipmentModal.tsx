@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { EquipmentBorrowApi } from "../api/EquipmentBorrowApi";
 import { validCount, invalidateWorkflow } from "../utils/workflow";
+import { getSystemSettings } from "../../settings/systemSettings";
 import type { Availability, EquipmentResponse } from "../types/OrganizationType";
 import {
   Badge,
@@ -34,15 +35,24 @@ export function BorrowEquipmentModal({
   onCreated,
   onShowToast,
 }: BorrowEquipmentModalProps) {
-  const now = new Date();
-  const defaultStart = new Date(now.getTime() + 15 * 60 * 1000);
-  const defaultEnd = new Date(now.getTime() + 24 * 60 * 60 * 1000);
-
   const [quantity, setQuantity] = useState("1");
-  const [startAt, setStartAt] = useState(() =>
-    toLocalDateTimeInput(defaultStart)
-  );
-  const [endAt, setEndAt] = useState(() => toLocalDateTimeInput(defaultEnd));
+  const [startAt, setStartAt] = useState(() => {
+    const { defaultStartOffsetMinutes } = getSystemSettings();
+    return toLocalDateTimeInput(
+      new Date(Date.now() + defaultStartOffsetMinutes * 60 * 1000)
+    );
+  });
+  const [endAt, setEndAt] = useState(() => {
+    const { defaultStartOffsetMinutes, defaultBorrowDurationHours } =
+      getSystemSettings();
+    return toLocalDateTimeInput(
+      new Date(
+        Date.now() +
+          defaultStartOffsetMinutes * 60 * 1000 +
+          defaultBorrowDurationHours * 60 * 60 * 1000
+      )
+    );
+  });
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 

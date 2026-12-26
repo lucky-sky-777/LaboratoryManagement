@@ -1,5 +1,7 @@
 package com.thienbao.laboratorymanagement.backend.domain.equipment_borrow.service;
 
+import com.thienbao.laboratorymanagement.backend.common.dto.PageResponseDto;
+import com.thienbao.laboratorymanagement.backend.common.util.PaginationUtils;
 import com.thienbao.laboratorymanagement.backend.domain.workflow.WorkflowGuard;
 import com.thienbao.laboratorymanagement.backend.domain.workflow.Capacity;
 import com.thienbao.laboratorymanagement.backend.domain.workflow.ReservationWindow;
@@ -26,14 +28,25 @@ import com.thienbao.laboratorymanagement.backend.domain.org.service.Organization
 import com.thienbao.laboratorymanagement.backend.domain.org_user.entity.OrganizationUser;
 import com.thienbao.laboratorymanagement.backend.domain.org_user.repository.OrganizationUserRepository;
 import com.thienbao.laboratorymanagement.backend.domain.org_user.service.OrganizationUserService;
+import jakarta.persistence.criteria.CriteriaBuilder;
+import jakarta.persistence.criteria.Join;
+import jakarta.persistence.criteria.JoinType;
+import jakarta.persistence.criteria.Predicate;
+import jakarta.persistence.criteria.Root;
 import lombok.AccessLevel;
 import lombok.RequiredArgsConstructor;
 import lombok.experimental.FieldDefaults;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Sort;
+import org.springframework.data.jpa.domain.Specification;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.Collections;
+import java.util.EnumSet;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -45,6 +58,8 @@ import java.util.stream.Collectors;
 @RequiredArgsConstructor
 @Service
 public class EquipmentBorrowService {
+
+	private static final Set<String> ALLOWED_SORTS = Set.of("createdAt", "startAt", "endAt", "id");
 
 	WorkflowGuard workflow;
 	Clock clock;
@@ -170,13 +185,16 @@ public class EquipmentBorrowService {
 	}
 
 	@Transactional(readOnly = true)
-	public List<EquipmentBorrowResponseDto> getOrganizationBorrows(
+	public PageResponseDto<EquipmentBorrowResponseDto> getOrganizationBorrows(
 			Long orgId,
 			Long labId,
 			Long equipmentId,
 			EquipmentBorrow.Status status,
+			List<EquipmentBorrow.Status> statuses,
 			Boolean mineOnly,
-			Long currentUserId
+			String keyword,
+			Long currentUserId,
+			Pageable pageable
 	) {
 		organizationService.throwIfNotExistsById(orgId);
 		OrganizationUser member = organizationUserService.getMemberOrThrow(orgId, currentUserId);
@@ -188,41 +206,107 @@ public class EquipmentBorrowService {
 				? laboratoryManagerRepository.findManagedLaboratoryIdsByUserIdAndOrgId(currentUserId, orgId)
 				: Collections.emptySet();
 
-		List<EquipmentBorrow> borrows;
-		if (Boolean.TRUE.equals(mineOnly) || OrganizationUser.Role.MEMBER.equals(member.getRole())) {
-			borrows = equipmentBorrowRepository.findAllByEquipmentLaboratoryOrganizationIdAndCreatorIdOrderByCreatedAtDesc(
-					orgId,
-					currentUserId
-			);
-		} else if (isOrgManager) {
-			borrows = equipmentBorrowRepository.findAllByEquipmentLaboratoryOrganizationIdOrderByCreatedAtDesc(orgId);
-		} else {
-			// LABORATORY_MANAGER: sees managed labs' borrows + their own borrows
-			List<EquipmentBorrow> orgBorrows = equipmentBorrowRepository
-					.findAllByEquipmentLaboratoryOrganizationIdOrderByCreatedAtDesc(orgId);
-			borrows = orgBorrows.stream()
-					.filter(b -> b.getCreator().getId().equals(currentUserId)
-							|| managedLabIds.contains(b.getEquipment().getLaboratory().getId()))
-					.toList();
-		}
+		Pageable normalized = PaginationUtils.normalize(
+				pageable,
+				PaginationUtils.DEFAULT_SIZE,
+				PaginationUtils.MAX_SIZE,
+				Sort.by(Sort.Direction.DESC, "createdAt"),
+				ALLOWED_SORTS
+		);
+		Instant now = clock.instant();
+		String likePattern = PaginationUtils.toLikePattern(keyword);
+		Set<EquipmentBorrow.Status> targetStatuses = collectStatuses(status, statuses);
 
-		List<EquipmentBorrow> filtered = borrows.stream()
-				.filter(b -> labId == null || Objects.equals(b.getEquipment().getLaboratory().getId(), labId))
-				.filter(b -> equipmentId == null || Objects.equals(b.getEquipment().getId(), equipmentId))
-				.filter(b -> status == null || effectiveStatus(b) == status)
-				.toList();
+		Specification<EquipmentBorrow> spec = (root, query, cb) -> {
+			List<Predicate> predicates = new ArrayList<>();
+			Join<Object, Object> eqJoin = root.join("equipment", JoinType.INNER);
+			Join<Object, Object> labJoin = eqJoin.join("laboratory", JoinType.INNER);
+			predicates.add(cb.equal(labJoin.get("organization").get("id"), orgId));
 
-		return enrichDtoList(filtered, isOrgManager, isLabManager, managedLabIds, currentUserId);
+			if (Boolean.TRUE.equals(mineOnly) || OrganizationUser.Role.MEMBER.equals(member.getRole())) {
+				predicates.add(cb.equal(root.get("creator").get("id"), currentUserId));
+			} else if (!isOrgManager) {
+				if (managedLabIds.isEmpty()) {
+					predicates.add(cb.equal(root.get("creator").get("id"), currentUserId));
+				} else {
+					predicates.add(cb.or(
+							cb.equal(root.get("creator").get("id"), currentUserId),
+							labJoin.get("id").in(managedLabIds)
+					));
+				}
+			}
+
+			if (labId != null) {
+				predicates.add(cb.equal(labJoin.get("id"), labId));
+			}
+			if (equipmentId != null) {
+				predicates.add(cb.equal(eqJoin.get("id"), equipmentId));
+			}
+			if (!targetStatuses.isEmpty()) {
+				predicates.add(buildEffectiveStatusPredicate(root, cb, targetStatuses, now));
+			}
+			if (likePattern != null) {
+				Join<Object, Object> creatorJoin = root.join("creator", JoinType.INNER);
+				predicates.add(cb.or(
+						cb.like(cb.lower(cb.coalesce(eqJoin.get("name"), "")), likePattern, '\\'),
+						cb.like(cb.lower(cb.coalesce(labJoin.get("name"), "")), likePattern, '\\'),
+						cb.like(cb.lower(cb.coalesce(creatorJoin.get("displayName"), "")), likePattern, '\\'),
+						cb.like(cb.lower(cb.coalesce(creatorJoin.get("username"), "")), likePattern, '\\')
+				));
+			}
+			return cb.and(predicates.toArray(new Predicate[0]));
+		};
+
+		Page<EquipmentBorrow> page = equipmentBorrowRepository.findAll(spec, normalized);
+		return PageResponseDto.of(
+				page,
+				enrichDtoList(page.getContent(), isOrgManager, isLabManager, managedLabIds, currentUserId)
+		);
 	}
 
 	@Transactional(readOnly = true)
-	public List<EquipmentBorrowResponseDto> getMyBorrowsAcrossOrgs(
+	public PageResponseDto<EquipmentBorrowResponseDto> getMyBorrowsAcrossOrgs(
 			EquipmentBorrow.Status status,
-			Long currentUserId
+			List<EquipmentBorrow.Status> statuses,
+			String keyword,
+			Long currentUserId,
+			Pageable pageable
 	) {
-		List<EquipmentBorrow> borrows = equipmentBorrowRepository.findAllByCreatorIdOrderByCreatedAtDesc(currentUserId);
+		Pageable normalized = PaginationUtils.normalize(
+				pageable,
+				PaginationUtils.DEFAULT_SIZE,
+				PaginationUtils.MAX_SIZE,
+				Sort.by(Sort.Direction.DESC, "createdAt"),
+				ALLOWED_SORTS
+		);
+		Instant now = clock.instant();
+		String likePattern = PaginationUtils.toLikePattern(keyword);
+		Set<EquipmentBorrow.Status> targetStatuses = collectStatuses(status, statuses);
+
+		Specification<EquipmentBorrow> spec = (root, query, cb) -> {
+			List<Predicate> predicates = new ArrayList<>();
+			predicates.add(cb.equal(root.get("creator").get("id"), currentUserId));
+
+			if (!targetStatuses.isEmpty()) {
+				predicates.add(buildEffectiveStatusPredicate(root, cb, targetStatuses, now));
+			}
+			if (likePattern != null) {
+				Join<Object, Object> eqJoin = root.join("equipment", JoinType.INNER);
+				Join<Object, Object> labJoin = eqJoin.join("laboratory", JoinType.INNER);
+				Join<Object, Object> orgJoin = labJoin.join("organization", JoinType.INNER);
+				predicates.add(cb.or(
+						cb.like(cb.lower(cb.coalesce(eqJoin.get("name"), "")), likePattern, '\\'),
+						cb.like(cb.lower(cb.coalesce(labJoin.get("name"), "")), likePattern, '\\'),
+						cb.like(cb.lower(cb.coalesce(orgJoin.get("name"), "")), likePattern, '\\')
+				));
+			}
+			return cb.and(predicates.toArray(new Predicate[0]));
+		};
+
+		Page<EquipmentBorrow> page = equipmentBorrowRepository.findAll(spec, normalized);
+		List<EquipmentBorrow> borrows = page.getContent();
 		if (borrows.isEmpty()) {
-			return Collections.emptyList();
+			return PageResponseDto.of(page, Collections.emptyList());
 		}
 
 		Map<Long, OrganizationUser.Role> roleByOrgId = new HashMap<>();
@@ -232,8 +316,7 @@ public class EquipmentBorrowService {
 		Set<Long> managedLabIds = laboratoryManagerRepository.findAllManagedLaboratoryIdsByUserId(currentUserId);
 
 		var commitments = commitments(borrows);
-		return borrows.stream()
-				.filter(b -> status == null || effectiveStatus(b) == status)
+		List<EquipmentBorrowResponseDto> dtos = borrows.stream()
 				.map(b -> {
 					EquipmentBorrowResponseDto dto = equipmentBorrowMapper.toDto(b);
 					Long orgId = b.getEquipment().getLaboratory().getOrganization().getId();
@@ -247,6 +330,7 @@ public class EquipmentBorrowService {
 					return dto;
 				})
 				.toList();
+		return PageResponseDto.of(page, dtos);
 	}
 
 	@Transactional(readOnly = true)
@@ -856,12 +940,62 @@ public class EquipmentBorrowService {
 		dto.setAllowedActions(actions);
 	}
 
-	private EquipmentBorrow.Status effectiveStatus(EquipmentBorrow b) {
-		if (!clock.instant().isBefore(b.getEndAt())) {
-			if (b.getStatus() == EquipmentBorrow.Status.PENDING || b.getStatus() == EquipmentBorrow.Status.APPROVED)
-				return EquipmentBorrow.Status.EXPIRED;
-			if (b.getStatus() == EquipmentBorrow.Status.HANDED_OVER) return EquipmentBorrow.Status.OVERDUE;
+	private Set<EquipmentBorrow.Status> collectStatuses(
+			EquipmentBorrow.Status single,
+			List<EquipmentBorrow.Status> multiple
+	) {
+		EnumSet<EquipmentBorrow.Status> result = EnumSet.noneOf(EquipmentBorrow.Status.class);
+		if (single != null) {
+			result.add(single);
 		}
-		return b.getStatus();
+		if (multiple != null) {
+			for (EquipmentBorrow.Status s : multiple) {
+				if (s != null) {
+					result.add(s);
+				}
+			}
+		}
+		return result;
+	}
+
+	private Predicate buildEffectiveStatusPredicate(
+			Root<EquipmentBorrow> root,
+			CriteriaBuilder cb,
+			Set<EquipmentBorrow.Status> statuses,
+			Instant now
+	) {
+		List<Predicate> options = new ArrayList<>(statuses.size());
+		for (EquipmentBorrow.Status s : statuses) {
+			switch (s) {
+				case PENDING -> options.add(cb.and(
+						cb.equal(root.get("status"), EquipmentBorrow.Status.PENDING),
+						cb.greaterThan(root.get("endAt"), now)
+				));
+				case APPROVED -> options.add(cb.and(
+						cb.equal(root.get("status"), EquipmentBorrow.Status.APPROVED),
+						cb.greaterThan(root.get("endAt"), now)
+				));
+				case HANDED_OVER -> options.add(cb.and(
+						cb.equal(root.get("status"), EquipmentBorrow.Status.HANDED_OVER),
+						cb.greaterThan(root.get("endAt"), now)
+				));
+				case EXPIRED -> options.add(cb.or(
+						cb.equal(root.get("status"), EquipmentBorrow.Status.EXPIRED),
+						cb.and(
+								root.get("status").in(EquipmentBorrow.Status.PENDING, EquipmentBorrow.Status.APPROVED),
+								cb.lessThanOrEqualTo(root.get("endAt"), now)
+						)
+				));
+				case OVERDUE -> options.add(cb.or(
+						cb.equal(root.get("status"), EquipmentBorrow.Status.OVERDUE),
+						cb.and(
+								cb.equal(root.get("status"), EquipmentBorrow.Status.HANDED_OVER),
+								cb.lessThanOrEqualTo(root.get("endAt"), now)
+						)
+				));
+				default -> options.add(cb.equal(root.get("status"), s));
+			}
+		}
+		return cb.or(options.toArray(new Predicate[0]));
 	}
 }

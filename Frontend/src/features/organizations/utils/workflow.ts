@@ -18,6 +18,45 @@ export function allows(ticket: Ticket, action: WorkflowAction, now: number) {
     : ticket.status === "PENDING";
 }
 
+export function getCancelBlockReason(
+  ticket: Ticket,
+  now: number,
+  isOwn = true
+): string | null {
+  if (allows(ticket, "CANCEL", now)) return null;
+  switch (ticket.status) {
+    case "CANCELLED":
+      return "Phiếu đã được hủy";
+    case "REJECTED":
+      return "Phiếu đã bị từ chối";
+    case "COMPLETED":
+      return "Phiếu đã hoàn tất trả phòng";
+    case "RETURNED":
+      return "Thiết bị đã được hoàn trả";
+    case "IN_USE":
+      return "Không thể hủy khi đang sử dụng phòng";
+    case "HANDED_OVER":
+    case "OVERDUE":
+      return "Không thể hủy khi thiết bị đã được bàn giao";
+    case "EXPIRED":
+      return "Phiếu đã hết hạn";
+    default:
+      break;
+  }
+  if (Date.parse(ticket.end_at) <= now) return "Phiếu đã hết hạn";
+  if (!isOwn && !ticket.can_manage) {
+    return "Bạn không có quyền hủy phiếu này";
+  }
+  if (
+    ticket.status === "APPROVED" &&
+    Date.parse(ticket.start_at) <= now &&
+    !ticket.can_manage
+  ) {
+    return "Không thể hủy phiếu đã duyệt sau giờ bắt đầu";
+  }
+  return "Không thể hủy phiếu ở trạng thái hiện tại";
+}
+
 export function useWorkflowTime(rows: Ticket[], refresh: () => void | Promise<void>) {
   const [now, setNow] = useState(Date.now);
   const renew = useEffectEvent(() => {

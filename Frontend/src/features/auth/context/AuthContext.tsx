@@ -4,6 +4,10 @@ import type { SignInRequest, UserProfile } from "../types/AuthType";
 import { AuthApi } from "../api/AuthApi";
 import { tokenStorage } from "../../../utils/TokenStorage";
 import { clearQueryCache } from "../../../lib/queryCache";
+import {
+    startSettingsSyncForUser,
+    stopSettingsSync,
+} from "../../settings/settingsSync";
 
 interface AuthContextType {
     user: UserProfile | null;
@@ -95,6 +99,14 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     const updateUser = useCallback((updatedUser: UserProfile) => {
         setUser(updatedUser);
     }, []);
+
+    useEffect(() => {
+        if (user?.id) {
+            startSettingsSyncForUser(user.id);
+        } else {
+            stopSettingsSync();
+        }
+    }, [user?.id]);
 
     return (
         <AuthContext.Provider value={{ user, isInitializing, signin, loginWithTokens, signout, updateUser, refreshUserProfile: fetchUserProfile }}>

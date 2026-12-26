@@ -1,6 +1,8 @@
 package com.thienbao.laboratorymanagement.backend.domain.org_join_request.service;
 
+import com.thienbao.laboratorymanagement.backend.common.dto.PageResponseDto;
 import com.thienbao.laboratorymanagement.backend.common.exception.entity.GlobalException;
+import com.thienbao.laboratorymanagement.backend.common.util.PaginationUtils;
 import com.thienbao.laboratorymanagement.backend.domain.auth.internal.entity.User;
 import com.thienbao.laboratorymanagement.backend.domain.auth.internal.service.UserService;
 import com.thienbao.laboratorymanagement.backend.domain.org.entity.Organization;
@@ -14,24 +16,32 @@ import com.thienbao.laboratorymanagement.backend.domain.org_join_request.mapper.
 import com.thienbao.laboratorymanagement.backend.domain.org_join_request.repository.OrganizationJoinRequestRepository;
 import com.thienbao.laboratorymanagement.backend.domain.org_user.entity.OrganizationUser;
 import com.thienbao.laboratorymanagement.backend.domain.org_user.mapper.OrganizationUserMapper;
+import com.thienbao.laboratorymanagement.backend.domain.org_user.repository.OrganizationUserRepository;
 import com.thienbao.laboratorymanagement.backend.domain.org_user.service.OrganizationUserService;
 import lombok.AccessLevel;
 import lombok.RequiredArgsConstructor;
 import lombok.experimental.FieldDefaults;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.List;
 import java.util.Locale;
+import java.util.Set;
 
 @FieldDefaults(level = AccessLevel.PRIVATE, makeFinal = true)
 @RequiredArgsConstructor
 @Service
 public class OrganizationJoinRequestService {
 
+	private static final Set<String> ALLOWED_SORTS = Set.of("createdAt", "id");
+
 	OrganizationJoinRequestRepository organizationJoinRequestRepository;
 	OrganizationService organizationService;
 	OrganizationUserService organizationUserService;
+	OrganizationUserRepository organizationUserRepository;
 	UserService userService;
 	OrganizationJoinRequestMapper organizationJoinRequestMapper;
 	OrganizationUserMapper organizationUserMapper;
@@ -99,37 +109,75 @@ public class OrganizationJoinRequestService {
 	}
 
 	@Transactional(readOnly = true)
-	public List<JoinRequestResponseDto> getOrganizationJoinRequests(
+	public PageResponseDto<JoinRequestResponseDto> getOrganizationJoinRequests(
 			Long orgId,
 			OrganizationJoinRequest.Status status,
-			Long currentUserId
+			Long currentUserId,
+			Pageable pageable
 	) {
 		organizationService.throwIfNotExistsById(orgId);
 		organizationUserService.requireManager(orgId, currentUserId);
 
-		List<OrganizationJoinRequest> requests;
-		if (status != null) {
-			requests = organizationJoinRequestRepository.findAllByOrganizationIdAndStatusOrderByCreatedAtDesc(orgId, status);
-		} else {
-			requests = organizationJoinRequestRepository.findAllByOrganizationIdOrderByCreatedAtDesc(orgId);
-		}
+		Pageable normalized = PaginationUtils.normalize(
+				pageable,
+				PaginationUtils.DEFAULT_SIZE,
+				PaginationUtils.MAX_SIZE,
+				Sort.by(Sort.Direction.DESC, "createdAt"),
+				ALLOWED_SORTS
+		);
+		Page<OrganizationJoinRequest> requests = status != null
+				? organizationJoinRequestRepository.findAllByOrganizationIdAndStatus(orgId, status, normalized)
+				: organizationJoinRequestRepository.findAllByOrganizationId(orgId, normalized);
 
-		return organizationJoinRequestMapper.toDtoList(requests);
+		return PageResponseDto.of(requests, organizationJoinRequestMapper.toDtoList(requests.getContent()));
 	}
 
 	@Transactional(readOnly = true)
-	public List<JoinRequestResponseDto> getMyJoinRequests(
+	public PageResponseDto<JoinRequestResponseDto> getManagedJoinRequests(
 			OrganizationJoinRequest.Status status,
-			Long currentUserId
+			Long currentUserId,
+			Pageable pageable
 	) {
-		List<OrganizationJoinRequest> requests;
-		if (status != null) {
-			requests = organizationJoinRequestRepository.findAllByCreatorIdAndStatusOrderByCreatedAtDesc(currentUserId, status);
-		} else {
-			requests = organizationJoinRequestRepository.findAllByCreatorIdOrderByCreatedAtDesc(currentUserId);
+		Pageable normalized = PaginationUtils.normalize(
+				pageable,
+				PaginationUtils.DEFAULT_SIZE,
+				PaginationUtils.MAX_SIZE,
+				Sort.by(Sort.Direction.DESC, "createdAt"),
+				ALLOWED_SORTS
+		);
+		List<Long> managedOrgIds = organizationUserRepository.findManagedOrganizationIdsByUserId(
+				currentUserId,
+				List.of(OrganizationUser.Role.OWNER, OrganizationUser.Role.ORGANIZATION_MANAGER)
+		);
+		if (managedOrgIds.isEmpty()) {
+			return PageResponseDto.empty(normalized.getPageNumber(), normalized.getPageSize());
 		}
 
-		return organizationJoinRequestMapper.toDtoList(requests);
+		Page<OrganizationJoinRequest> requests = status != null
+				? organizationJoinRequestRepository.findAllByOrganizationIdInAndStatus(managedOrgIds, status, normalized)
+				: organizationJoinRequestRepository.findAllByOrganizationIdIn(managedOrgIds, normalized);
+
+		return PageResponseDto.of(requests, organizationJoinRequestMapper.toDtoList(requests.getContent()));
+	}
+
+	@Transactional(readOnly = true)
+	public PageResponseDto<JoinRequestResponseDto> getMyJoinRequests(
+			OrganizationJoinRequest.Status status,
+			Long currentUserId,
+			Pageable pageable
+	) {
+		Pageable normalized = PaginationUtils.normalize(
+				pageable,
+				PaginationUtils.DEFAULT_SIZE,
+				PaginationUtils.MAX_SIZE,
+				Sort.by(Sort.Direction.DESC, "createdAt"),
+				ALLOWED_SORTS
+		);
+		Page<OrganizationJoinRequest> requests = status != null
+				? organizationJoinRequestRepository.findAllByCreatorIdAndStatus(currentUserId, status, normalized)
+				: organizationJoinRequestRepository.findAllByCreatorId(currentUserId, normalized);
+
+		return PageResponseDto.of(requests, organizationJoinRequestMapper.toDtoList(requests.getContent()));
 	}
 
 	@Transactional

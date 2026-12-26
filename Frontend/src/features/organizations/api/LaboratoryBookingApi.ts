@@ -4,42 +4,73 @@ import type {
   CreateLaboratoryBookingRequest,
   LaboratoryBookingResponse,
   LaboratoryBookingStatus,
+  Page,
+  PageQueryParams,
 } from "../types/OrganizationType";
 
 export class LaboratoryBookingApi {
   public static async getMyBookingsAcrossOrgs(
-    status?: LaboratoryBookingStatus,
+    filters?: PageQueryParams & {
+      status?: LaboratoryBookingStatus;
+      statuses?: LaboratoryBookingStatus[];
+      keyword?: string;
+    },
     signal?: AbortSignal
-  ): Promise<ResponseDTO<LaboratoryBookingResponse[]>> {
-    return HttpService.get<ResponseDTO<LaboratoryBookingResponse[]>>(
+  ): Promise<ResponseDTO<Page<LaboratoryBookingResponse>>> {
+    const params = filters
+      ? {
+          status: filters.status,
+          statuses: filters.statuses?.length ? filters.statuses.join(",") : undefined,
+          keyword: filters.keyword,
+          page: filters.page,
+          size: filters.size,
+          sort: filters.sort,
+        }
+      : undefined;
+    return HttpService.get<ResponseDTO<Page<LaboratoryBookingResponse>>>(
       "/api/bookings/my",
-      { params: status ? { status } : undefined, signal }
+      { params, signal }
     );
   }
 
   public static async getByOrganization(
     orgId: number,
-    filters?: {
+    filters?: PageQueryParams & {
       lab_id?: number;
       status?: LaboratoryBookingStatus;
+      statuses?: LaboratoryBookingStatus[];
       mine_only?: boolean;
+      keyword?: string;
     },
     signal?: AbortSignal
-  ): Promise<ResponseDTO<LaboratoryBookingResponse[]>> {
-    return HttpService.get<ResponseDTO<LaboratoryBookingResponse[]>>(
+  ): Promise<ResponseDTO<Page<LaboratoryBookingResponse>>> {
+    const params = filters
+      ? {
+          lab_id: filters.lab_id,
+          status: filters.status,
+          statuses: filters.statuses?.length ? filters.statuses.join(",") : undefined,
+          mine_only: filters.mine_only,
+          keyword: filters.keyword,
+          page: filters.page,
+          size: filters.size,
+          sort: filters.sort,
+        }
+      : undefined;
+    return HttpService.get<ResponseDTO<Page<LaboratoryBookingResponse>>>(
       `/api/organizations/${orgId}/bookings`,
-      { params: filters, signal }
+      { params, signal }
     );
   }
 
   public static async getLaboratorySchedule(
     orgId: number,
     labId: number,
+    params?: PageQueryParams,
     signal?: AbortSignal
-  ): Promise<ResponseDTO<LaboratoryBookingResponse[]>> {
-    return HttpService.get<ResponseDTO<LaboratoryBookingResponse[]>>(
+  ): Promise<ResponseDTO<Page<LaboratoryBookingResponse>>> {
+    return HttpService.get<ResponseDTO<Page<LaboratoryBookingResponse>>>(
       `/api/organizations/${orgId}/laboratories/${labId}/bookings/schedule`,
-      { signal }
+      { params, signal }
     );
   }
 
