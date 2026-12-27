@@ -5,7 +5,7 @@ import { formatDateTimeSetting } from "../../../utils/dateFormat";
 import type { NotificationResponse, Page } from "../../organizations/types/OrganizationType";
 import { createEmptyPage } from "../../organizations/types/OrganizationType";
 import { NotificationApi } from "../../organizations/api/NotificationApi";
-import { Icon, Pagination } from "../../../components/ui";
+import { Icon, Pagination, Skeleton } from "../../../components/ui";
 import { ToolbarButton as LGToolbarButton } from "@/components/lg";
 
 export interface BreadcrumbSegment {
@@ -414,24 +414,21 @@ export function Header({
                   )}
                 </div>
 
-                <Pagination
-                  compact
-                  page={notificationsPage.number}
-                  totalPages={notificationsPage.totalPages}
-                  totalElements={notificationsPage.totalElements}
-                  pageSize={notificationsPage.size}
-                  disabled={loadingNotifications}
-                  onPageChange={(nextPage) => {
-                    setNotifPageIndex(nextPage);
-                    void fetchNotifications(nextPage, notifUnreadOnly);
-                  }}
-                  className="my-2"
-                />
-
                 <div className="min-h-0 flex-1 max-h-80 divide-y divide-hairline overflow-y-auto overscroll-contain">
                   {loadingNotifications ? (
-                    <div className="py-8 text-center text-ui-callout text-ink-2">
-                      Đang tải thông báo…
+                    <div
+                      role="status"
+                      aria-busy="true"
+                      className="divide-y divide-hairline"
+                    >
+                      <span className="sr-only">Đang tải thông báo…</span>
+                      {[0, 1, 2].map((idx) => (
+                        <div key={idx} className="space-y-1.5 px-2.5 py-2.5">
+                          <Skeleton className="h-3.5 w-full" />
+                          <Skeleton className="h-3.5 w-2/3" />
+                          <Skeleton className="h-3 w-24" />
+                        </div>
+                      ))}
                     </div>
                   ) : notifications.length > 0 ? (
                     notifications.map((n) => (
@@ -479,6 +476,20 @@ export function Header({
                     </div>
                   )}
                 </div>
+
+                <Pagination
+                  compact
+                  page={notificationsPage.number}
+                  totalPages={notificationsPage.totalPages}
+                  totalElements={notificationsPage.totalElements}
+                  pageSize={notificationsPage.size}
+                  disabled={loadingNotifications}
+                  onPageChange={(nextPage) => {
+                    setNotifPageIndex(nextPage);
+                    void fetchNotifications(nextPage, notifUnreadOnly);
+                  }}
+                  className="mt-2"
+                />
               </div>
             )}
           </div>

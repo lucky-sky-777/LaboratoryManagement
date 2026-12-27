@@ -60,6 +60,7 @@ import {
   Button,
   ConfirmDialog,
   Icon,
+  TabTransition,
 } from "../../../components/ui";
 
 export type OrganizationDetailTab =
@@ -1192,6 +1193,7 @@ export function OrganizationDetailView({
       </div>
 
       {/* Section Content */}
+      <TabTransition transitionKey={activeTab}>
       {activeTab === "overview" && (
         <OrgOverviewTab
           organization={organization}
@@ -1633,6 +1635,7 @@ export function OrganizationDetailView({
           onShowToast={onShowToast}
         />
       )}
+      </TabTransition>
 
       {/* Role Assignment Dialog */}
       <MemberRoleDialog

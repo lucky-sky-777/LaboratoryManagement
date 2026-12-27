@@ -214,12 +214,14 @@ export function EquipmentDetailModal({
           )}
         </div>
 
-        <div className="space-y-1 rounded-ui-control bg-canvas-subtle p-3.5">
-          <div className="text-ui-subhead text-ink">Mô tả & thông số</div>
-          <p className="whitespace-pre-wrap text-ui-callout leading-relaxed text-ink-2">
-            {equipment.description || "Chưa có mô tả chi tiết cho thiết bị này."}
-          </p>
-        </div>
+        {equipment.description?.trim() && (
+          <div className="space-y-1 rounded-ui-control bg-canvas-subtle p-3.5">
+            <div className="text-ui-subhead text-ink">Mô tả & thông số</div>
+            <p className="whitespace-pre-wrap text-ui-callout leading-relaxed text-ink-2">
+              {equipment.description}
+            </p>
+          </div>
+        )}
 
         <div className="flex flex-col items-center gap-4 rounded-ui-control border border-hairline bg-canvas-subtle p-3.5 sm:flex-row">
           <div className="flex size-24 shrink-0 items-center justify-center rounded-ui-control border border-hairline bg-surface p-1.5">

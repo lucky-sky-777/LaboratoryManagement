@@ -19,10 +19,10 @@ import {
   EmptyState,
   Icon,
   IconButton,
+  ListRowsSkeleton,
   Modal,
   Pagination,
   Select,
-  Spinner,
   TextField,
   type BadgeTone,
 } from "../../../components/ui";
@@ -364,21 +364,12 @@ export function MembersModal({
             </form>
           )}
 
-          <Pagination
-            compact
-            page={membersPage.number}
-            totalPages={membersPage.totalPages}
-            totalElements={membersPage.totalElements}
-            pageSize={membersPage.size}
-            disabled={loading}
-            onPageChange={setPage}
-          />
-
           {loading ? (
-            <div className="flex flex-col items-center justify-center gap-2 py-10 text-ui-callout text-ink-2">
-              <Spinner size="md" className="text-accent-strong" />
-              <span>Đang tải danh sách thành viên…</span>
-            </div>
+            <ListRowsSkeleton
+              rows={4}
+              actions={1}
+              label="Đang tải danh sách thành viên…"
+            />
           ) : error ? (
             <div className="rounded-ui-control bg-danger/[0.12] p-4 text-ui-callout text-danger-text">
               {error}
@@ -499,6 +490,16 @@ export function MembersModal({
               })}
             </div>
           )}
+
+          <Pagination
+            compact
+            page={membersPage.number}
+            totalPages={membersPage.totalPages}
+            totalElements={membersPage.totalElements}
+            pageSize={membersPage.size}
+            disabled={loading}
+            onPageChange={setPage}
+          />
         </div>
       </Modal>
 

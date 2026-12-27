@@ -1,10 +1,10 @@
 import { useState, type SyntheticEvent } from "react";
 import { useNavigate, Navigate, Link } from "react-router";
-import { UICard } from "@/components/lg";
 import { useTheme } from "../../../hooks/useTheme";
 import { tokenStorage } from "../../../utils/TokenStorage";
 import { HttpError } from "../../../services/http/HttpError";
 import { AuthApi } from "../api/AuthApi";
+import { AuthShowcasePanel } from "../components/AuthShowcasePanel";
 import { Button, IconButton, Icon, TextField } from "../../../components/ui";
 
 interface FieldErrors {
@@ -144,37 +144,14 @@ function SignUpPage() {
 
   return (
     <div
-      className="lg-root min-h-dvh bg-canvas-subtle text-ink flex flex-col lg:grid lg:grid-cols-[minmax(0,1fr)_minmax(0,1.15fr)]"
+      className="lg-root min-h-dvh bg-canvas text-ink flex flex-col lg:grid lg:grid-cols-[minmax(0,1.05fr)_minmax(0,0.95fr)]"
       data-density="product"
     >
-      {/* Left Brand Panel (Desktop) */}
-      <aside className="hidden lg:flex flex-col justify-between border-r border-hairline bg-canvas p-10 xl:p-14">
-        <div className="flex items-center gap-2.5">
-          <Icon name="science" size={22} className="text-accent-strong" />
-          <span className="text-ui-title-2 text-ink" translate="no">
-            HikariLab
-          </span>
-        </div>
-
-        <div className="my-auto max-w-md space-y-4 py-12">
-          <h2 className="text-ui-large-title leading-tight text-ink">
-            Khởi tạo tài khoản nghiên cứu.{" "}
-            <span className="text-ink-2">
-              Tham gia tổ chức và quản lý phòng thí nghiệm chỉ trong vài bước.
-            </span>
-          </h2>
-          <p className="text-ui-body leading-relaxed text-ink-2">
-            Sau khi đăng ký, bạn có thể tạo tổ chức mới, nhập mã tham gia phòng lab hoặc phản hồi lời mời từ quản lý.
-          </p>
-        </div>
-
-        <div className="text-ui-subhead text-ink-3">
-          Hệ thống Quản lý Phòng thí nghiệm HikariLab
-        </div>
-      </aside>
+      {/* Left Laboratory Showcase Panel (Desktop) */}
+      <AuthShowcasePanel mode="signup" />
 
       {/* Right SignUp Column */}
-      <main className="relative flex flex-1 flex-col items-center justify-center px-4 py-10 sm:px-8">
+      <main className="relative flex flex-1 flex-col items-center justify-center px-6 py-12 sm:px-10">
         <div className="absolute top-4 right-4">
           <IconButton
             icon={isDark ? "sun" : "moon"}
@@ -186,25 +163,33 @@ function SignUpPage() {
           />
         </div>
 
-        <div className="w-full max-w-[440px]">
-          <UICard className="rounded-ui-window p-6 sm:p-8">
-            <header className="mb-6 text-center lg:text-left">
-              <div className="mb-3 inline-flex items-center gap-2 lg:hidden">
-                <Icon name="science" size={22} className="text-accent-strong" />
-                <span className="text-ui-title-2 text-ink" translate="no">
-                  HikariLab
-                </span>
-              </div>
-              <h1 className="text-ui-title-1 text-ink">Tạo tài khoản mới</h1>
-              <p className="mt-1 text-ui-callout text-ink-2">
-                Tham gia hệ thống Quản lý Phòng thí nghiệm{" "}
-                <span className="font-medium text-ink" translate="no">
-                  HikariLab
-                </span>
-              </p>
-            </header>
+        <div className="w-full max-w-md">
+          <header className="mb-7 text-center lg:text-left">
+            <Link
+              to="/"
+              className="mb-5 inline-flex items-center gap-2.5 rounded-ui-control lg:hidden focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-strong"
+            >
+              <span className="flex size-7 shrink-0 items-center justify-center rounded-ui-control bg-accent-fill text-accent-ink">
+                <Icon name="science" size={16} />
+              </span>
+              <span
+                className="text-ui-title-3 font-semibold text-ink"
+                translate="no"
+              >
+                HikariLab
+              </span>
+            </Link>
+            <h1 className="text-ui-title-1 text-ink">Tạo tài khoản</h1>
+            <p className="mt-1 text-ui-callout text-ink-2">
+              Bắt đầu quản lý phòng thí nghiệm cùng{" "}
+              <span className="font-medium text-ink" translate="no">
+                HikariLab
+              </span>
+              .
+            </p>
+          </header>
 
-            <div className="space-y-4">
+          <div className="space-y-4">
               {generalError && (
                 <div
                   role="alert"
@@ -353,20 +338,19 @@ function SignUpPage() {
                 </div>
               </form>
 
-              <div className="border-t border-hairline pt-4 text-center text-ui-callout text-ink-2">
-                Đã có tài khoản?{" "}
-                <Link
-                  to="/signin"
-                  className="font-medium text-accent-strong hover:underline"
-                >
-                  Đăng nhập ngay
-                </Link>
-              </div>
+            <div className="border-t border-hairline pt-4 text-center text-ui-callout text-ink-2">
+              Đã có tài khoản?{" "}
+              <Link
+                to="/signin"
+                className="font-medium text-accent-strong hover:underline"
+              >
+                Đăng nhập ngay
+              </Link>
             </div>
-          </UICard>
+          </div>
 
-          <footer className="mt-6 text-center text-ui-subhead text-ink-3 lg:hidden">
-            Hệ thống Quản lý Phòng thí nghiệm HikariLab
+          <footer className="mt-8 text-center text-ui-caption text-ink-3 lg:hidden">
+            HikariLab · Quản lý phòng thí nghiệm &amp; thiết bị
           </footer>
         </div>
       </main>

@@ -7,15 +7,15 @@ import type {
   Page,
 } from "../types/OrganizationType";
 import {
-  Avatar,
   Badge,
   Button,
   ConfirmDialog,
   EmptyState,
   FilterChip,
+  ListRowsSkeleton,
+  OrganizationMonogram,
   PageHeader,
   Pagination,
-  Spinner,
   type BadgeTone,
 } from "../../../components/ui";
 
@@ -90,7 +90,6 @@ export function MyInvitesView({
     <div className="space-y-5">
       <PageHeader
         title="Lời mời tham gia"
-        description="Xem và phản hồi các lời mời tham gia phòng thí nghiệm được gửi tới bạn"
         actions={
           <Button
             variant="outlined"
@@ -119,25 +118,13 @@ export function MyInvitesView({
           ))}
         </div>
 
-        <Pagination
-          page={invitesPage.number}
-          totalPages={invitesPage.totalPages}
-          totalElements={invitesPage.totalElements}
-          pageSize={invitesPage.size}
-          disabled={isLoading}
-          onPageChange={onPageChange}
-          onPageSizeChange={onPageSizeChange}
-          itemLabel="lời mời"
-        />
-
         <UICard padded={false}>
           {isLoading ? (
-            <div className="flex flex-col items-center justify-center space-y-2 py-12 text-ink-2">
-              <Spinner size="md" className="text-accent-strong" />
-              <span className="text-ui-callout">
-                Đang tải danh sách lời mời…
-              </span>
-            </div>
+            <ListRowsSkeleton
+              rows={4}
+              actions={2}
+              label="Đang tải danh sách lời mời…"
+            />
           ) : filteredInvites.length > 0 ? (
             <div className="divide-y divide-hairline">
               {filteredInvites.map((invite) => {
@@ -155,10 +142,10 @@ export function MyInvitesView({
                     className="flex flex-col justify-between gap-4 p-card-ui sm:flex-row sm:items-center"
                   >
                     <div className="flex min-w-0 flex-1 items-start gap-3.5">
-                      <Avatar
+                      <OrganizationMonogram
                         name={invite.organization_name || "LB"}
-                        size="lg"
-                        rounded="lg"
+                        seed={invite.organization_code || invite.organization_id}
+                        size="xl"
                       />
                       <div className="min-w-0 flex-1 space-y-1">
                         <div className="flex flex-wrap items-center gap-2">
@@ -259,6 +246,17 @@ export function MyInvitesView({
             />
           )}
         </UICard>
+
+        <Pagination
+          page={invitesPage.number}
+          totalPages={invitesPage.totalPages}
+          totalElements={invitesPage.totalElements}
+          pageSize={invitesPage.size}
+          disabled={isLoading}
+          onPageChange={onPageChange}
+          onPageSizeChange={onPageSizeChange}
+          itemLabel="lời mời"
+        />
       </div>
 
       <ConfirmDialog

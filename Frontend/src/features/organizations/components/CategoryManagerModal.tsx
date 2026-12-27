@@ -17,7 +17,7 @@ import {
   Modal,
   Pagination,
   Select,
-  Spinner,
+  Skeleton,
   TextField,
 } from "../../../components/ui";
 
@@ -287,19 +287,21 @@ export function CategoryManagerModal({
                   className="lg-ui-input h-8 max-w-[180px]"
                 />
               </div>
-              <Pagination
-                compact
-                page={categoryPage.number}
-                totalPages={categoryPage.totalPages}
-                totalElements={categoryPage.totalElements}
-                pageSize={categoryPage.size}
-                disabled={loadingList || busy}
-                onPageChange={setPage}
-              />
               {loadingList ? (
-                <div className="flex items-center justify-center gap-2 py-6 text-ui-callout text-ink-2">
-                  <Spinner size="sm" className="text-accent-strong" />
-                  <span>Đang tải danh mục…</span>
+                <div role="status" aria-busy="true" className="space-y-2">
+                  <span className="sr-only">Đang tải danh mục…</span>
+                  {[0, 1, 2].map((idx) => (
+                    <div
+                      key={idx}
+                      className="flex items-center justify-between gap-2 rounded-ui-control bg-canvas-subtle px-3 py-2.5"
+                    >
+                      <Skeleton className="h-4 w-40" />
+                      <div className="flex items-center gap-1">
+                        <Skeleton className="size-7 rounded-ui-control" />
+                        <Skeleton className="size-7 rounded-ui-control" />
+                      </div>
+                    </div>
+                  ))}
                 </div>
               ) : labCategories.length > 0 ? (
                 <div className="max-h-64 space-y-2 overflow-y-auto pr-1">
@@ -378,6 +380,15 @@ export function CategoryManagerModal({
                     : "Phòng này chưa có danh mục thiết bị nào."}
                 </p>
               )}
+              <Pagination
+                compact
+                page={categoryPage.number}
+                totalPages={categoryPage.totalPages}
+                totalElements={categoryPage.totalElements}
+                pageSize={categoryPage.size}
+                disabled={loadingList || busy}
+                onPageChange={setPage}
+              />
             </div>
           </>
         )}

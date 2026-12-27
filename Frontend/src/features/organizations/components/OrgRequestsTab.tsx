@@ -7,8 +7,8 @@ import {
   Button,
   EmptyState,
   FilterChip,
+  ListRowsSkeleton,
   Pagination,
-  Spinner,
   type BadgeTone,
 } from "../../../components/ui";
 import { RejectReasonModal } from "./RejectReasonModal";
@@ -118,22 +118,13 @@ export function OrgRequestsTab({
             className="mb-0"
           />
         </div>
-        <Pagination
-          page={requestsPage.number}
-          totalPages={requestsPage.totalPages}
-          totalElements={requestsPage.totalElements}
-          pageSize={requestsPage.size}
-          disabled={loading}
-          onPageChange={onPageChange}
-          onPageSizeChange={onPageSizeChange}
-          itemLabel="yêu cầu"
-        />
         <UICard padded={false}>
         {loading ? (
-          <div className="flex flex-col items-center justify-center space-y-2 py-12 text-ink-2">
-            <Spinner size="md" className="text-accent-strong" />
-            <span className="text-ui-callout">Đang tải danh sách yêu cầu…</span>
-          </div>
+          <ListRowsSkeleton
+            rows={4}
+            actions={2}
+            label="Đang tải danh sách yêu cầu…"
+          />
         ) : filteredRequests.length > 0 ? (
           <div className="divide-y divide-hairline">
             {filteredRequests.map((req) => {
@@ -233,6 +224,16 @@ export function OrgRequestsTab({
           />
         )}
         </UICard>
+        <Pagination
+          page={requestsPage.number}
+          totalPages={requestsPage.totalPages}
+          totalElements={requestsPage.totalElements}
+          pageSize={requestsPage.size}
+          disabled={loading}
+          onPageChange={onPageChange}
+          onPageSizeChange={onPageSizeChange}
+          itemLabel="yêu cầu"
+        />
       </div>
 
       <RejectReasonModal

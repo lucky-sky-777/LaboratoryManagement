@@ -479,7 +479,6 @@ export function ProfileView({ onBack, onShowToast }: ProfileViewProps) {
     <div className="mx-auto max-w-content space-y-6 pb-8">
       <PageHeader
         title="Hồ sơ cá nhân"
-        description="Xem và cập nhật thông tin định danh, xác thực email và bảo mật tài khoản"
         actions={
           onBack ? (
             <Button

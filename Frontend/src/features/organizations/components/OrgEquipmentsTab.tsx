@@ -26,7 +26,7 @@ import {
   IconButton,
   Pagination,
   Select,
-  Spinner,
+  TableSkeleton,
   type BadgeTone,
 } from "../../../components/ui";
 
@@ -289,24 +289,13 @@ export function OrgEquipmentsTab({
 
       {/* Inventory Table / List */}
       <div className="space-y-3">
-        <Pagination
-          page={equipmentsPage.number}
-          totalPages={equipmentsPage.totalPages}
-          totalElements={equipmentsPage.totalElements}
-          pageSize={equipmentsPage.size}
-          disabled={loading}
-          onPageChange={onPageChange}
-          onPageSizeChange={onPageSizeChange}
-          itemLabel="thiết bị"
-        />
         <UICard padded={false}>
         {loading ? (
-          <div className="flex flex-col items-center justify-center space-y-3 py-16 text-ink-2">
-            <Spinner size="lg" className="text-accent-strong" />
-            <p className="text-ui-body font-medium">
-              Đang tải danh sách thiết bị…
-            </p>
-          </div>
+          <TableSkeleton
+            columns={6}
+            rows={5}
+            label="Đang tải danh sách thiết bị…"
+          />
         ) : error ? (
           <EmptyState
             icon="error"
@@ -619,6 +608,16 @@ export function OrgEquipmentsTab({
           />
         )}
         </UICard>
+        <Pagination
+          page={equipmentsPage.number}
+          totalPages={equipmentsPage.totalPages}
+          totalElements={equipmentsPage.totalElements}
+          pageSize={equipmentsPage.size}
+          disabled={loading}
+          onPageChange={onPageChange}
+          onPageSizeChange={onPageSizeChange}
+          itemLabel="thiết bị"
+        />
       </div>
 
       {/* Modals & Drawers */}

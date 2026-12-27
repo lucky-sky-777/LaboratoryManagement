@@ -16,7 +16,7 @@ import {
   FilterChip,
   PageHeader,
   Pagination,
-  Spinner,
+  TableSkeleton,
 } from "../../../components/ui";
 import { getSystemSettings } from "../../settings/systemSettings";
 import { formatDateTimeSetting } from "../../../utils/dateFormat";
@@ -107,7 +107,6 @@ export function MyBookingsView({
     <div className="space-y-5">
       <PageHeader
         title="Phiếu đặt phòng"
-        description="Theo dõi toàn bộ phiếu đặt phòng thí nghiệm của bạn trên các tổ chức"
         actions={
           <Button
             variant="outlined"
@@ -142,25 +141,13 @@ export function MyBookingsView({
           </div>
         </div>
 
-        <Pagination
-          page={bookingsPage.number}
-          totalPages={bookingsPage.totalPages}
-          totalElements={bookingsPage.totalElements}
-          pageSize={bookingsPage.size}
-          disabled={isLoading}
-          onPageChange={onPageChange}
-          onPageSizeChange={onPageSizeChange}
-          itemLabel="phiếu đặt phòng"
-        />
-
         <UICard padded={false}>
           {isLoading ? (
-            <div className="flex flex-col items-center justify-center space-y-2 py-12 text-ink-2">
-              <Spinner size="md" className="text-accent-strong" />
-              <span className="text-ui-callout">
-                Đang tải phiếu đặt phòng…
-              </span>
-            </div>
+            <TableSkeleton
+              columns={5}
+              rows={5}
+              label="Đang tải phiếu đặt phòng…"
+            />
           ) : filteredBookings.length > 0 ? (
             <>
               {/* Desktop Table */}
@@ -225,7 +212,7 @@ export function MyBookingsView({
                               {badge.label}
                             </Badge>
                           {b.cancel_reason && <span className="text-ui-caption text-ink-2">{b.cancel_reason}</span>}
-                          {b.status === "IN_USE" && Date.parse(b.end_at) <= nowMs && <Badge tone="danger">Quá giờ trả phòng</Badge>}
+                          {b.status === "IN_USE" && Date.parse(b.end_at) <= nowMs && <Badge tone="danger" dot>Quá giờ trả phòng</Badge>}
                           </td>
                           <td data-align="end">
                             <div className="inline-flex items-center gap-1.5">
@@ -273,7 +260,7 @@ export function MyBookingsView({
                           {badge.label}
                         </Badge>
                           {b.cancel_reason && <span className="text-ui-caption text-ink-2">{b.cancel_reason}</span>}
-                          {b.status === "IN_USE" && Date.parse(b.end_at) <= nowMs && <Badge tone="danger">Quá giờ trả phòng</Badge>}
+                          {b.status === "IN_USE" && Date.parse(b.end_at) <= nowMs && <Badge tone="danger" dot>Quá giờ trả phòng</Badge>}
                       </div>
                       <div className="flex flex-wrap items-center gap-2 text-ui-callout text-ink-2">
                         <span>{b.organization_name}</span>
@@ -330,6 +317,17 @@ export function MyBookingsView({
             />
           )}
         </UICard>
+
+        <Pagination
+          page={bookingsPage.number}
+          totalPages={bookingsPage.totalPages}
+          totalElements={bookingsPage.totalElements}
+          pageSize={bookingsPage.size}
+          disabled={isLoading}
+          onPageChange={onPageChange}
+          onPageSizeChange={onPageSizeChange}
+          itemLabel="phiếu đặt phòng"
+        />
       </div>
 
       <ConfirmDialog

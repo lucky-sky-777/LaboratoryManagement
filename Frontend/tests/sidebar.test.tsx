@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { Sidebar } from "../src/features/home/components/Sidebar";
 
@@ -175,5 +175,133 @@ describe("Sidebar account card and menu", () => {
 
     fireEvent.keyDown(document, { key: "Escape" });
     expect(screen.queryByRole("menu", { name: "Tài khoản người dùng" })).toBeNull();
+  });
+
+  it("tracks forward, peer switch, and backward transition directions across org contexts", () => {
+    const orgA = {
+      id: 10,
+      name: "Phòng Quang học",
+      description: "",
+      code: "OPT-01",
+      privacy: "PRIVATE" as const,
+      creator_user_id: 1,
+      created_at: "2026-01-01T00:00:00Z",
+      user_role: "OWNER" as const,
+      user_joined_at: "2026-01-01T00:00:00Z",
+      creator_display_name: "Nguyễn Văn A",
+      creator_email: "vana@hikarilab.vn",
+      creator_avatar_url: "",
+      members_count: 5,
+      pending_requests_count: 0,
+    };
+    const orgB = {
+      ...orgA,
+      id: 20,
+      name: "Phòng Sinh học",
+      code: "BIO-02",
+    };
+
+    const { rerender, props } = renderSidebar({
+      organizations: [orgA, orgB],
+      activeOrg: null,
+      selectedOrgId: null,
+    });
+
+    const aside = screen.getByLabelText("Thanh điều hướng chính");
+    expect(aside.getAttribute("data-sidebar-context")).toBe("personal");
+
+    rerender(
+      <Sidebar {...props} activeOrg={orgA} selectedOrgId={orgA.id} />
+    );
+    expect(aside.getAttribute("data-sidebar-context")).toBe("org-10");
+    expect(aside.getAttribute("data-transition-direction")).toBe("forward");
+
+    rerender(
+      <Sidebar {...props} activeOrg={orgB} selectedOrgId={orgB.id} />
+    );
+    expect(aside.getAttribute("data-sidebar-context")).toBe("org-20");
+    expect(aside.getAttribute("data-transition-direction")).toBe("switch");
+
+    rerender(<Sidebar {...props} activeOrg={null} selectedOrgId={null} />);
+    expect(aside.getAttribute("data-sidebar-context")).toBe("personal");
+    expect(aside.getAttribute("data-transition-direction")).toBe("backward");
+  });
+
+  it("moves the shared sliding active pill to the current vertical nav item", async () => {
+    const orgA = {
+      id: 10,
+      name: "Phòng Quang học",
+      description: "",
+      code: "OPT-01",
+      privacy: "PRIVATE" as const,
+      creator_user_id: 1,
+      created_at: "2026-01-01T00:00:00Z",
+      user_role: "OWNER" as const,
+      user_joined_at: "2026-01-01T00:00:00Z",
+      creator_display_name: "Nguyễn Văn A",
+      creator_email: "vana@hikarilab.vn",
+      creator_avatar_url: "",
+      members_count: 5,
+      pending_requests_count: 0,
+    };
+
+    const { rerender, props } = renderSidebar({
+      activeView: "all",
+      selectedOrgId: null,
+      activeOrg: null,
+    });
+
+    const aside = screen.getByLabelText("Thanh điều hướng chính");
+    expect(aside.querySelectorAll('[data-sidebar-active-pill="true"]').length).toBe(1);
+    expect(
+      within(aside)
+        .getByRole("button", { name: "Tổng quan" })
+        .querySelector('[data-sidebar-active-pill="true"]')
+    ).not.toBeNull();
+
+    rerender(<Sidebar {...props} activeView="borrows" />);
+    expect(aside.querySelectorAll('[data-sidebar-active-pill="true"]').length).toBe(1);
+    expect(
+      within(aside)
+        .getByRole("button", { name: "Mượn thiết bị" })
+        .querySelector('[data-sidebar-active-pill="true"]')
+    ).not.toBeNull();
+
+    rerender(
+      <Sidebar
+        {...props}
+        activeView="all"
+        activeOrg={orgA}
+        selectedOrgId={orgA.id}
+        activeTab="overview"
+      />
+    );
+    await waitFor(() => {
+      expect(
+        within(aside).getByRole("button", { name: "Tất cả tổ chức" })
+      ).toBeTruthy();
+    });
+    const orgOverviewBtn = within(aside).getByRole("button", {
+      name: "Tổng quan",
+    });
+    expect(
+      orgOverviewBtn.querySelector('[data-sidebar-active-pill="true"]')
+    ).not.toBeNull();
+
+    rerender(
+      <Sidebar
+        {...props}
+        activeView="all"
+        activeOrg={orgA}
+        selectedOrgId={orgA.id}
+        activeTab="equipments"
+      />
+    );
+    expect(aside.querySelectorAll('[data-sidebar-active-pill="true"]').length).toBe(1);
+    expect(
+      within(aside)
+        .getByRole("button", { name: "Thiết bị" })
+        .querySelector('[data-sidebar-active-pill="true"]')
+    ).not.toBeNull();
   });
 });

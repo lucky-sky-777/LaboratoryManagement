@@ -1,5 +1,5 @@
 import { UICard, UICardHeader } from "@/components/lg";
-import { Badge, Button, Icon } from "../../../components/ui";
+import { Badge, Icon } from "../../../components/ui";
 import type { OrganizationItemDTO } from "../types/OrganizationType";
 import { getRoleLabel } from "../types/OrganizationType";
 import { formatDateVN } from "../../../utils/dateFormat";
@@ -113,61 +113,25 @@ export function OrgOverviewTab({
         </button>
       </div>
 
-      {/* Quick Actions Bar */}
-      {onNavigateTab && (
-        <UICard className="flex flex-wrap items-center justify-between gap-3 p-4">
-          <div className="text-ui-subhead font-medium text-ink-2">
-            Lối tắt vận hành
-          </div>
-          <div className="flex flex-wrap items-center gap-2">
-            <Button
-              variant="outlined"
-              size="sm"
-              icon="calendar_today"
-              onClick={() => onNavigateTab("bookings")}
-            >
-              Phiếu đặt phòng
-            </Button>
-            <Button
-              variant="outlined"
-              size="sm"
-              icon="swap_horiz"
-              onClick={() => onNavigateTab("borrows")}
-            >
-              Phiếu mượn thiết bị
-            </Button>
-            <Button
-              variant="outlined"
-              size="sm"
-              icon="devices"
-              onClick={() => onNavigateTab("equipments")}
-            >
-              Danh mục thiết bị
-            </Button>
-            <Button
-              variant="outlined"
-              size="sm"
-              icon="settings"
-              onClick={() => onNavigateTab("settings")}
-            >
-              Cài đặt tổ chức
-            </Button>
-          </div>
-        </UICard>
-      )}
-
       {/* Overview Information Grid */}
-      <div className="grid grid-cols-1 gap-app-gap lg:grid-cols-2">
-        <UICard>
-          <UICardHeader
-            title="Giới thiệu & Mô tả tổ chức"
-            className="border-b border-hairline pb-3"
-          />
-          <p className="whitespace-pre-wrap break-words text-ui-body leading-relaxed text-ink-2">
-            {organization.description ||
-              "Chưa có mô tả chi tiết cho tổ chức này. Quản trị viên có thể cập nhật trong mục Cài đặt tổ chức."}
-          </p>
-        </UICard>
+      <div
+        className={
+          organization.description?.trim()
+            ? "grid grid-cols-1 gap-app-gap lg:grid-cols-2"
+            : "grid grid-cols-1 gap-app-gap"
+        }
+      >
+        {organization.description?.trim() && (
+          <UICard>
+            <UICardHeader
+              title="Giới thiệu & Mô tả tổ chức"
+              className="border-b border-hairline pb-3"
+            />
+            <p className="whitespace-pre-wrap break-words text-ui-body leading-relaxed text-ink-2">
+              {organization.description}
+            </p>
+          </UICard>
+        )}
 
         <UICard>
           <UICardHeader

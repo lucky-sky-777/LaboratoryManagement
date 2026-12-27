@@ -30,10 +30,10 @@ import {
   Badge,
   Button,
   ConfirmDialog,
+  DetailViewSkeleton,
   Icon,
   IconButton,
   Select,
-  Spinner,
   TextField,
   Toast,
   type BadgeTone,
@@ -438,13 +438,12 @@ export function QrEquipmentPage() {
   if (loading) {
     return (
       <div
-        className="lg-root flex min-h-dvh flex-col items-center justify-center gap-3 bg-canvas-subtle px-4 text-ink"
+        className="lg-root min-h-dvh bg-canvas-subtle px-app py-8 text-ink"
         data-density="product"
       >
-        <Spinner size="lg" className="text-accent-strong" />
-        <p className="text-ui-body font-medium text-ink-2">
-          Đang tra cứu thiết bị từ mã QR…
-        </p>
+        <div className="mx-auto w-full max-w-content">
+          <DetailViewSkeleton label="Đang tra cứu thiết bị từ mã QR…" />
+        </div>
       </div>
     );
   }
@@ -638,13 +637,14 @@ export function QrEquipmentPage() {
                 )}
               </div>
 
-              <div className="space-y-1">
-                <div className="text-ui-subhead text-ink">Mô tả thiết bị</div>
-                <p className="whitespace-pre-wrap text-ui-body leading-relaxed text-ink-2">
-                  {equipment.description ||
-                    "Chưa có mô tả chi tiết cho thiết bị này."}
-                </p>
-              </div>
+              {equipment.description?.trim() && (
+                <div className="space-y-1">
+                  <div className="text-ui-subhead text-ink">Mô tả thiết bị</div>
+                  <p className="whitespace-pre-wrap text-ui-body leading-relaxed text-ink-2">
+                    {equipment.description}
+                  </p>
+                </div>
+              )}
 
               <div className="flex flex-wrap items-center justify-between gap-3 border-t border-hairline pt-4">
                 <div className="flex flex-wrap items-center gap-2">

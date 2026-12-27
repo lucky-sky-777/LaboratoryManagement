@@ -20,8 +20,8 @@ import {
   Drawer,
   EmptyState,
   Icon,
+  ListRowsSkeleton,
   Pagination,
-  Spinner,
   type BadgeTone,
 } from "../../../components/ui";
 
@@ -655,44 +655,13 @@ export function AuditHistoryModal({
         </Button>
       }
     >
-      {(logsPage.totalPages > 1 || logsPage.totalElements > 10) && (
-        <div className="mb-3 flex flex-col gap-2 rounded-ui-control border border-hairline bg-canvas-subtle px-3 py-2 sm:flex-row sm:items-center sm:justify-between">
-          <div className="min-w-0 flex-1">
-            <Pagination
-              compact
-              page={logsPage.number}
-              totalPages={logsPage.totalPages}
-              totalElements={logsPage.totalElements}
-              pageSize={logsPage.size}
-              disabled={loading}
-              onPageChange={setPage}
-              className="border-0 bg-transparent p-0"
-            />
-          </div>
-          {logsPage.totalElements > 10 && (
-            <div className="flex shrink-0 items-center justify-end">
-              <select
-                value={pageSize}
-                onChange={(e) => {
-                  setPageSize(Number(e.target.value));
-                  setPage(0);
-                }}
-                aria-label="Số sự kiện mỗi trang"
-                className="h-8 cursor-pointer rounded-ui-control border border-hairline-strong bg-surface px-2 text-ui-caption tabular-nums text-ink focus:outline-none focus:ring-2 focus:ring-accent-strong"
-              >
-                <option value={10}>10 / trang</option>
-                <option value={20}>20 / trang</option>
-                <option value={50}>50 / trang</option>
-              </select>
-            </div>
-          )}
-        </div>
-      )}
       {loading ? (
-        <div className="flex flex-col items-center justify-center gap-2 py-10 text-ui-callout text-ink-2">
-          <Spinner size="md" className="text-accent-strong" />
-          <span>Đang tải lịch sử hoạt động…</span>
-        </div>
+        <ListRowsSkeleton
+          rows={3}
+          withAvatar={false}
+          actions={0}
+          label="Đang tải lịch sử hoạt động…"
+        />
       ) : error ? (
         <div className="rounded-ui-control bg-danger/[0.12] p-4 text-ui-callout text-danger-text">
           {error}
@@ -766,6 +735,39 @@ export function AuditHistoryModal({
               </div>
             );
           })}
+        </div>
+      )}
+      {(logsPage.totalPages > 1 || logsPage.totalElements > 10) && (
+        <div className="mt-3 flex flex-col gap-2 rounded-ui-control border border-hairline bg-canvas-subtle px-3 py-2 sm:flex-row sm:items-center sm:justify-between">
+          <div className="min-w-0 flex-1">
+            <Pagination
+              compact
+              page={logsPage.number}
+              totalPages={logsPage.totalPages}
+              totalElements={logsPage.totalElements}
+              pageSize={logsPage.size}
+              disabled={loading}
+              onPageChange={setPage}
+              className="border-0 bg-transparent p-0"
+            />
+          </div>
+          {logsPage.totalElements > 10 && (
+            <div className="flex shrink-0 items-center justify-end">
+              <select
+                value={pageSize}
+                onChange={(e) => {
+                  setPageSize(Number(e.target.value));
+                  setPage(0);
+                }}
+                aria-label="Số sự kiện mỗi trang"
+                className="h-8 cursor-pointer rounded-ui-control border border-hairline-strong bg-surface px-2 text-ui-caption tabular-nums text-ink focus:outline-none focus:ring-2 focus:ring-accent-strong"
+              >
+                <option value={10}>10 / trang</option>
+                <option value={20}>20 / trang</option>
+                <option value={50}>50 / trang</option>
+              </select>
+            </div>
+          )}
         </div>
       )}
     </Drawer>

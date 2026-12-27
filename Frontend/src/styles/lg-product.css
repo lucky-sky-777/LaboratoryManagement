@@ -172,6 +172,24 @@
   .lg-sidebar .lg-sidebar__item {
     gap: 0;
     padding-inline: 0.75rem;
+    isolation: isolate;
+  }
+  .lg-sidebar .lg-sidebar__item[aria-current="page"],
+  .lg-sidebar .lg-sidebar__item[aria-current="page"]:hover {
+    background: transparent;
+  }
+  .lg-sidebar .lg-sidebar__item > .lg-sidebar__icon,
+  .lg-sidebar .lg-sidebar__item > .lg-sidebar__text {
+    position: relative;
+    z-index: 1;
+  }
+  .lg-sidebar__active-pill {
+    position: absolute;
+    inset: 0;
+    z-index: 0;
+    border-radius: var(--lg-r-ui-control);
+    background: rgb(var(--lg-accent) / 0.1);
+    pointer-events: none;
   }
   .lg-sidebar__text {
     display: flex;
@@ -406,6 +424,11 @@
     background: rgb(var(--lg-canvas-subtle));
     border: 1px solid var(--lg-hairline);
     border-radius: var(--lg-r-ui-control);
+  }
+  .lg-lab-grid {
+    background-color: rgb(var(--lg-canvas-subtle));
+    background-image: radial-gradient(var(--lg-hairline-strong) 1px, transparent 1px);
+    background-size: 24px 24px;
   }
 
   /* TABLE */

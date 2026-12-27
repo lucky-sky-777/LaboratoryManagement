@@ -1,11 +1,78 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
+import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import { cn } from "@/lib/cn";
 import { useTheme } from "../../../hooks/useTheme";
+import { useSystemSettings } from "../../settings/systemSettings";
 import type { UserProfile } from "../../auth/types/AuthType";
 import type { OrganizationItemDTO } from "../types/organization";
 import { getRoleLabel } from "../types/organization";
 import type { OrganizationDetailTab } from "../../organizations/components/OrganizationDetailView";
-import { Avatar, Badge, Divider, Icon, IconButton } from "../../../components/ui";
+import {
+  Avatar,
+  Badge,
+  Divider,
+  Icon,
+  IconButton,
+  OrganizationMonogram,
+} from "../../../components/ui";
+
+const SIDEBAR_EASE: [number, number, number, number] = [0.22, 1, 0.36, 1];
+type NavDirection = 1 | -1 | 0;
+interface SidebarMotionContext {
+  direction: NavDirection;
+  reduced: boolean;
+}
+
+const SIDEBAR_HEADER_VARIANTS = {
+  initial: ({ direction, reduced }: SidebarMotionContext) => ({
+    opacity: 0,
+    x: reduced ? 0 : direction === 1 ? 10 : direction === -1 ? -10 : 0,
+    y: reduced ? 0 : direction === 0 ? 4 : 0,
+  }),
+  animate: ({ reduced }: SidebarMotionContext) => ({
+    opacity: 1,
+    x: 0,
+    y: 0,
+    transition: { duration: reduced ? 0.01 : 0.2, ease: SIDEBAR_EASE },
+  }),
+  exit: ({ direction, reduced }: SidebarMotionContext) => ({
+    opacity: 0,
+    x: reduced ? 0 : direction === 1 ? -10 : direction === -1 ? 10 : 0,
+    y: reduced ? 0 : direction === 0 ? -4 : 0,
+    transition: { duration: reduced ? 0.01 : 0.11, ease: SIDEBAR_EASE },
+  }),
+};
+
+const SIDEBAR_BODY_VARIANTS = {
+  initial: { opacity: 1 },
+  animate: { opacity: 1 },
+  exit: ({ direction, reduced }: SidebarMotionContext) => ({
+    opacity: 0,
+    x: reduced ? 0 : direction === 1 ? -14 : direction === -1 ? 14 : 0,
+    y: reduced ? 0 : direction === 0 ? -4 : 0,
+    transition: { duration: reduced ? 0.01 : 0.11, ease: SIDEBAR_EASE },
+  }),
+};
+
+function getItemMotionProps(
+  index: number,
+  direction: NavDirection,
+  reduced: boolean
+) {
+  return {
+    initial: {
+      opacity: 0,
+      x: reduced ? 0 : direction === 1 ? 14 : direction === -1 ? -14 : 0,
+      y: reduced ? 0 : direction === 0 ? 5 : 0,
+    },
+    animate: { opacity: 1, x: 0, y: 0 },
+    transition: {
+      duration: reduced ? 0.01 : 0.2,
+      ease: SIDEBAR_EASE,
+      delay: reduced ? 0 : Math.min(index, 8) * 0.016,
+    },
+  };
+}
 
 export type SidebarView =
   | "all"
@@ -51,16 +118,6 @@ interface SidebarProps {
   showPendingBadges?: boolean;
 }
 
-function getInitials(name: string): string {
-  return name
-    .split(/\s+/)
-    .filter(Boolean)
-    .slice(0, 2)
-    .map((w) => Array.from(w)[0] || "")
-    .join("")
-    .toUpperCase();
-}
-
 export function Sidebar({
   user,
   onLogout,
@@ -86,10 +143,16 @@ export function Sidebar({
   showPendingBadges = true,
 }: SidebarProps) {
   const { isDark, toggleTheme } = useTheme();
+  const sidebarId = useId();
+  const osReducedMotion = useReducedMotion();
+  const { settings } = useSystemSettings();
+  const prefersReducedMotion = Boolean(osReducedMotion) || settings.reduceMotion;
+
   const [switcherOpen, setSwitcherOpen] = useState(false);
   const [accountMenuOpen, setAccountMenuOpen] = useState(false);
   const switcherRef = useRef<HTMLDivElement>(null);
   const accountMenuRef = useRef<HTMLDivElement>(null);
+  const navScrollRef = useRef<HTMLDivElement>(null);
 
   const displayName =
     user?.display_name || user?.username || "Nghiên cứu viên";
@@ -100,6 +163,37 @@ export function Sidebar({
   const canManageOrg =
     activeOrg?.user_role === "OWNER" ||
     activeOrg?.user_role === "ORGANIZATION_MANAGER";
+
+  const contextKey =
+    isOrgContext && activeOrg ? `org-${activeOrg.id}` : "personal";
+  const [contextState, setContextState] = useState<{
+    key: string;
+    direction: NavDirection;
+  }>({ key: contextKey, direction: 0 });
+
+  if (contextState.key !== contextKey) {
+    const prevIsOrg = contextState.key.startsWith("org-");
+    const nextIsOrg = contextKey.startsWith("org-");
+    const nextDirection: NavDirection =
+      !prevIsOrg && nextIsOrg ? 1 : prevIsOrg && !nextIsOrg ? -1 : 0;
+    setContextState({ key: contextKey, direction: nextDirection });
+  }
+
+  const navDirection = contextState.direction;
+  const motionContext: SidebarMotionContext = {
+    direction: navDirection,
+    reduced: prefersReducedMotion,
+  };
+  const activePillLayoutId = `${sidebarId}-active-${contextKey}`;
+  const activePillTransition = prefersReducedMotion
+    ? { duration: 0 }
+    : { type: "spring" as const, bounce: 0.15, duration: 0.35 };
+
+  useEffect(() => {
+    if (navScrollRef.current) {
+      navScrollRef.current.scrollTop = 0;
+    }
+  }, [contextKey]);
 
   useEffect(() => {
     if (!isOpen && !accountMenuOpen && !switcherOpen) return;
@@ -291,6 +385,53 @@ export function Sidebar({
     },
   ];
 
+  const orgGroupsWithOffsets = orgNavGroups.reduce<
+    Array<{
+      title?: string;
+      items: (typeof orgNavGroups)[number]["items"];
+      headIdx: number;
+      itemStartIdx: number;
+    }>
+  >((acc, group) => {
+    const visibleItems = group.items.filter((i) => !i.hidden);
+    if (visibleItems.length === 0) return acc;
+    const prevEnd =
+      acc.length > 0
+        ? acc[acc.length - 1].itemStartIdx + acc[acc.length - 1].items.length
+        : 1;
+    const headIdx = prevEnd;
+    const itemStartIdx = group.title ? prevEnd + 1 : prevEnd;
+    acc.push({ title: group.title, items: visibleItems, headIdx, itemStartIdx });
+    return acc;
+  }, []);
+
+  const personalGroupsWithOffsets = personalNavGroups.reduce<
+    Array<{
+      title?: string;
+      items: (typeof personalNavGroups)[number]["items"];
+      headIdx: number;
+      itemStartIdx: number;
+    }>
+  >((acc, group) => {
+    const prevEnd =
+      acc.length > 0
+        ? acc[acc.length - 1].itemStartIdx + acc[acc.length - 1].items.length
+        : 0;
+    const headIdx = prevEnd;
+    const itemStartIdx = group.title ? prevEnd + 1 : prevEnd;
+    acc.push({ title: group.title, items: group.items, headIdx, itemStartIdx });
+    return acc;
+  }, []);
+
+  const orgsSectionHeadIdx =
+    personalGroupsWithOffsets.length > 0
+      ? personalGroupsWithOffsets[personalGroupsWithOffsets.length - 1]
+          .itemStartIdx +
+        personalGroupsWithOffsets[personalGroupsWithOffsets.length - 1].items
+          .length
+      : 0;
+  const orgsItemStartIdx = orgsSectionHeadIdx + 1;
+
   const renderCount = (count?: number) => {
     if (!showNavCounts || count === undefined || count <= 0) return null;
     return (
@@ -369,6 +510,14 @@ export function Sidebar({
       <aside
         aria-label="Thanh điều hướng chính"
         data-collapsed={!isOpen ? "true" : "false"}
+        data-sidebar-context={contextKey}
+        data-transition-direction={
+          navDirection === 1
+            ? "forward"
+            : navDirection === -1
+            ? "backward"
+            : "switch"
+        }
         className={cn(
           "lg-sidebar fixed inset-y-0 left-0 flex w-sidebar flex-col border-r border-hairline bg-surface lg:sticky lg:top-0 lg:z-nav lg:h-dvh lg:shrink-0 lg:translate-x-0 lg:opacity-100 lg:pointer-events-auto",
           isOpen
@@ -381,56 +530,78 @@ export function Sidebar({
           ref={switcherRef}
           className="relative flex h-toolbar shrink-0 items-center justify-between gap-2 border-b border-hairline px-3"
         >
-          {isOrgContext && activeOrg ? (
-            <button
-              type="button"
-              onClick={() => setSwitcherOpen((prev) => !prev)}
-              aria-expanded={switcherOpen}
-              aria-haspopup="listbox"
-              title={!isOpen ? `${activeOrg.name} (${activeOrg.code})` : undefined}
-              className="flex min-w-0 flex-1 cursor-pointer items-center rounded-ui-control px-1.5 py-1 text-left transition-colors hover:bg-ink/[0.05] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-strong"
-            >
-              <span className="flex size-7 shrink-0 items-center justify-center rounded-ui-control bg-accent-fill text-ui-caption font-semibold text-accent-ink">
-                {getInitials(activeOrg.name)}
-              </span>
-              <span className="lg-sidebar__text">
-                <span className="min-w-0 flex-1">
-                  <span className="block truncate text-ui-headline leading-tight text-ink">
-                    {activeOrg.name}
-                  </span>
-                  <span className="block truncate font-mono text-ui-caption text-ink-3">
-                    {activeOrg.code}
-                  </span>
-                </span>
-                <Icon
-                  name="expand_more"
-                  size={15}
-                  className="shrink-0 text-ink-3"
-                />
-              </span>
-            </button>
-          ) : (
-            <button
-              type="button"
-              onClick={() =>
-                handleNavigate(() => {
-                  onSelectOrg(null);
-                  onSelectView("all");
-                })
-              }
-              title={!isOpen ? "HikariLab — Tổng quan" : undefined}
-              className="flex min-w-0 w-full cursor-pointer items-center rounded-ui-control px-1.5 py-1 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-strong"
-            >
-              <span className="flex size-7 shrink-0 items-center justify-center rounded-ui-control bg-accent-fill text-accent-ink">
-                <Icon name="science" size={16} />
-              </span>
-              <span className="lg-sidebar__text">
-                <span className="truncate text-ui-title-3 font-semibold text-ink" translate="no">
-                  HikariLab
-                </span>
-              </span>
-            </button>
-          )}
+          <div className="min-w-0 flex-1 overflow-hidden">
+            <AnimatePresence mode="wait" initial={false} custom={motionContext}>
+              <motion.div
+                key={contextKey}
+                custom={motionContext}
+                variants={SIDEBAR_HEADER_VARIANTS}
+                initial="initial"
+                animate="animate"
+                exit="exit"
+              >
+                {isOrgContext && activeOrg ? (
+                  <button
+                    type="button"
+                    onClick={() => setSwitcherOpen((prev) => !prev)}
+                    aria-expanded={switcherOpen}
+                    aria-haspopup="listbox"
+                    title={
+                      !isOpen
+                        ? `${activeOrg.name} (${activeOrg.code})`
+                        : undefined
+                    }
+                    className="flex w-full min-w-0 cursor-pointer items-center rounded-ui-control px-1.5 py-1 text-left transition-colors hover:bg-ink/[0.05] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-strong"
+                  >
+                    <OrganizationMonogram
+                      name={activeOrg.name}
+                      seed={activeOrg.code || activeOrg.id}
+                      size="md"
+                    />
+                    <span className="lg-sidebar__text">
+                      <span className="min-w-0 flex-1">
+                        <span className="block truncate text-ui-headline leading-tight text-ink">
+                          {activeOrg.name}
+                        </span>
+                        <span className="block truncate font-mono text-ui-caption text-ink-3">
+                          {activeOrg.code}
+                        </span>
+                      </span>
+                      <Icon
+                        name="expand_more"
+                        size={15}
+                        className="shrink-0 text-ink-3"
+                      />
+                    </span>
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() =>
+                      handleNavigate(() => {
+                        onSelectOrg(null);
+                        onSelectView("all");
+                      })
+                    }
+                    title={!isOpen ? "HikariLab — Tổng quan" : undefined}
+                    className="flex w-full min-w-0 cursor-pointer items-center rounded-ui-control px-1.5 py-1 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-strong"
+                  >
+                    <span className="flex size-7 shrink-0 items-center justify-center rounded-ui-control bg-accent-fill text-accent-ink">
+                      <Icon name="science" size={16} />
+                    </span>
+                    <span className="lg-sidebar__text">
+                      <span
+                        className="truncate text-ui-title-3 font-semibold text-ink"
+                        translate="no"
+                      >
+                        HikariLab
+                      </span>
+                    </span>
+                  </button>
+                )}
+              </motion.div>
+            </AnimatePresence>
+          </div>
 
           <div className="lg:hidden">
             <IconButton
@@ -488,9 +659,11 @@ export function Sidebar({
                         : "text-ink hover:bg-ink/[0.05]"
                     )}
                   >
-                    <span className="flex size-6 shrink-0 items-center justify-center rounded bg-surface-3 text-ui-caption font-semibold text-ink-2">
-                      {getInitials(org.name)}
-                    </span>
+                    <OrganizationMonogram
+                      name={org.name}
+                      seed={org.code || org.id}
+                      size="sm"
+                    />
                     <span className="min-w-0 flex-1 truncate text-ui-callout font-medium">
                       {org.name}
                     </span>
@@ -509,253 +682,330 @@ export function Sidebar({
         </div>
 
         {/* Navigation Body */}
-        <div className="lg-sidebar__nav flex flex-1 flex-col overflow-y-auto overflow-x-hidden overscroll-contain px-2.5 py-3">
-          {isOrgContext && activeOrg ? (
-            <div className="space-y-1">
-              <button
-                type="button"
-                onClick={() =>
-                  handleNavigate(() => {
-                    onSelectOrg(null);
-                    onSelectView("all");
-                  })
-                }
-                title={!isOpen ? "Tất cả tổ chức" : undefined}
-                className="lg-sidebar__item mb-1 w-full cursor-pointer text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-strong"
-              >
-                <span className="lg-sidebar__icon relative flex size-5 shrink-0 items-center justify-center">
-                  <Icon name="arrow_back" size={18} />
-                </span>
-                <span className="lg-sidebar__text">
-                  <span className="min-w-0 flex-1 truncate">
-                    Tất cả tổ chức
-                  </span>
-                </span>
-              </button>
+        <div
+          ref={navScrollRef}
+          className="lg-sidebar__nav flex flex-1 flex-col overflow-y-auto overflow-x-hidden overscroll-contain px-2.5 py-3"
+        >
+          <AnimatePresence mode="wait" initial={false} custom={motionContext}>
+            <motion.div
+              key={contextKey}
+              custom={motionContext}
+              variants={SIDEBAR_BODY_VARIANTS}
+              initial="initial"
+              animate="animate"
+              exit="exit"
+              className="space-y-1"
+            >
+              {isOrgContext && activeOrg ? (
+                <>
+                  <motion.button
+                    type="button"
+                    {...getItemMotionProps(0, navDirection, prefersReducedMotion)}
+                    onClick={() =>
+                      handleNavigate(() => {
+                        onSelectOrg(null);
+                        onSelectView("all");
+                      })
+                    }
+                    title={!isOpen ? "Tất cả tổ chức" : undefined}
+                    className="lg-sidebar__item mb-1 w-full cursor-pointer text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-strong"
+                  >
+                    <span className="lg-sidebar__icon relative flex size-5 shrink-0 items-center justify-center">
+                      <Icon name="arrow_back" size={18} />
+                    </span>
+                    <span className="lg-sidebar__text">
+                      <span className="min-w-0 flex-1 truncate">
+                        Tất cả tổ chức
+                      </span>
+                    </span>
+                  </motion.button>
 
-              {orgNavGroups.map((group, gi) => {
-                const visibleItems = group.items.filter((i) => !i.hidden);
-                if (visibleItems.length === 0) return null;
-                return (
-                  <div key={group.title ?? `org-grp-${gi}`}>
-                    {group.title && (
-                      <>
-                        <div
-                          className="lg-sidebar__collapsed-sep"
-                          aria-hidden="true"
-                        />
-                        <div className="lg-sidebar__section-title lg-sidebar__section-head">
-                          {group.title}
-                        </div>
-                      </>
-                    )}
-                    <nav className="grid grid-cols-1 gap-0.5">
-                      {visibleItems.map((item) => {
-                        const isActive = activeTab === item.tab;
-                        const hasCount =
-                          showNavCounts &&
-                          item.count !== undefined &&
-                          item.count > 0;
-                        return (
-                          <button
-                            key={item.tab}
-                            type="button"
-                            aria-current={isActive ? "page" : undefined}
-                            title={
-                              !isOpen
-                                ? hasCount
-                                  ? `${item.label} (${item.count})`
-                                  : item.label
-                                : undefined
-                            }
-                            onClick={() =>
-                              handleNavigate(() => onSelectOrgTab(item.tab))
-                            }
-                            className="lg-sidebar__item w-full cursor-pointer text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-strong"
+                  {orgGroupsWithOffsets.map((group, gi) => (
+                    <div key={group.title ?? `org-grp-${gi}`}>
+                      {group.title && (
+                        <>
+                          <div
+                            className="lg-sidebar__collapsed-sep"
+                            aria-hidden="true"
+                          />
+                          <motion.div
+                            {...getItemMotionProps(
+                              group.headIdx,
+                              navDirection,
+                              prefersReducedMotion
+                            )}
+                            className="lg-sidebar__section-title lg-sidebar__section-head"
                           >
-                            <span className="lg-sidebar__icon relative flex size-5 shrink-0 items-center justify-center">
-                              <Icon name={item.icon} size={18} />
-                              {hasCount && (
-                                <span
+                            {group.title}
+                          </motion.div>
+                        </>
+                      )}
+                      <nav className="grid grid-cols-1 gap-0.5">
+                        {group.items.map((item, ii) => {
+                          const isActive = activeTab === item.tab;
+                          const hasCount =
+                            showNavCounts &&
+                            item.count !== undefined &&
+                            item.count > 0;
+                          return (
+                            <motion.button
+                              key={item.tab}
+                              type="button"
+                              {...getItemMotionProps(
+                                group.itemStartIdx + ii,
+                                navDirection,
+                                prefersReducedMotion
+                              )}
+                              aria-current={isActive ? "page" : undefined}
+                              title={
+                                !isOpen
+                                  ? hasCount
+                                    ? `${item.label} (${item.count})`
+                                    : item.label
+                                  : undefined
+                              }
+                              onClick={() =>
+                                handleNavigate(() => onSelectOrgTab(item.tab))
+                              }
+                              className="lg-sidebar__item w-full cursor-pointer text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-strong"
+                            >
+                              {isActive && (
+                                <motion.span
+                                  layoutId={activePillLayoutId}
+                                  layout="position"
                                   aria-hidden="true"
-                                  className="lg-sidebar__dot pointer-events-none absolute -top-0.5 -right-0.5 size-1.5 rounded-pill bg-accent-fill"
+                                  data-sidebar-active-pill="true"
+                                  className="lg-sidebar__active-pill"
+                                  transition={activePillTransition}
                                 />
                               )}
-                            </span>
-                            <span className="lg-sidebar__text">
-                              <span className="min-w-0 flex-1 truncate">
-                                {item.label}
+                              <span className="lg-sidebar__icon relative flex size-5 shrink-0 items-center justify-center">
+                                <Icon name={item.icon} size={18} />
+                                {hasCount && (
+                                  <span
+                                    aria-hidden="true"
+                                    className="lg-sidebar__dot pointer-events-none absolute -top-0.5 -right-0.5 size-1.5 rounded-pill bg-accent-fill"
+                                  />
+                                )}
                               </span>
-                              {renderCount(item.count)}
-                            </span>
-                          </button>
-                        );
-                      })}
-                    </nav>
-                  </div>
-                );
-              })}
-            </div>
-          ) : (
-            <div className="space-y-1">
-              {personalNavGroups.map((group, gi) => (
-                <div key={group.title ?? `pers-grp-${gi}`}>
-                  {group.title && (
-                    <>
-                      <div
-                        className="lg-sidebar__collapsed-sep"
-                        aria-hidden="true"
-                      />
-                      <div className="lg-sidebar__section-title lg-sidebar__section-head">
-                        {group.title}
+                              <span className="lg-sidebar__text">
+                                <span className="min-w-0 flex-1 truncate">
+                                  {item.label}
+                                </span>
+                                {renderCount(item.count)}
+                              </span>
+                            </motion.button>
+                          );
+                        })}
+                      </nav>
+                    </div>
+                  ))}
+                </>
+              ) : (
+                <>
+                  {personalGroupsWithOffsets.map((group, gi) => (
+                    <div key={group.title ?? `pers-grp-${gi}`}>
+                      {group.title && (
+                        <>
+                          <div
+                            className="lg-sidebar__collapsed-sep"
+                            aria-hidden="true"
+                          />
+                          <motion.div
+                            {...getItemMotionProps(
+                              group.headIdx,
+                              navDirection,
+                              prefersReducedMotion
+                            )}
+                            className="lg-sidebar__section-title lg-sidebar__section-head"
+                          >
+                            {group.title}
+                          </motion.div>
+                        </>
+                      )}
+                      <nav className="grid grid-cols-1 gap-0.5">
+                        {group.items.map((item, ii) => {
+                          const hasCount =
+                            showNavCounts &&
+                            item.count !== undefined &&
+                            item.count > 0;
+                          return (
+                            <motion.button
+                              key={item.view}
+                              type="button"
+                              {...getItemMotionProps(
+                                group.itemStartIdx + ii,
+                                navDirection,
+                                prefersReducedMotion
+                              )}
+                              aria-current={item.isActive ? "page" : undefined}
+                              title={
+                                !isOpen
+                                  ? hasCount
+                                    ? `${item.label} (${item.count})`
+                                    : item.label
+                                  : undefined
+                              }
+                              onClick={() =>
+                                handleNavigate(() => {
+                                  if (item.view === "all") onSelectOrg(null);
+                                  onSelectView(item.view);
+                                })
+                              }
+                              className="lg-sidebar__item w-full cursor-pointer text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-strong"
+                            >
+                              {item.isActive && (
+                                <motion.span
+                                  layoutId={activePillLayoutId}
+                                  layout="position"
+                                  aria-hidden="true"
+                                  data-sidebar-active-pill="true"
+                                  className="lg-sidebar__active-pill"
+                                  transition={activePillTransition}
+                                />
+                              )}
+                              <span className="lg-sidebar__icon relative flex size-5 shrink-0 items-center justify-center">
+                                <Icon name={item.icon} size={18} />
+                                {hasCount && (
+                                  <span
+                                    aria-hidden="true"
+                                    className="lg-sidebar__dot pointer-events-none absolute -top-0.5 -right-0.5 size-1.5 rounded-pill bg-accent-fill"
+                                  />
+                                )}
+                              </span>
+                              <span className="lg-sidebar__text">
+                                <span className="min-w-0 flex-1 truncate">
+                                  {item.label}
+                                </span>
+                                {renderCount(item.count)}
+                              </span>
+                            </motion.button>
+                          );
+                        })}
+                      </nav>
+                    </div>
+                  ))}
+
+                  {/* Organizations Quick Access */}
+                  <div className="pt-2">
+                    <div
+                      className="lg-sidebar__collapsed-sep"
+                      aria-hidden="true"
+                    />
+                    <motion.div
+                      {...getItemMotionProps(
+                        orgsSectionHeadIdx,
+                        navDirection,
+                        prefersReducedMotion
+                      )}
+                      className="lg-sidebar__section-title lg-sidebar__section-head flex items-center justify-between"
+                    >
+                      <span>Tổ chức ({organizations.length})</span>
+                      <button
+                        type="button"
+                        tabIndex={!isOpen ? -1 : undefined}
+                        onClick={() => handleNavigate(onOpenCreateModal)}
+                        title="Tạo tổ chức mới"
+                        className="cursor-pointer rounded p-0.5 text-ink-3 hover:bg-ink/[0.06] hover:text-ink"
+                      >
+                        <Icon name="add" size={14} />
+                      </button>
+                    </motion.div>
+
+                    {organizations.length > 0 ? (
+                      <div className="grid grid-cols-1 gap-0.5">
+                        {organizations.slice(0, 8).map((org, oi) => {
+                          const hasPending = Boolean(
+                            showPendingBadges &&
+                              org.pending_requests_count &&
+                              org.pending_requests_count > 0
+                          );
+                          return (
+                            <motion.button
+                              key={org.id}
+                              type="button"
+                              {...getItemMotionProps(
+                                orgsItemStartIdx + oi,
+                                navDirection,
+                                prefersReducedMotion
+                              )}
+                              onClick={() =>
+                                handleNavigate(() => onSelectOrg(org.id))
+                              }
+                              title={`${org.name} (${org.code}) — ${getRoleLabel(
+                                org.user_role
+                              )}`}
+                              className="lg-sidebar__item w-full cursor-pointer text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-strong"
+                            >
+                              <span className="lg-sidebar__icon relative flex size-5 shrink-0 items-center justify-center">
+                                <OrganizationMonogram
+                                  name={org.name}
+                                  seed={org.code || org.id}
+                                  size="xs"
+                                />
+                                {hasPending && (
+                                  <span
+                                    aria-hidden="true"
+                                    className="lg-sidebar__dot pointer-events-none absolute -top-0.5 -right-0.5 size-1.5 rounded-pill bg-accent-fill"
+                                  />
+                                )}
+                              </span>
+                              <span className="lg-sidebar__text">
+                                <span className="min-w-0 flex-1 truncate">
+                                  {org.name}
+                                </span>
+                                {hasPending
+                                  ? renderCount(org.pending_requests_count)
+                                  : null}
+                              </span>
+                            </motion.button>
+                          );
+                        })}
+                        {organizations.length > 8 && (
+                          <div className="lg-sidebar__collapsible-block">
+                            <button
+                              type="button"
+                              tabIndex={!isOpen ? -1 : undefined}
+                              onClick={() =>
+                                handleNavigate(() => {
+                                  onSelectOrg(null);
+                                  onSelectView("all");
+                                })
+                              }
+                              className="px-2.5 py-1.5 text-left text-ui-caption font-medium text-accent-strong hover:underline cursor-pointer"
+                            >
+                              Xem tất cả {organizations.length} tổ chức →
+                            </button>
+                          </div>
+                        )}
                       </div>
-                    </>
-                  )}
-                  <nav className="grid grid-cols-1 gap-0.5">
-                    {group.items.map((item) => {
-                      const hasCount =
-                        showNavCounts &&
-                        item.count !== undefined &&
-                        item.count > 0;
-                      return (
-                        <button
-                          key={item.view}
-                          type="button"
-                          aria-current={item.isActive ? "page" : undefined}
-                          title={
-                            !isOpen
-                              ? hasCount
-                                ? `${item.label} (${item.count})`
-                                : item.label
-                              : undefined
-                          }
-                          onClick={() =>
-                            handleNavigate(() => {
-                              if (item.view === "all") onSelectOrg(null);
-                              onSelectView(item.view);
-                            })
-                          }
-                          className="lg-sidebar__item w-full cursor-pointer text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-strong"
-                        >
-                          <span className="lg-sidebar__icon relative flex size-5 shrink-0 items-center justify-center">
-                            <Icon name={item.icon} size={18} />
-                            {hasCount && (
-                              <span
-                                aria-hidden="true"
-                                className="lg-sidebar__dot pointer-events-none absolute -top-0.5 -right-0.5 size-1.5 rounded-pill bg-accent-fill"
-                              />
-                            )}
-                          </span>
-                          <span className="lg-sidebar__text">
-                            <span className="min-w-0 flex-1 truncate">
-                              {item.label}
-                            </span>
-                            {renderCount(item.count)}
-                          </span>
-                        </button>
-                      );
-                    })}
-                  </nav>
-                </div>
-              ))}
-
-              {/* Organizations Quick Access */}
-              <div className="pt-2">
-                <div
-                  className="lg-sidebar__collapsed-sep"
-                  aria-hidden="true"
-                />
-                <div className="lg-sidebar__section-title lg-sidebar__section-head flex items-center justify-between">
-                  <span>Tổ chức ({organizations.length})</span>
-                  <button
-                    type="button"
-                    tabIndex={!isOpen ? -1 : undefined}
-                    onClick={() => handleNavigate(onOpenCreateModal)}
-                    title="Tạo tổ chức mới"
-                    className="cursor-pointer rounded p-0.5 text-ink-3 hover:bg-ink/[0.06] hover:text-ink"
-                  >
-                    <Icon name="add" size={14} />
-                  </button>
-                </div>
-
-                {organizations.length > 0 ? (
-                  <div className="grid grid-cols-1 gap-0.5">
-                    {organizations.slice(0, 8).map((org) => {
-                      const hasPending = Boolean(
-                        showPendingBadges &&
-                          org.pending_requests_count &&
-                          org.pending_requests_count > 0
-                      );
-                      return (
-                        <button
-                          key={org.id}
-                          type="button"
-                          onClick={() =>
-                            handleNavigate(() => onSelectOrg(org.id))
-                          }
-                          title={`${org.name} (${org.code}) — ${getRoleLabel(
-                            org.user_role
-                          )}`}
-                          className="lg-sidebar__item w-full cursor-pointer text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-strong"
-                        >
-                          <span className="lg-sidebar__icon relative flex size-5 shrink-0 items-center justify-center">
-                            <span className="flex size-5 shrink-0 items-center justify-center rounded bg-surface-3 text-[10px] font-semibold text-ink-2">
-                              {getInitials(org.name)}
-                            </span>
-                            {hasPending && (
-                              <span
-                                aria-hidden="true"
-                                className="lg-sidebar__dot pointer-events-none absolute -top-0.5 -right-0.5 size-1.5 rounded-pill bg-accent-fill"
-                              />
-                            )}
-                          </span>
-                          <span className="lg-sidebar__text">
-                            <span className="min-w-0 flex-1 truncate">
-                              {org.name}
-                            </span>
-                            {hasPending
-                              ? renderCount(org.pending_requests_count)
-                              : null}
-                          </span>
-                        </button>
-                      );
-                    })}
-                    {organizations.length > 8 && (
-                      <div className="lg-sidebar__collapsible-block">
+                    ) : (
+                      <motion.div
+                        {...getItemMotionProps(
+                          orgsItemStartIdx,
+                          navDirection,
+                          prefersReducedMotion
+                        )}
+                        className="lg-sidebar__collapsible-block space-y-1 px-2.5 py-1.5"
+                      >
+                        <p className="text-ui-caption text-ink-3">
+                          Chưa tham gia tổ chức nào
+                        </p>
                         <button
                           type="button"
                           tabIndex={!isOpen ? -1 : undefined}
-                          onClick={() =>
-                            handleNavigate(() => {
-                              onSelectOrg(null);
-                              onSelectView("all");
-                            })
-                          }
-                          className="px-2.5 py-1.5 text-left text-ui-caption font-medium text-accent-strong hover:underline cursor-pointer"
+                          onClick={() => handleNavigate(onOpenJoinModal)}
+                          className="cursor-pointer text-ui-caption font-medium text-accent-strong hover:underline"
                         >
-                          Xem tất cả {organizations.length} tổ chức →
+                          + Tham gia bằng mã
                         </button>
-                      </div>
+                      </motion.div>
                     )}
                   </div>
-                ) : (
-                  <div className="lg-sidebar__collapsible-block space-y-1 px-2.5 py-1.5">
-                    <p className="text-ui-caption text-ink-3">
-                      Chưa tham gia tổ chức nào
-                    </p>
-                    <button
-                      type="button"
-                      tabIndex={!isOpen ? -1 : undefined}
-                      onClick={() => handleNavigate(onOpenJoinModal)}
-                      className="cursor-pointer text-ui-caption font-medium text-accent-strong hover:underline"
-                    >
-                      + Tham gia bằng mã
-                    </button>
-                  </div>
-                )}
-              </div>
-            </div>
-          )}
+                </>
+              )}
+            </motion.div>
+          </AnimatePresence>
         </div>
 
         {/* Sticky Bottom Account Menu */}

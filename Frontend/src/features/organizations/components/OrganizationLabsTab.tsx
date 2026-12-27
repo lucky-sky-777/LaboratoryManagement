@@ -20,7 +20,7 @@ import {
   Icon,
   IconButton,
   Pagination,
-  Spinner,
+  TableSkeleton,
 } from "../../../components/ui";
 
 interface OrganizationLabsTabProps {
@@ -165,24 +165,13 @@ export function OrganizationLabsTab({
 
       {/* Content Area */}
       <div className="space-y-3">
-        <Pagination
-          page={labsPage.number}
-          totalPages={labsPage.totalPages}
-          totalElements={labsPage.totalElements}
-          pageSize={labsPage.size}
-          disabled={loading}
-          onPageChange={onPageChange}
-          onPageSizeChange={onPageSizeChange}
-          itemLabel="phòng thí nghiệm"
-        />
         <UICard padded={false}>
         {loading ? (
-          <div className="flex flex-col items-center justify-center space-y-3 py-16 text-ink-2">
-            <Spinner size="lg" className="text-accent-strong" />
-            <p className="text-ui-body font-medium">
-              Đang tải danh sách phòng thí nghiệm…
-            </p>
-          </div>
+          <TableSkeleton
+            columns={5}
+            rows={5}
+            label="Đang tải danh sách phòng thí nghiệm…"
+          />
         ) : error ? (
           <EmptyState
             icon="error"
@@ -470,6 +459,16 @@ export function OrganizationLabsTab({
           />
         )}
         </UICard>
+        <Pagination
+          page={labsPage.number}
+          totalPages={labsPage.totalPages}
+          totalElements={labsPage.totalElements}
+          pageSize={labsPage.size}
+          disabled={loading}
+          onPageChange={onPageChange}
+          onPageSizeChange={onPageSizeChange}
+          itemLabel="phòng thí nghiệm"
+        />
       </div>
 
       {/* Create / Edit Modals */}

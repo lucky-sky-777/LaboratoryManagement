@@ -1,12 +1,12 @@
 import { useState, type SyntheticEvent } from "react";
 import { useNavigate, useLocation, Navigate, Link } from "react-router";
-import { UICard } from "@/components/lg";
 import { useTheme } from "../../../hooks/useTheme";
 import { useAuth } from "../context/AuthContext";
 import { tokenStorage } from "../../../utils/TokenStorage";
 import { getSystemSettings } from "../../settings/systemSettings";
 import { HttpError } from "../../../services/http/HttpError";
 import { GoogleSignInButton } from "../components/GoogleSignInButton";
+import { AuthShowcasePanel } from "../components/AuthShowcasePanel";
 import { Button, IconButton, Icon, TextField, Divider } from "../../../components/ui";
 
 interface LocationState {
@@ -21,24 +21,6 @@ interface FieldErrors {
   username?: string;
   password?: string;
 }
-
-const CAPABILITY_HIGHLIGHTS = [
-  {
-    icon: "domain",
-    title: "Tổ chức & Phòng thí nghiệm tập trung",
-    desc: "Quản lý đa tổ chức, phân tách khu vực phòng lab công khai và riêng tư rõ ràng.",
-  },
-  {
-    icon: "shield_person",
-    title: "Phân quyền theo vai trò minh bạch",
-    desc: "Kiểm soát quyền hạn Chủ sở hữu, Quản lý tổ chức, Quản lý lab và Thành viên.",
-  },
-  {
-    icon: "how_to_reg",
-    title: "Điều phối gia nhập & lời mời",
-    desc: "Phê duyệt yêu cầu bằng mã mời hoặc gửi lời mời trực tiếp qua email và username.",
-  },
-];
 
 function SignInPage() {
   const location = useLocation();
@@ -135,57 +117,14 @@ function SignInPage() {
 
   return (
     <div
-      className="lg-root min-h-dvh bg-canvas-subtle text-ink flex flex-col lg:grid lg:grid-cols-[minmax(0,1fr)_minmax(0,1.15fr)]"
+      className="lg-root min-h-dvh bg-canvas text-ink flex flex-col lg:grid lg:grid-cols-[minmax(0,1.05fr)_minmax(0,0.95fr)]"
       data-density="product"
     >
-      {/* Left Brand Panel (Desktop) */}
-      <aside className="hidden lg:flex flex-col justify-between border-r border-hairline bg-canvas p-10 xl:p-14">
-        <div className="flex items-center gap-2.5">
-          <Icon name="science" size={22} className="text-accent-strong" />
-          <span className="text-ui-title-2 text-ink" translate="no">
-            HikariLab
-          </span>
-        </div>
-
-        <div className="my-auto max-w-md space-y-8 py-12">
-          <div className="space-y-3">
-            <h2 className="text-ui-large-title leading-tight text-ink">
-              Chuẩn hóa phòng thí nghiệm.{" "}
-              <span className="text-ink-2">
-                Quản lý tổ chức, thiết bị và lịch sử dụng tập trung.
-              </span>
-            </h2>
-            <p className="text-ui-body leading-relaxed text-ink-2">
-              Không gian làm việc thống nhất cho giảng viên, nghiên cứu viên và ban quản lý phòng thí nghiệm.
-            </p>
-          </div>
-
-          <ul className="space-y-4">
-            {CAPABILITY_HIGHLIGHTS.map((item) => (
-              <li key={item.title} className="flex items-start gap-3">
-                <Icon
-                  name={item.icon}
-                  size={20}
-                  className="mt-0.5 shrink-0 text-ink-2"
-                />
-                <div>
-                  <div className="text-ui-headline text-ink">{item.title}</div>
-                  <div className="mt-0.5 text-ui-callout leading-relaxed text-ink-2">
-                    {item.desc}
-                  </div>
-                </div>
-              </li>
-            ))}
-          </ul>
-        </div>
-
-        <div className="text-ui-subhead text-ink-3">
-          Hệ thống Quản lý Phòng thí nghiệm HikariLab
-        </div>
-      </aside>
+      {/* Left Laboratory Showcase Panel (Desktop) */}
+      <AuthShowcasePanel mode="signin" />
 
       {/* Right Auth Column */}
-      <main className="relative flex flex-1 flex-col items-center justify-center px-4 py-10 sm:px-8">
+      <main className="relative flex flex-1 flex-col items-center justify-center px-6 py-12 sm:px-10">
         <div className="absolute top-4 right-4">
           <IconButton
             icon={isDark ? "sun" : "moon"}
@@ -197,25 +136,33 @@ function SignInPage() {
           />
         </div>
 
-        <div className="w-full max-w-[400px]">
-          <UICard className="rounded-ui-window p-6 sm:p-8">
-            <header className="mb-6 text-center lg:text-left">
-              <div className="mb-3 inline-flex items-center gap-2 lg:hidden">
-                <Icon name="science" size={22} className="text-accent-strong" />
-                <span className="text-ui-title-2 text-ink" translate="no">
-                  HikariLab
-                </span>
-              </div>
-              <h1 className="text-ui-title-1 text-ink">Đăng nhập hệ thống</h1>
-              <p className="mt-1 text-ui-callout text-ink-2">
-                Truy cập không gian quản lý phòng thí nghiệm{" "}
-                <span className="font-medium text-ink" translate="no">
-                  HikariLab
-                </span>
-              </p>
-            </header>
+        <div className="w-full max-w-sm">
+          <header className="mb-7 text-center lg:text-left">
+            <Link
+              to="/"
+              className="mb-5 inline-flex items-center gap-2.5 rounded-ui-control lg:hidden focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-strong"
+            >
+              <span className="flex size-7 shrink-0 items-center justify-center rounded-ui-control bg-accent-fill text-accent-ink">
+                <Icon name="science" size={16} />
+              </span>
+              <span
+                className="text-ui-title-3 font-semibold text-ink"
+                translate="no"
+              >
+                HikariLab
+              </span>
+            </Link>
+            <h1 className="text-ui-title-1 text-ink">Đăng nhập</h1>
+            <p className="mt-1 text-ui-callout text-ink-2">
+              Tiếp tục vào không gian{" "}
+              <span className="font-medium text-ink" translate="no">
+                HikariLab
+              </span>
+              .
+            </p>
+          </header>
 
-            <div className="space-y-5">
+          <div className="space-y-5">
               <GoogleSignInButton
                 text="Đăng nhập với Google"
                 disabled={loading || isSuccess}
@@ -331,20 +278,19 @@ function SignInPage() {
                 </div>
               </form>
 
-              <div className="border-t border-hairline pt-4 text-center text-ui-callout text-ink-2">
-                Chưa có tài khoản?{" "}
-                <Link
-                  to="/signup"
-                  className="font-medium text-accent-strong hover:underline"
-                >
-                  Đăng ký ngay
-                </Link>
-              </div>
+            <div className="border-t border-hairline pt-4 text-center text-ui-callout text-ink-2">
+              Chưa có tài khoản?{" "}
+              <Link
+                to="/signup"
+                className="font-medium text-accent-strong hover:underline"
+              >
+                Đăng ký ngay
+              </Link>
             </div>
-          </UICard>
+          </div>
 
-          <footer className="mt-6 text-center text-ui-subhead text-ink-3 lg:hidden">
-            Hệ thống Quản lý Phòng thí nghiệm HikariLab
+          <footer className="mt-8 text-center text-ui-caption text-ink-3 lg:hidden">
+            HikariLab · Quản lý phòng thí nghiệm &amp; thiết bị
           </footer>
         </div>
       </main>

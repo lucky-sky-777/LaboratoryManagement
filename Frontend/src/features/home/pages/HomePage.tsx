@@ -1,6 +1,6 @@
 import { useState, useMemo, useEffect, useCallback, useRef } from "react";
 import { useNavigate, useParams, useLocation } from "react-router";
-import { SearchField, SegmentedControl, UICard, UICardHeader } from "@/components/lg";
+import { SearchField, SegmentedControl, UICard } from "@/components/lg";
 import { cn } from "@/lib/cn";
 import {
   STALE_TIMES,
@@ -73,12 +73,15 @@ import {
   Badge,
   Button,
   ConfirmDialog,
+  DetailViewSkeleton,
   EmptyState,
   Icon,
+  ListRowsSkeleton,
+  OrgDirectorySkeleton,
   PageHeader,
   Pagination,
   Select,
-  Spinner,
+  TabTransition,
   Toast,
   type ToastType,
 } from "../../../components/ui";
@@ -1429,6 +1432,15 @@ export function HomePage() {
     searchQuery.trim() || filterTab !== "all" || privacyFilter !== "ALL"
   );
 
+  const mainViewKey =
+    activeView !== "all"
+      ? activeView
+      : isInvalidOrgRoute
+      ? "invalid-org"
+      : selectedOrgId !== null
+      ? `org-${selectedOrgId}`
+      : "dashboard";
+
   return (
     <div
       className="lg-root lg-app min-h-dvh bg-canvas-subtle text-ink flex items-start"
@@ -1502,12 +1514,12 @@ export function HomePage() {
               />
             )}
 
+            <TabTransition transitionKey={mainViewKey}>
             {/* View: Join Requests Management */}
             {activeView === "requests" && (
               <div className="space-y-5">
                 <PageHeader
                   title="Yêu cầu gia nhập"
-                  description="Phê duyệt yêu cầu xin gia nhập các tổ chức bạn quản lý hoặc theo dõi yêu cầu đã gửi"
                   actions={
                     <Button
                       variant="outlined"
@@ -1537,36 +1549,16 @@ export function HomePage() {
                   ]}
                 />
 
+                <TabTransition transitionKey={requestsSubTab}>
                 {requestsSubTab === "pending" ? (
                 <div className="space-y-3">
-                  <div className="px-0.5">
-                    <UICardHeader
-                      title={`Yêu cầu chờ bạn duyệt (${managedRequestsPage.totalElements})`}
-                      caption="Các yêu cầu gửi tới tổ chức bạn có quyền quản lý"
-                      className="mb-0"
-                    />
-                  </div>
-                  <Pagination
-                    page={managedRequestsPage.number}
-                    totalPages={managedRequestsPage.totalPages}
-                    totalElements={managedRequestsPage.totalElements}
-                    pageSize={managedRequestsPage.size}
-                    disabled={loadingManagedRequests}
-                    onPageChange={setManagedReqPageIndex}
-                    onPageSizeChange={(size) => {
-                      setManagedReqPageSize(size);
-                      setManagedReqPageIndex(0);
-                    }}
-                    itemLabel="yêu cầu"
-                  />
                   <UICard padded={false}>
                   {loadingManagedRequests ? (
-                    <div className="flex flex-col items-center justify-center space-y-2 py-12 text-ink-2">
-                      <Spinner size="md" className="text-accent-strong" />
-                      <span className="text-ui-callout">
-                        Đang tải yêu cầu chờ duyệt…
-                      </span>
-                    </div>
+                    <ListRowsSkeleton
+                      rows={3}
+                      actions={2}
+                      label="Đang tải yêu cầu chờ duyệt…"
+                    />
                   ) : managedRequestsPage.content.length > 0 ? (
                     <div className="divide-y divide-hairline">
                       {managedRequestsPage.content.map((req) => {
@@ -1641,40 +1633,31 @@ export function HomePage() {
                     />
                   )}
                   </UICard>
+                  <Pagination
+                    page={managedRequestsPage.number}
+                    totalPages={managedRequestsPage.totalPages}
+                    totalElements={managedRequestsPage.totalElements}
+                    pageSize={managedRequestsPage.size}
+                    disabled={loadingManagedRequests}
+                    onPageChange={setManagedReqPageIndex}
+                    onPageSizeChange={(size) => {
+                      setManagedReqPageSize(size);
+                      setManagedReqPageIndex(0);
+                    }}
+                    itemLabel="yêu cầu"
+                  />
                 </div>
                 ) : (
                 /* My Sent Join Requests */
                 <div className="space-y-3">
-                  <div className="px-0.5">
-                    <UICardHeader
-                      title={`Yêu cầu tham gia tôi đã gửi (${myRequestsPage.totalElements})`}
-                      caption="Theo dõi trạng thái hoặc hủy các yêu cầu đang chờ duyệt"
-                      className="mb-0"
-                    />
-                  </div>
-
-                  <Pagination
-                    page={myRequestsPage.number}
-                    totalPages={myRequestsPage.totalPages}
-                    totalElements={myRequestsPage.totalElements}
-                    pageSize={myRequestsPage.size}
-                    disabled={loadingMyRequests}
-                    onPageChange={setMyReqPageIndex}
-                    onPageSizeChange={(size) => {
-                      setMyReqPageSize(size);
-                      setMyReqPageIndex(0);
-                    }}
-                    itemLabel="yêu cầu"
-                  />
-
                   <UICard padded={false}>
                   {loadingMyRequests ? (
-                    <div className="flex flex-col items-center justify-center space-y-2 py-12 text-ink-2">
-                      <Spinner size="md" className="text-accent-strong" />
-                      <span className="text-ui-callout">
-                        Đang tải yêu cầu đã gửi…
-                      </span>
-                    </div>
+                    <ListRowsSkeleton
+                      rows={3}
+                      withAvatar={false}
+                      actions={1}
+                      label="Đang tải yêu cầu đã gửi…"
+                    />
                   ) : myRequestsPage.content.length > 0 ? (
                     <div className="divide-y divide-hairline">
                       {myRequestsPage.content.map((req) => (
@@ -1700,6 +1683,7 @@ export function HomePage() {
                                     ? "neutral"
                                     : "warning"
                                 }
+                                dot={req.status === "PENDING"}
                               >
                                 {req.status === "PENDING"
                                   ? "Chờ duyệt"
@@ -1762,8 +1746,22 @@ export function HomePage() {
                     />
                   )}
                   </UICard>
+                  <Pagination
+                    page={myRequestsPage.number}
+                    totalPages={myRequestsPage.totalPages}
+                    totalElements={myRequestsPage.totalElements}
+                    pageSize={myRequestsPage.size}
+                    disabled={loadingMyRequests}
+                    onPageChange={setMyReqPageIndex}
+                    onPageSizeChange={(size) => {
+                      setMyReqPageSize(size);
+                      setMyReqPageIndex(0);
+                    }}
+                    itemLabel="yêu cầu"
+                  />
                 </div>
                 )}
+                </TabTransition>
               </div>
             )}
 
@@ -1916,12 +1914,7 @@ export function HomePage() {
                 />
               ) : selectedOrgId !== null ? (
                 (loadingOrgs || isDirectOrgLoading) && !accessedOrg ? (
-                  <div className="flex flex-col items-center justify-center space-y-3 py-16 text-ink-2">
-                    <Spinner size="lg" className="text-accent-strong" />
-                    <p className="text-ui-body font-medium">
-                      Đang tải thông tin tổ chức…
-                    </p>
-                  </div>
+                  <DetailViewSkeleton label="Đang tải thông tin tổ chức…" />
                 ) : accessedOrg ? (
                   isInvalidOrgTab ? (
                     <RouteStatusView
@@ -2086,44 +2079,13 @@ export function HomePage() {
                 )
               ) : (
                 <div className="space-y-5">
-                  <PageHeader
-                    title="Không gian làm việc"
-                    description="Quản lý tổ chức nghiên cứu, lịch đặt phòng thí nghiệm và thiết bị đang theo dõi"
-                    actions={
-                      <>
-                        <Button
-                          variant="outlined"
-                          size="sm"
-                          icon="qr_code"
-                          onClick={() => setIsQrScannerOpen(true)}
-                        >
-                          Quét QR
-                        </Button>
-                        <Button
-                          variant="outlined"
-                          size="sm"
-                          icon="group_add"
-                          onClick={() => setIsJoinModalOpen(true)}
-                        >
-                          Tham gia bằng mã
-                        </Button>
-                        <Button
-                          variant="filled"
-                          size="sm"
-                          icon="add"
-                          onClick={() => setIsCreateModalOpen(true)}
-                        >
-                          Tạo tổ chức
-                        </Button>
-                      </>
-                    }
-                  />
+                  <PageHeader title="Không gian làm việc" />
 
                   {/* Action-Required Alert Strip */}
                   {(totalPendingRequests > 0 ||
                     totalPendingInvites > 0 ||
                     overdueBorrowsCount > 0) && (
-                    <div className="flex flex-wrap items-center gap-2 rounded-ui-card border border-hairline bg-surface px-4 py-2.5">
+                    <div className="flex flex-wrap items-center gap-2">
                       <span className="text-ui-subhead font-semibold text-ink">
                         Cần xử lý:
                       </span>
@@ -2245,7 +2207,7 @@ export function HomePage() {
                           <div
                             role="group"
                             aria-label="Kiểu hiển thị tổ chức"
-                            className="inline-flex h-8 items-center rounded-ui-control border border-hairline-strong bg-surface p-0.5"
+                            className="inline-flex h-8 items-center rounded-ui-control bg-ink/[0.05] p-0.5"
                           >
                             <button
                               type="button"
@@ -2256,7 +2218,7 @@ export function HomePage() {
                               className={cn(
                                 "grid size-6.5 cursor-pointer place-items-center rounded transition-colors",
                                 orgLayout === "list"
-                                  ? "bg-ink/[0.08] text-ink"
+                                  ? "bg-surface text-ink shadow-elev-1"
                                   : "text-ink-3 hover:text-ink"
                               )}
                             >
@@ -2271,7 +2233,7 @@ export function HomePage() {
                               className={cn(
                                 "grid size-6.5 cursor-pointer place-items-center rounded transition-colors",
                                 orgLayout === "grid"
-                                  ? "bg-ink/[0.08] text-ink"
+                                  ? "bg-surface text-ink shadow-elev-1"
                                   : "text-ink-3 hover:text-ink"
                               )}
                             >
@@ -2283,51 +2245,34 @@ export function HomePage() {
 
                       {/* Organizations List / Grid */}
                       {loadingOrgs ? (
-                        <UICard className="flex flex-col items-center justify-center space-y-3 py-16 text-ink-2">
-                          <Spinner size="lg" className="text-accent-strong" />
-                          <p className="text-ui-body font-medium">
-                            Đang tải danh sách tổ chức…
-                          </p>
-                        </UICard>
+                        <OrgDirectorySkeleton layout={orgLayout} />
                       ) : displayedOrganizations.length > 0 ? (
                         <div className="space-y-3">
-                          <Pagination
-                            page={orgsPage.number}
-                            totalPages={orgsPage.totalPages}
-                            totalElements={orgsPage.totalElements}
-                            pageSize={orgsPage.size}
-                            disabled={loadingOrgs}
-                            onPageChange={setOrgsPageIndex}
-                            onPageSizeChange={(size) => {
-                              setOrgsPageSize(size);
-                              setOrgsPageIndex(0);
-                            }}
-                            itemLabel="tổ chức"
-                          />
-                          <UICard padded={false}>
                           {orgLayout === "list" ? (
-                            <div className="divide-y divide-hairline">
-                              {displayedOrganizations.map((org) => (
-                                <OrganizationCard
-                                  key={org.id}
-                                  layout="list"
-                                  showPendingBadges={
-                                    uiSettings.showPendingBadges
-                                  }
-                                  organization={org}
-                                  onEnter={(o) =>
-                                    navigate(`/laboratories/${o.id}`)
-                                  }
-                                  onCopyCode={handleCopyCode}
-                                  onViewRequests={handleOpenRequestsModal}
-                                  onViewMembers={handleOpenMembersModal}
-                                  onEditOrg={handleOpenEditModal}
-                                  onTogglePin={handleTogglePin}
-                                />
-                              ))}
-                            </div>
+                            <UICard padded={false}>
+                              <div className="divide-y divide-hairline">
+                                {displayedOrganizations.map((org) => (
+                                  <OrganizationCard
+                                    key={org.id}
+                                    layout="list"
+                                    showPendingBadges={
+                                      uiSettings.showPendingBadges
+                                    }
+                                    organization={org}
+                                    onEnter={(o) =>
+                                      navigate(`/laboratories/${o.id}`)
+                                    }
+                                    onCopyCode={handleCopyCode}
+                                    onViewRequests={handleOpenRequestsModal}
+                                    onViewMembers={handleOpenMembersModal}
+                                    onEditOrg={handleOpenEditModal}
+                                    onTogglePin={handleTogglePin}
+                                  />
+                                ))}
+                              </div>
+                            </UICard>
                           ) : (
-                            <div className="grid grid-cols-1 gap-3 p-3 sm:grid-cols-2">
+                            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                               {displayedOrganizations.map((org) => (
                                 <OrganizationCard
                                   key={org.id}
@@ -2348,7 +2293,19 @@ export function HomePage() {
                               ))}
                             </div>
                           )}
-                          </UICard>
+                          <Pagination
+                            page={orgsPage.number}
+                            totalPages={orgsPage.totalPages}
+                            totalElements={orgsPage.totalElements}
+                            pageSize={orgsPage.size}
+                            disabled={loadingOrgs}
+                            onPageChange={setOrgsPageIndex}
+                            onPageSizeChange={(size) => {
+                              setOrgsPageSize(size);
+                              setOrgsPageIndex(0);
+                            }}
+                            itemLabel="tổ chức"
+                          />
                         </div>
                       ) : !hasOrgFilters ? (
                         <UICard>
@@ -2487,7 +2444,14 @@ export function HomePage() {
                                       {formatDateTimeSetting(b.start_at)}
                                     </div>
                                   </div>
-                                  <Badge tone={meta.tone} className="shrink-0">
+                                  <Badge
+                                    tone={meta.tone}
+                                    dot={
+                                      b.status === "PENDING" ||
+                                      b.status === "IN_USE"
+                                    }
+                                    className="shrink-0"
+                                  >
                                     {meta.label}
                                   </Badge>
                                 </button>
@@ -2553,7 +2517,15 @@ export function HomePage() {
                                       {formatDateTimeSetting(b.end_at)}
                                     </div>
                                   </div>
-                                  <Badge tone={meta.tone} className="shrink-0">
+                                  <Badge
+                                    tone={meta.tone}
+                                    dot={
+                                      b.status === "PENDING" ||
+                                      b.status === "HANDED_OVER" ||
+                                      b.status === "OVERDUE"
+                                    }
+                                    className="shrink-0"
+                                  >
                                     {meta.label}
                                   </Badge>
                                 </button>
@@ -2570,6 +2542,7 @@ export function HomePage() {
                   </div>
                 </div>
               ))}
+            </TabTransition>
           </div>
         </main>
       </div>

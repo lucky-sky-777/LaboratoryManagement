@@ -37,7 +37,7 @@ export function Badge({
   children,
   className = "",
 }: BadgeProps) {
-  const showDot = dot ?? !icon;
+  const showDot = Boolean(dot && !icon);
 
   return (
     <LGBadge

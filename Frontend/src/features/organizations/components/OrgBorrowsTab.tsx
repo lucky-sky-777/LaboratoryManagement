@@ -21,7 +21,7 @@ import {
   Modal,
   Pagination,
   Select,
-  Spinner,
+  TableSkeleton,
   TextField,
 } from "../../../components/ui";
 import { getSystemSettings } from "../../settings/systemSettings";
@@ -283,24 +283,13 @@ export function OrgBorrowsTab({
 
       {/* Borrow Table / List */}
       <div className="space-y-3">
-        <Pagination
-          page={borrowsPage.number}
-          totalPages={borrowsPage.totalPages}
-          totalElements={borrowsPage.totalElements}
-          pageSize={borrowsPage.size}
-          disabled={loading}
-          onPageChange={onPageChange}
-          onPageSizeChange={onPageSizeChange}
-          itemLabel="phiếu mượn"
-        />
         <UICard padded={false}>
         {loading ? (
-          <div className="flex flex-col items-center justify-center space-y-3 py-16 text-ink-2">
-            <Spinner size="lg" className="text-accent-strong" />
-            <p className="text-ui-body font-medium">
-              Đang tải danh sách mượn/trả…
-            </p>
-          </div>
+          <TableSkeleton
+            columns={6}
+            rows={5}
+            label="Đang tải danh sách mượn/trả…"
+          />
         ) : error ? (
           <EmptyState
             icon="error"
@@ -466,6 +455,16 @@ export function OrgBorrowsTab({
           />
         )}
         </UICard>
+        <Pagination
+          page={borrowsPage.number}
+          totalPages={borrowsPage.totalPages}
+          totalElements={borrowsPage.totalElements}
+          pageSize={borrowsPage.size}
+          disabled={loading}
+          onPageChange={onPageChange}
+          onPageSizeChange={onPageSizeChange}
+          itemLabel="phiếu mượn"
+        />
       </div>
 
       {/* Reject Modal */}

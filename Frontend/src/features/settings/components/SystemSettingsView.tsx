@@ -519,7 +519,6 @@ export function SystemSettingsView({
     <div className="mx-auto max-w-content space-y-5 pb-10">
       <PageHeader
         title="Cài đặt hệ thống"
-        description="Tùy chỉnh giao diện, hiển thị, mặc định quy trình, thông báo, đồng bộ và dữ liệu tài khoản trên mọi thiết bị"
         actions={
           <div className="flex flex-wrap items-center gap-2">
             {modifiedCount > 0 && (

@@ -3,7 +3,12 @@ import { UICard } from "@/components/lg";
 import { cn } from "@/lib/cn";
 import type { OrganizationItemDTO } from "../types/organization";
 import { getRoleLabel } from "../types/organization";
-import { Avatar, Badge, Icon, IconButton } from "../../../components/ui";
+import {
+  Badge,
+  Icon,
+  IconButton,
+  OrganizationMonogram,
+} from "../../../components/ui";
 import type { BadgeTone } from "../../../components/ui";
 import { formatDateVN } from "../../../utils/dateFormat";
 
@@ -81,9 +86,8 @@ export function OrganizationCard({
     ? formatDateVN(organization.user_joined_at)
     : "Mới tham gia";
 
-  const isPublic = organization.privacy === "PUBLIC";
-  const privacyLabel = isPublic ? "Công khai" : "Riêng tư";
-  const privacyIcon = isPublic ? "public" : "lock";
+  const privacyLabel =
+    organization.privacy === "PUBLIC" ? "Công khai" : "Riêng tư";
 
   const hasMenuActions = Boolean(
     onTogglePin || onCopyCode || onViewMembers || (canManageOrg && onEditOrg)
@@ -92,7 +96,7 @@ export function OrganizationCard({
   const renderOverflowMenu = () => {
     if (!hasMenuActions) return null;
     return (
-      <div className="relative shrink-0" ref={menuRef}>
+      <div className="relative z-raised shrink-0" ref={menuRef}>
         <IconButton
           icon="more_vert"
           size="sm"
@@ -177,34 +181,64 @@ export function OrganizationCard({
     );
   };
 
+  const renderCodeMeta = () => {
+    if (!onCopyCode) {
+      return (
+        <span className="font-mono tabular-nums text-ink-2">
+          {organization.code}
+        </span>
+      );
+    }
+
+    return (
+      <button
+        type="button"
+        onClick={() => onCopyCode(organization.code)}
+        title="Sao chép mã tổ chức"
+        aria-label={`Sao chép mã ${organization.code}`}
+        className="group/code pointer-events-auto relative z-raised inline-flex cursor-pointer items-center gap-1 rounded font-mono tabular-nums text-ink-2 transition-colors hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-strong"
+      >
+        <span>{organization.code}</span>
+        <Icon
+          name="content_copy"
+          size={11}
+          className="text-ink-3 opacity-0 transition-opacity group-hover/code:opacity-100 group-focus-visible/code:opacity-100"
+        />
+      </button>
+    );
+  };
+
   if (layout === "list") {
     return (
       <div
         className={cn(
-          "relative flex flex-col justify-between gap-3 px-4 py-3.5 transition-colors hover:bg-ink/[0.02] sm:flex-row sm:items-center",
+          "group relative flex items-center justify-between gap-3 px-4 py-3.5 transition-colors hover:bg-ink/[0.025]",
           showMenu && "z-raised"
         )}
       >
-        <div className="flex min-w-0 flex-1 items-center gap-3">
-          <Avatar
-            src={organization.creator_avatar_url}
+        <button
+          type="button"
+          onClick={() => onEnter(organization)}
+          aria-label={`Mở tổ chức ${organization.name}`}
+          className="absolute inset-0 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent-strong"
+        />
+
+        <div className="pointer-events-none relative flex min-w-0 flex-1 items-center gap-3">
+          <OrganizationMonogram
             name={organization.name}
-            size="md"
-            rounded="lg"
+            seed={organization.code || organization.id}
+            size="lg"
           />
+
           <div className="min-w-0 flex-1">
             <div className="flex flex-wrap items-center gap-2">
-              <button
-                type="button"
-                onClick={() => onEnter(organization)}
-                className="cursor-pointer truncate text-left text-ui-headline text-ink transition-colors hover:text-accent-strong focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-strong rounded"
-              >
+              <span className="truncate text-ui-headline text-ink transition-colors group-hover:text-accent-strong">
                 {organization.name}
-              </button>
+              </span>
               {organization.is_pinned && (
                 <Icon
                   name="push_pin"
-                  size={13}
+                  size={12}
                   className="shrink-0 text-accent-strong"
                   aria-label="Đã ghim"
                 />
@@ -212,68 +246,53 @@ export function OrganizationCard({
               <Badge tone={getRoleTone(organization.user_role)}>
                 {getRoleLabel(organization.user_role)}
               </Badge>
-              {canManageOrg && pendingRequests > 0 && (
-                <button
-                  type="button"
-                  onClick={() => onViewRequests?.(organization)}
-                  className="inline-flex cursor-pointer items-center gap-1 rounded bg-warning/[0.14] px-1.5 py-0.5 text-ui-caption font-medium tabular-nums text-warning-text hover:bg-warning/[0.22]"
-                >
-                  <Icon name="how_to_reg" size={12} />
-                  {pendingRequests} chờ duyệt
-                </button>
-              )}
             </div>
 
-            <div className="mt-0.5 flex flex-wrap items-center gap-x-2.5 gap-y-0.5 text-ui-caption text-ink-2">
-              <button
-                type="button"
-                onClick={() => onCopyCode?.(organization.code)}
-                title="Sao chép mã tổ chức"
-                className="inline-flex cursor-pointer items-center gap-1 font-mono text-ink-2 hover:text-ink"
-              >
-                <span>{organization.code}</span>
-                <Icon name="content_copy" size={11} className="text-ink-3" />
-              </button>
-              <span aria-hidden="true">·</span>
-              <span
-                className="inline-flex items-center text-ink-2"
-                title={privacyLabel}
-              >
-                <Icon name={privacyIcon} size={13} className="text-ink-3" />
-                <span className="sr-only">{privacyLabel}</span>
+            <div className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-ui-caption text-ink-2">
+              {renderCodeMeta()}
+              <span aria-hidden="true" className="text-ink-4">
+                ·
               </span>
-              <span aria-hidden="true">·</span>
-              <span
-                className="inline-flex items-center gap-1 tabular-nums"
-                title={`${organization.members_count} thành viên`}
-              >
-                <Icon name="group" size={13} className="text-ink-3" />
-                <span>{organization.members_count}</span>
-                <span className="sr-only"> thành viên</span>
+              <span>{privacyLabel}</span>
+              <span aria-hidden="true" className="text-ink-4">
+                ·
               </span>
-              <span aria-hidden="true" className="hidden md:inline">
+              <span className="tabular-nums">
+                {organization.members_count} thành viên
+              </span>
+              <span aria-hidden="true" className="hidden text-ink-4 md:inline">
                 ·
               </span>
               <span
-                className="hidden min-w-0 items-center gap-1 md:inline-flex"
+                className="hidden min-w-0 truncate md:inline"
                 title={`Chủ sở hữu: ${creatorName}`}
               >
-                <Icon name="person" size={13} className="text-ink-3" />
-                <span className="truncate">{creatorName}</span>
+                {creatorName}
               </span>
             </div>
           </div>
         </div>
 
-        <div className="flex shrink-0 items-center justify-end gap-1">
-          <button
-            type="button"
-            onClick={() => onEnter(organization)}
-            className="inline-flex h-8 cursor-pointer items-center gap-1 rounded-ui-control border border-hairline-strong bg-surface px-2.5 text-ui-callout font-medium text-ink transition-colors hover:bg-ink/[0.04]"
-          >
-            <span>Mở</span>
-            <Icon name="arrow_forward" size={14} className="text-ink-2" />
-          </button>
+        <div className="relative z-raised flex shrink-0 items-center gap-1.5">
+          {canManageOrg && pendingRequests > 0 && (
+            <button
+              type="button"
+              onClick={() => onViewRequests?.(organization)}
+              className="inline-flex cursor-pointer items-center gap-1.5 rounded-ui-control bg-warning/[0.14] px-2 py-1 text-ui-caption font-medium tabular-nums text-warning-text transition-colors hover:bg-warning/[0.22] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-strong"
+            >
+              <span
+                aria-hidden="true"
+                className="size-1.5 shrink-0 rounded-pill bg-warning"
+              />
+              <span>{pendingRequests} chờ duyệt</span>
+            </button>
+          )}
+          <Icon
+            name="chevron_right"
+            size={15}
+            aria-hidden="true"
+            className="hidden text-ink-3 opacity-0 transition-opacity group-hover:opacity-100 sm:block"
+          />
           {renderOverflowMenu()}
         </div>
       </div>
@@ -284,22 +303,24 @@ export function OrganizationCard({
     <UICard
       as="article"
       className={cn(
-        "relative flex flex-col justify-between gap-3.5 transition-colors duration-fast hover:border-hairline-strong",
+        "group relative flex flex-col justify-between gap-3.5 transition-colors duration-fast hover:border-hairline-strong",
         showMenu && "z-raised"
       )}
     >
-      <div className="space-y-2.5">
+      <button
+        type="button"
+        onClick={() => onEnter(organization)}
+        aria-label={`Mở tổ chức ${organization.name}`}
+        className="absolute inset-0 cursor-pointer rounded-ui-card focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-strong"
+      />
+
+      <div className="pointer-events-none relative space-y-2.5">
         <div className="flex items-start justify-between gap-2">
-          <button
-            type="button"
-            onClick={() => onEnter(organization)}
-            className="group flex min-w-0 flex-1 cursor-pointer items-start gap-3 rounded-ui-control text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-strong"
-          >
-            <Avatar
-              src={organization.creator_avatar_url}
+          <div className="flex min-w-0 flex-1 items-start gap-3">
+            <OrganizationMonogram
               name={organization.name}
-              size="md"
-              rounded="lg"
+              seed={organization.code || organization.id}
+              size="lg"
             />
             <div className="min-w-0 flex-1">
               <div className="flex items-center gap-1.5">
@@ -309,56 +330,51 @@ export function OrganizationCard({
                 {organization.is_pinned && (
                   <Icon
                     name="push_pin"
-                    size={13}
+                    size={12}
                     className="shrink-0 text-accent-strong"
                     aria-label="Đã ghim"
                   />
                 )}
               </div>
               <div className="mt-0.5 flex items-center gap-1.5 truncate text-ui-caption text-ink-2">
-                <span className="font-mono tabular-nums">
-                  {organization.code}
+                {renderCodeMeta()}
+                <span aria-hidden="true" className="text-ink-4">
+                  ·
                 </span>
-                <span aria-hidden="true">·</span>
-                <span
-                  className="inline-flex shrink-0 items-center text-ink-2"
-                  title={privacyLabel}
-                >
-                  <Icon name={privacyIcon} size={13} className="text-ink-3" />
-                  <span className="sr-only">{privacyLabel}</span>
-                </span>
+                <span className="truncate">{privacyLabel}</span>
               </div>
             </div>
-          </button>
+          </div>
 
-          {renderOverflowMenu()}
+          <div className="pointer-events-auto">{renderOverflowMenu()}</div>
         </div>
 
         <div className="flex flex-wrap items-center justify-between gap-2">
           <Badge tone={getRoleTone(organization.user_role)}>
             {getRoleLabel(organization.user_role)}
           </Badge>
-          <span
-            className="inline-flex min-w-0 items-center gap-1 text-ui-caption text-ink-2"
-            title={`Chủ sở hữu: ${creatorName}`}
-          >
-            <Icon name="person" size={13} className="text-ink-3" />
-            <span className="truncate">{creatorName}</span>
+          <span className="text-ui-caption tabular-nums text-ink-2">
+            {organization.members_count} thành viên
           </span>
         </div>
 
-        <p className="line-clamp-2 text-ui-callout leading-relaxed text-ink-2">
-          {organization.description || "Chưa có mô tả cho tổ chức này."}
-        </p>
+        {organization.description?.trim() && (
+          <p className="line-clamp-2 text-ui-callout leading-relaxed text-ink-2">
+            {organization.description}
+          </p>
+        )}
 
         {canManageOrg && pendingRequests > 0 && (
           <button
             type="button"
             onClick={() => onViewRequests?.(organization)}
-            className="flex w-full cursor-pointer items-center justify-between gap-2 rounded-ui-control bg-warning/[0.12] px-3 py-1.5 text-left text-ui-callout font-medium text-warning-text transition-colors duration-fast hover:bg-warning/[0.18] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-strong"
+            className="pointer-events-auto relative z-raised flex w-full cursor-pointer items-center justify-between gap-2 rounded-ui-control bg-warning/[0.12] px-3 py-1.5 text-left text-ui-callout font-medium text-warning-text transition-colors duration-fast hover:bg-warning/[0.18] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-strong"
           >
-            <span className="flex min-w-0 items-center gap-1.5">
-              <Icon name="how_to_reg" size={14} className="shrink-0" />
+            <span className="flex min-w-0 items-center gap-2">
+              <span
+                aria-hidden="true"
+                className="size-1.5 shrink-0 rounded-pill bg-warning"
+              />
               <span className="truncate tabular-nums">
                 {pendingRequests} yêu cầu chờ duyệt
               </span>
@@ -368,39 +384,11 @@ export function OrganizationCard({
         )}
       </div>
 
-      <div className="flex items-center justify-between gap-2 border-t border-hairline pt-2.5">
-        <div className="flex min-w-0 items-center gap-3 text-ui-caption tabular-nums text-ink-2">
-          <span
-            className="inline-flex items-center gap-1"
-            title={`${organization.members_count} thành viên`}
-          >
-            <Icon name="group" size={13} className="text-ink-3" />
-            <span>{organization.members_count}</span>
-            <span className="sr-only"> thành viên</span>
-          </span>
-          <span className="hidden truncate sm:inline">{formattedJoinedDate}</span>
-        </div>
-
-        <div className="flex shrink-0 items-center gap-0.5">
-          {onCopyCode && (
-            <IconButton
-              icon="content_copy"
-              size="sm"
-              onClick={() => onCopyCode(organization.code)}
-              ariaLabel={`Sao chép mã ${organization.code}`}
-              title="Sao chép mã tổ chức"
-            />
-          )}
-
-          <IconButton
-            icon="arrow_forward"
-            size="sm"
-            onClick={() => onEnter(organization)}
-            ariaLabel={`Vào tổ chức ${organization.name}`}
-            title="Vào tổ chức"
-            className="text-accent-strong"
-          />
-        </div>
+      <div className="pointer-events-none relative flex items-center justify-between gap-2 border-t border-hairline pt-2.5 text-ui-caption text-ink-2">
+        <span className="truncate" title={`Chủ sở hữu: ${creatorName}`}>
+          {creatorName}
+        </span>
+        <span className="shrink-0 tabular-nums">{formattedJoinedDate}</span>
       </div>
     </UICard>
   );

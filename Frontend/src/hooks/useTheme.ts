@@ -1,7 +1,26 @@
 import { useCallback, useEffect, useSyncExternalStore } from "react";
+import { flushSync } from "react-dom";
+import {
+  applyAppearanceSettings,
+  getSystemSettings,
+} from "../features/settings/systemSettings";
 
 export type ThemeMode = "light" | "dark";
 export type ThemePreference = ThemeMode | "system";
+
+interface ViewTransitionLike {
+  finished: Promise<void>;
+}
+
+type StartViewTransitionFn = (
+  updateCallback: () => void
+) => ViewTransitionLike;
+
+type DocumentWithViewTransition = Document & {
+  startViewTransition?: StartViewTransitionFn;
+};
+
+let activeTransitionId = 0;
 
 const STORAGE_KEY = "lg-theme";
 const THEME_CHANGE_EVENT = "lg-theme-change";
@@ -85,23 +104,81 @@ function subscribe(callback: () => void): () => void {
   };
 }
 
+function shouldAnimateThemeTransition(
+  prevResolved: ThemeMode,
+  nextResolved: ThemeMode
+): boolean {
+  if (prevResolved === nextResolved) return false;
+  if (typeof document === "undefined" || typeof window === "undefined") {
+    return false;
+  }
+  if (document.documentElement.dataset.reducedMotion === "true") {
+    return false;
+  }
+  if (window.matchMedia?.("(prefers-reduced-motion: reduce)").matches) {
+    return false;
+  }
+  const doc = document as DocumentWithViewTransition;
+  return typeof doc.startViewTransition === "function";
+}
+
 export function applyTheme(
   theme: ThemePreference,
-  options?: { skipSync?: boolean }
+  options?: { skipSync?: boolean; animate?: boolean }
 ): void {
-  const resolved = resolveTheme(theme);
-  applyResolvedDomTheme(resolved);
-  try {
-    localStorage.setItem(STORAGE_KEY, theme);
-  } catch {
-    // Ignore storage errors
-  }
-  if (typeof window !== "undefined") {
-    window.dispatchEvent(new Event(THEME_CHANGE_EVENT));
-    if (!options?.skipSync) {
-      window.dispatchEvent(new Event(SETTINGS_LOCAL_MUTATION_EVENT));
+  const doc =
+    typeof document !== "undefined"
+      ? (document as DocumentWithViewTransition)
+      : null;
+  const currentDomTheme = doc?.documentElement.dataset.theme;
+  const prevResolved: ThemeMode =
+    currentDomTheme === "dark" || currentDomTheme === "light"
+      ? currentDomTheme
+      : resolveTheme(getPreferenceSnapshot());
+  const nextResolved = resolveTheme(theme);
+
+  const commit = () => {
+    applyResolvedDomTheme(nextResolved);
+    applyAppearanceSettings(getSystemSettings());
+    try {
+      localStorage.setItem(STORAGE_KEY, theme);
+    } catch {
+      // Ignore storage errors
     }
+    if (typeof window !== "undefined") {
+      window.dispatchEvent(new Event(THEME_CHANGE_EVENT));
+      if (!options?.skipSync) {
+        window.dispatchEvent(new Event(SETTINGS_LOCAL_MUTATION_EVENT));
+      }
+    }
+  };
+
+  if (
+    options?.animate &&
+    doc &&
+    shouldAnimateThemeTransition(prevResolved, nextResolved)
+  ) {
+    const transitionId = ++activeTransitionId;
+    doc.documentElement.dataset.themeTransition =
+      nextResolved === "dark" ? "to-dark" : "to-light";
+
+    const transition = doc.startViewTransition!(() => {
+      flushSync(commit);
+    });
+
+    void transition.finished
+      .catch(() => {
+        // Ignore aborted transitions caused by rapid toggling
+      })
+      .finally(() => {
+        if (activeTransitionId === transitionId) {
+          delete doc.documentElement.dataset.themeTransition;
+        }
+      });
+    return;
   }
+
+  commit();
 }
 
 export function getSavedThemePreference(): ThemePreference {
@@ -121,11 +198,11 @@ export function useTheme() {
   }, [theme]);
 
   const setTheme = useCallback((next: ThemePreference) => {
-    applyTheme(next);
+    applyTheme(next, { animate: true });
   }, []);
 
   const toggleTheme = useCallback(() => {
-    applyTheme(theme === "dark" ? "light" : "dark");
+    applyTheme(theme === "dark" ? "light" : "dark", { animate: true });
   }, [theme]);
 
   return {

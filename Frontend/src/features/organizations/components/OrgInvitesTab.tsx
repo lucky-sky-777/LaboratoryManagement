@@ -7,8 +7,8 @@ import {
   Button,
   EmptyState,
   FilterChip,
+  ListRowsSkeleton,
   Pagination,
-  Spinner,
   TextField,
   type BadgeTone,
 } from "../../../components/ui";
@@ -162,24 +162,13 @@ export function OrgInvitesTab({
         </div>
 
         <div className="space-y-3">
-          <Pagination
-            page={invitesPage.number}
-            totalPages={invitesPage.totalPages}
-            totalElements={invitesPage.totalElements}
-            pageSize={invitesPage.size}
-            disabled={loadingInvites}
-            onPageChange={onPageChange}
-            onPageSizeChange={onPageSizeChange}
-            itemLabel="lời mời"
-          />
           <UICard padded={false}>
           {loadingInvites ? (
-            <div className="flex flex-col items-center justify-center space-y-2 py-12 text-ink-2">
-              <Spinner size="md" className="text-accent-strong" />
-              <span className="text-ui-callout">
-                Đang tải danh sách lời mời…
-              </span>
-            </div>
+            <ListRowsSkeleton
+              rows={4}
+              actions={1}
+              label="Đang tải danh sách lời mời…"
+            />
           ) : invitesError ? (
             <div className="space-y-3 p-6 text-center">
               <div className="mx-auto max-w-md rounded-ui-control bg-danger/[0.12] p-4 text-ui-callout text-danger-text">
@@ -281,6 +270,16 @@ export function OrgInvitesTab({
             />
           )}
           </UICard>
+          <Pagination
+            page={invitesPage.number}
+            totalPages={invitesPage.totalPages}
+            totalElements={invitesPage.totalElements}
+            pageSize={invitesPage.size}
+            disabled={loadingInvites}
+            onPageChange={onPageChange}
+            onPageSizeChange={onPageSizeChange}
+            itemLabel="lời mời"
+          />
         </div>
       </div>
     </div>

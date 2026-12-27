@@ -17,10 +17,10 @@ import {
   EmptyState,
   Icon,
   IconButton,
+  ListRowsSkeleton,
   Modal,
   Pagination,
   Select,
-  Spinner,
 } from "../../../components/ui";
 
 interface LabManagersModalProps {
@@ -262,20 +262,12 @@ export function LabManagersModal({
           <div className="text-ui-subhead text-ink-2">
             Danh sách đang phụ trách ({managersPage.totalElements})
           </div>
-          <Pagination
-            compact
-            page={managersPage.number}
-            totalPages={managersPage.totalPages}
-            totalElements={managersPage.totalElements}
-            pageSize={managersPage.size}
-            disabled={loadingManagers}
-            onPageChange={setPage}
-          />
           {loadingManagers ? (
-            <div className="flex items-center justify-center gap-2 py-6 text-ui-callout text-ink-2">
-              <Spinner size="sm" className="text-accent-strong" />
-              <span>Đang tải danh sách phụ trách…</span>
-            </div>
+            <ListRowsSkeleton
+              rows={3}
+              actions={0}
+              label="Đang tải danh sách phụ trách…"
+            />
           ) : assignedManagers.length > 0 ? (
             <div className="space-y-2">
               {assignedManagers.map((m) => {
@@ -327,6 +319,15 @@ export function LabManagersModal({
               className="py-6"
             />
           )}
+          <Pagination
+            compact
+            page={managersPage.number}
+            totalPages={managersPage.totalPages}
+            totalElements={managersPage.totalElements}
+            pageSize={managersPage.size}
+            disabled={loadingManagers}
+            onPageChange={setPage}
+          />
         </div>
       </div>
     </Modal>

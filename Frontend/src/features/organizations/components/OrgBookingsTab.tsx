@@ -21,7 +21,7 @@ import {
   FilterChip,
   Icon,
   Pagination,
-  Spinner,
+  TableSkeleton,
 } from "../../../components/ui";
 import { getSystemSettings } from "../../settings/systemSettings";
 
@@ -323,24 +323,13 @@ export function OrgBookingsTab({
 
       {/* Bookings Table / List */}
       <div className="space-y-3">
-        <Pagination
-          page={bookingsPage.number}
-          totalPages={bookingsPage.totalPages}
-          totalElements={bookingsPage.totalElements}
-          pageSize={bookingsPage.size}
-          disabled={loading}
-          onPageChange={onPageChange}
-          onPageSizeChange={onPageSizeChange}
-          itemLabel="phiếu đặt phòng"
-        />
         <UICard padded={false}>
         {loading ? (
-          <div className="flex flex-col items-center justify-center space-y-3 py-16 text-ink-2">
-            <Spinner size="lg" className="text-accent-strong" />
-            <p className="text-ui-body font-medium">
-              Đang tải danh sách đăng ký phòng…
-            </p>
-          </div>
+          <TableSkeleton
+            columns={5}
+            rows={5}
+            label="Đang tải danh sách đăng ký phòng…"
+          />
         ) : error ? (
           <EmptyState
             icon="error"
@@ -428,7 +417,7 @@ export function OrgBookingsTab({
                             {badge.label}
                           </Badge>
                           {b.cancel_reason && <span className="text-ui-caption text-ink-2">{b.cancel_reason}</span>}
-                          {b.status === "IN_USE" && Date.parse(b.end_at) <= nowMs && <Badge tone="danger">Quá giờ trả phòng</Badge>}
+                          {b.status === "IN_USE" && Date.parse(b.end_at) <= nowMs && <Badge tone="danger" dot>Quá giờ trả phòng</Badge>}
                         </td>
                         <td data-align="end">
                           {renderBookingActions(
@@ -465,7 +454,7 @@ export function OrgBookingsTab({
                         {badge.label}
                       </Badge>
                           {b.cancel_reason && <span className="text-ui-caption text-ink-2">{b.cancel_reason}</span>}
-                          {b.status === "IN_USE" && Date.parse(b.end_at) <= nowMs && <Badge tone="danger">Quá giờ trả phòng</Badge>}
+                          {b.status === "IN_USE" && Date.parse(b.end_at) <= nowMs && <Badge tone="danger" dot>Quá giờ trả phòng</Badge>}
                     </div>
                     <div className="text-ui-caption text-ink-2">
                       Người đăng ký:{" "}
@@ -517,6 +506,16 @@ export function OrgBookingsTab({
           />
         )}
         </UICard>
+        <Pagination
+          page={bookingsPage.number}
+          totalPages={bookingsPage.totalPages}
+          totalElements={bookingsPage.totalElements}
+          pageSize={bookingsPage.size}
+          disabled={loading}
+          onPageChange={onPageChange}
+          onPageSizeChange={onPageSizeChange}
+          itemLabel="phiếu đặt phòng"
+        />
       </div>
 
       {isBookModalOpen && (

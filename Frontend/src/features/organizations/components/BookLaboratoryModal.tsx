@@ -256,6 +256,7 @@ export function BookLaboratoryModal({
               </span>
               <Badge
                 tone={laboratory.status === "ACTIVE" ? "success" : "neutral"}
+                dot={laboratory.status === "ACTIVE"}
               >
                 {laboratory.status === "ACTIVE" ? "Đang hoạt động" : "Tạm ngưng"}
               </Badge>

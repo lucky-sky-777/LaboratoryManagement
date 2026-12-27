@@ -16,7 +16,7 @@ import {
   FilterChip,
   PageHeader,
   Pagination,
-  Spinner,
+  TableSkeleton,
 } from "../../../components/ui";
 import { getSystemSettings } from "../../settings/systemSettings";
 import { formatDateTimeSetting } from "../../../utils/dateFormat";
@@ -108,7 +108,6 @@ export function MyBorrowsView({
     <div className="space-y-5">
       <PageHeader
         title="Phiếu mượn thiết bị"
-        description="Theo dõi toàn bộ phiếu mượn thiết bị của bạn trên các tổ chức"
         actions={
           <Button
             variant="outlined"
@@ -143,25 +142,13 @@ export function MyBorrowsView({
           </div>
         </div>
 
-        <Pagination
-          page={borrowsPage.number}
-          totalPages={borrowsPage.totalPages}
-          totalElements={borrowsPage.totalElements}
-          pageSize={borrowsPage.size}
-          disabled={isLoading}
-          onPageChange={onPageChange}
-          onPageSizeChange={onPageSizeChange}
-          itemLabel="phiếu mượn"
-        />
-
         <UICard padded={false}>
           {isLoading ? (
-            <div className="flex flex-col items-center justify-center space-y-2 py-12 text-ink-2">
-              <Spinner size="md" className="text-accent-strong" />
-              <span className="text-ui-callout">
-                Đang tải phiếu mượn thiết bị…
-              </span>
-            </div>
+            <TableSkeleton
+              columns={6}
+              rows={5}
+              label="Đang tải phiếu mượn thiết bị…"
+            />
           ) : filteredBorrows.length > 0 ? (
             <>
               {/* Desktop Table */}
@@ -330,6 +317,17 @@ export function MyBorrowsView({
             />
           )}
         </UICard>
+
+        <Pagination
+          page={borrowsPage.number}
+          totalPages={borrowsPage.totalPages}
+          totalElements={borrowsPage.totalElements}
+          pageSize={borrowsPage.size}
+          disabled={isLoading}
+          onPageChange={onPageChange}
+          onPageSizeChange={onPageSizeChange}
+          itemLabel="phiếu mượn"
+        />
       </div>
 
       <ConfirmDialog

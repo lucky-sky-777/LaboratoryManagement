@@ -11,7 +11,7 @@ import {
   IconButton,
   Pagination,
   Select,
-  Spinner,
+  TableSkeleton,
   TextField,
   type BadgeTone,
 } from "../../../components/ui";
@@ -235,24 +235,13 @@ export function OrgMembersTab({
 
       {/* Members Table */}
       <div className="space-y-3">
-        <Pagination
-          page={membersPage.number}
-          totalPages={membersPage.totalPages}
-          totalElements={membersPage.totalElements}
-          pageSize={membersPage.size}
-          disabled={loading}
-          onPageChange={onPageChange}
-          onPageSizeChange={onPageSizeChange}
-          itemLabel="thành viên"
-        />
         <UICard padded={false} className="overflow-hidden">
         {loading ? (
-          <div className="flex flex-col items-center justify-center space-y-3 py-16 text-ink-2">
-            <Spinner size="lg" className="text-accent-strong" />
-            <p className="text-ui-body font-medium">
-              Đang tải danh sách thành viên…
-            </p>
-          </div>
+          <TableSkeleton
+            columns={4}
+            rows={5}
+            label="Đang tải danh sách thành viên…"
+          />
         ) : error ? (
           <div className="space-y-3 p-8 text-center">
             <div className="mx-auto max-w-md rounded-ui-control bg-danger/[0.12] p-4 text-ui-callout text-danger-text">
@@ -412,6 +401,16 @@ export function OrgMembersTab({
           </div>
         )}
         </UICard>
+        <Pagination
+          page={membersPage.number}
+          totalPages={membersPage.totalPages}
+          totalElements={membersPage.totalElements}
+          pageSize={membersPage.size}
+          disabled={loading}
+          onPageChange={onPageChange}
+          onPageSizeChange={onPageSizeChange}
+          itemLabel="thành viên"
+        />
       </div>
     </div>
   );

@@ -598,7 +598,7 @@ export function EquipmentQrScannerModal({
                   {result.category_name ? ` · ${result.category_name}` : ""}
                 </div>
               </div>
-              <Badge tone={getStatusBadge(result.status).tone}>
+              <Badge tone={getStatusBadge(result.status).tone} dot>
                 {getStatusBadge(result.status).label}
               </Badge>
             </div>

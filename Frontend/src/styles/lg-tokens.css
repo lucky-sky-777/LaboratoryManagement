@@ -2025,3 +2025,83 @@ html:has(.lg-root) body {
     transform: translate3d(-3%, 2%, 0) scale(1.08);
   }
 }
+
+/* Directional curtain-wipe theme transition (View Transitions API) */
+:root[data-theme-transition] *,
+:root[data-theme-transition] *::before,
+:root[data-theme-transition] *::after {
+  transition: none !important;
+}
+
+:root[data-theme-transition]::view-transition-old(root),
+:root[data-theme-transition]::view-transition-new(root) {
+  animation: none;
+  mix-blend-mode: normal;
+}
+
+:root[data-theme-transition]::view-transition-old(root) {
+  z-index: 1;
+}
+
+:root[data-theme-transition]::view-transition-new(root) {
+  z-index: 2;
+}
+
+:root[data-theme-transition="to-dark"]::view-transition-new(root) {
+  animation: lg-theme-wipe-ltr 860ms linear both;
+}
+
+:root[data-theme-transition="to-light"]::view-transition-new(root) {
+  animation: lg-theme-wipe-rtl 860ms linear both;
+}
+
+@keyframes lg-theme-wipe-ltr {
+  0% {
+    clip-path: inset(0 100% 0 0);
+    animation-timing-function: cubic-bezier(0.52, 0, 0.68, 0.36);
+  }
+  15% {
+    clip-path: inset(0 75% 0 0);
+    animation-timing-function: cubic-bezier(0.08, 0.85, 0.25, 1);
+  }
+  50% {
+    clip-path: inset(0 50% 0 0);
+    animation-timing-function: cubic-bezier(0.75, 0, 0.92, 0.15);
+  }
+  85% {
+    clip-path: inset(0 25% 0 0);
+    animation-timing-function: cubic-bezier(0.32, 0.64, 0.48, 1);
+  }
+  100% {
+    clip-path: inset(0 0 0 0);
+  }
+}
+
+@keyframes lg-theme-wipe-rtl {
+  0% {
+    clip-path: inset(0 0 0 100%);
+    animation-timing-function: cubic-bezier(0.52, 0, 0.68, 0.36);
+  }
+  15% {
+    clip-path: inset(0 0 0 75%);
+    animation-timing-function: cubic-bezier(0.08, 0.85, 0.25, 1);
+  }
+  50% {
+    clip-path: inset(0 0 0 50%);
+    animation-timing-function: cubic-bezier(0.75, 0, 0.92, 0.15);
+  }
+  85% {
+    clip-path: inset(0 0 0 25%);
+    animation-timing-function: cubic-bezier(0.32, 0.64, 0.48, 1);
+  }
+  100% {
+    clip-path: inset(0 0 0 0);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root[data-theme-transition="to-dark"]::view-transition-new(root),
+  :root[data-theme-transition="to-light"]::view-transition-new(root) {
+    animation: none;
+  }
+}
