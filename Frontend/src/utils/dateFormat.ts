@@ -35,7 +35,7 @@ function formatTimeParts(date: Date, timeFormat: TimeFormatOption): string {
   return `${pad2(hours24)}:${minutes}`;
 }
 
-function parseDateValue(value?: string | number | Date | null): Date | null {
+export function parseDateValue(value?: string | number | Date | null): Date | null {
   if (value === null || value === undefined || value === "") return null;
   if (value instanceof Date) {
     return Number.isNaN(value.getTime()) ? null : value;
@@ -108,6 +108,52 @@ export function formatDateTimeSetting(
   const dateFormat = override?.dateFormat ?? settings.dateFormat;
   const timeFormat = override?.timeFormat ?? settings.timeFormat;
   return `${formatTimeParts(parsed, timeFormat)}, ${formatDateParts(parsed, dateFormat)}`;
+}
+
+/**
+ * Formats a time portion using the user's configured time format preference (24h or 12h).
+ */
+export function formatTimeSetting(
+  value?: string | number | Date | null,
+  overrideTimeFormat?: TimeFormatOption
+): string {
+  if (value === null || value === undefined || value === "") return "—";
+  const parsed = parseDateValue(value);
+  if (!parsed) {
+    return typeof value === "string" ? value.trim() || "—" : "—";
+  }
+  const timeFormat = overrideTimeFormat ?? getSystemSettings().timeFormat;
+  return formatTimeParts(parsed, timeFormat);
+}
+
+/**
+ * Formats a compact date (omitting the year when matching referenceDate's year).
+ */
+export function formatShortDateVN(
+  value?: string | number | Date | null,
+  options?: { dateFormat?: DateFormatOption; referenceDate?: Date }
+): string {
+  if (value === null || value === undefined || value === "") return "—";
+  const parsed = parseDateValue(value);
+  if (!parsed) {
+    return typeof value === "string" ? value.trim() || "—" : "—";
+  }
+  const dateFormat = options?.dateFormat ?? getSystemSettings().dateFormat;
+  const reference = options?.referenceDate ?? new Date();
+  if (parsed.getFullYear() !== reference.getFullYear()) {
+    return formatDateParts(parsed, dateFormat);
+  }
+  const day = pad2(parsed.getDate());
+  const month = pad2(parsed.getMonth() + 1);
+  switch (dateFormat) {
+    case "MM/dd/yyyy":
+      return `${month}/${day}`;
+    case "yyyy-MM-dd":
+      return `${month}-${day}`;
+    case "dd/MM/yyyy":
+    default:
+      return `${day}/${month}`;
+  }
 }
 
 /**
