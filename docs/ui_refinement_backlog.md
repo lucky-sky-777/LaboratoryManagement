@@ -11,10 +11,6 @@
 - Trong `Frontend/src/styles/lg-tokens.css` (dòng 18–35), toàn bộ hệ màu là cặp **Zinc trung tính lạnh (`#FAFAFA`, `#F4F4F5`, `#18181B`) + Cobalt Blue (`#2563EB`)**, còn dark mode là `#09090B` / `#18181B` — bảng màu mặc định dễ nhận ra nhất của UI do AI sinh ra.
 - Bóng đổ và độ sâu gần như phẳng hoàn toàn (`--lg-shadow-1` cực nhẹ, mọi thứ chỉ phân tách bằng viền `1px`), khiến các vùng không có phân cấp rõ về độ cao (elevation).
 
-### 1.5. Thiếu bản sắc ngành "Phòng thí nghiệm & Thiết bị"
-- Nếu đổi chữ trên giao diện hiện tại sang "Quản lý dự án" hay "Quản lý nhân sự", bố cục vẫn y hệt.
-- Cột phải ở `Frontend/src/features/home/pages/HomePage.tsx` (dòng 2446–2560) (`Đặt phòng gần đây`, `Mượn thiết bị`) đang là list 3 dòng chữ + badge đơn điệu, chưa khai thác thế mạnh dữ liệu thời gian/vận hành của phòng lab (khung giờ `09:00–11:30`, đếm ngược thời hạn trả thiết bị, trạng thái quá hạn nổi bật).
-
 ---
 
 ## 2. Các hướng chỉnh sửa ưu tiên
@@ -28,10 +24,6 @@
 - Chỉ bật chấm màu (`dot`) trên `Badge` trạng thái vận hành; vai trò/thẻ phân loại dùng kiểu tag phẳng, dịu mắt hơn.
 - Ẩn bớt các nút hành động phụ (như `Mở →` hay icon copy) và hiện nhẹ khi hover, hoặc cho phép click cả dòng để vào tổ chức.
 
-### 2.4. Làm cột phải mang "chất phòng lab" thật sự
-- Biến **Đặt phòng gần đây** thành dạng **Agenda/Timeline gọn** (nhóm theo *Hôm nay / Ngày mai*, nhấn khung giờ bằng font `mono tabular-nums`, có vạch màu trạng thái bên trái).
-- Biến **Mượn thiết bị** thành dạng theo dõi hạn trả trực quan (hiển thị thời gian tương đối như *"Còn 4 giờ"*, *"Quá hạn 1 ngày"* thay vì chỉ chuỗi timestamp khô cứng).
-
 ### 2.5. Nâng cấp Typography
 - Kết hợp **font có cá tính hơn cho tiêu đề/brand** hoặc tinh chỉnh tracking/weight + dùng `font-mono` có chủ đích cho mã phòng, mã QR, số lượng, giờ đặt (tạo chất "dụng cụ đo lường / khoa học chính xác").
 
@@ -43,4 +35,4 @@ Chưa chốt hướng:
 
 1. **Precision Lab (Khoa học tinh gọn — kiểu Linear / Vercel / Benchling)**: nền trung tính sạch hơi mát, typography sắc nét, dữ liệu `tabular-nums` + `mono` nổi bật, cực ít viền thừa, cảm giác công cụ chuyên nghiệp.
 2. **Warm Editorial Workspace (Ấm áp, thân thiện — kiểu Notion / Apple Notes / Craft)**: nền giấy sáng hơi ấm (`warm off-white`), tương phản mềm, bo góc đồng tâm dịu mắt, giảm cảm giác "công nghiệp/lạnh lẽo".
-3. **Giữ nền hiện tại nhưng phẫu thuật bố cục & chi tiết trước**: làm lại `OrganizationCard`, cột phải Agenda/Deadline.
+3. **Giữ nền hiện tại nhưng phẫu thuật bố cục & chi tiết trước**: làm lại `OrganizationCard`.

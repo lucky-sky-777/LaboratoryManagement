@@ -19,6 +19,7 @@ import { useAuth } from "../../auth/context/AuthContext";
 import { Header, type BreadcrumbSegment } from "../components/Header";
 import { Sidebar, type OrgNavCounts } from "../components/Sidebar";
 import { CommandPalette } from "../components/CommandPalette";
+import { LabOperationsRail } from "../components/LabOperationsRail";
 import { OrganizationCard } from "../components/OrganizationCard";
 import { CreateOrgModal } from "../components/CreateOrgModal";
 import { JoinOrgModal } from "../components/JoinOrgModal";
@@ -52,8 +53,6 @@ import {
 import { formatDateTimeSetting } from "../../../utils/dateFormat";
 import {
   createEmptyPage,
-  getBookingStatusMeta,
-  getBorrowStatusMeta,
   type EquipmentBorrowResponse,
   type EquipmentBorrowStatus,
   type InviteStatus,
@@ -294,7 +293,7 @@ export function HomePage() {
     initialSettings.defaultOrgSort
   );
 
-  // Right-rail active previews (4 items each)
+  // Right-rail active previews (5 items each)
   const [previewBookings, setPreviewBookings] = useState<
     LaboratoryBookingResponse[]
   >([]);
@@ -577,12 +576,12 @@ export function HomePage() {
       const bookingParams = {
         statuses: ACTIVE_BOOKING_STATUSES,
         page: 0,
-        size: 4,
+        size: 5,
       };
       const borrowParams = {
         statuses: ACTIVE_BORROW_STATUSES,
         page: 0,
-        size: 4,
+        size: 5,
       };
       const [bookingsRes, borrowsRes] = await Promise.all([
         fetchWithCache(
@@ -2129,7 +2128,7 @@ export function HomePage() {
                   )}
 
                   {/* Two-Column Workspace Layout */}
-                  <div className="grid grid-cols-1 gap-5 xl:grid-cols-[minmax(0,1fr)_340px]">
+                  <div className="grid grid-cols-1 gap-5 xl:grid-cols-[minmax(0,1fr)_360px]">
                     {/* Main Column: Organizations Directory */}
                     <div className="min-w-0 space-y-3">
                       <div className="flex flex-col gap-2.5 sm:flex-row sm:items-center sm:justify-between">
@@ -2366,179 +2365,20 @@ export function HomePage() {
                       )}
                     </div>
 
-                    {/* Right Rail: Summary + Active Bookings & Borrows */}
-                    <aside className="space-y-4">
-                      <UICard className="grid grid-cols-3 gap-3 p-4">
-                        <div>
-                          <div className="text-ui-caption text-ink-2">
-                            Tổ chức
-                          </div>
-                          <div className="mt-0.5 text-ui-title-1 tabular-nums text-ink">
-                            {personalSummary.joined_orgs_count}
-                          </div>
-                        </div>
-                        <div className="border-l border-hairline pl-3">
-                          <div className="text-ui-caption text-ink-2">
-                            Quản lý
-                          </div>
-                          <div className="mt-0.5 text-ui-title-1 tabular-nums text-ink">
-                            {personalSummary.managed_orgs_count}
-                          </div>
-                        </div>
-                        <div className="border-l border-hairline pl-3">
-                          <div className="text-ui-caption text-ink-2">
-                            Phiếu mở
-                          </div>
-                          <div className="mt-0.5 text-ui-title-1 tabular-nums text-ink">
-                            {personalSummary.active_borrows_count +
-                              personalSummary.active_bookings_count}
-                          </div>
-                        </div>
-                      </UICard>
-
-                      {/* Active Lab Bookings Preview */}
-                      <UICard padded={false}>
-                        <div className="flex items-center justify-between border-b border-hairline px-4 py-3">
-                          <div className="flex items-center gap-2">
-                            <Icon
-                              name="calendar_today"
-                              size={15}
-                              className="text-ink-2"
-                            />
-                            <h2 className="text-ui-headline text-ink">
-                              Đặt phòng gần đây
-                            </h2>
-                          </div>
-                          <button
-                            type="button"
-                            onClick={() => navigate("/bookings")}
-                            className="cursor-pointer text-ui-caption font-medium text-accent-strong hover:underline"
-                          >
-                            Xem tất cả ({personalSummary.total_bookings_count})
-                          </button>
-                        </div>
-
-                        {previewBookings.length > 0 ? (
-                          <div className="divide-y divide-hairline">
-                            {previewBookings.map((b) => {
-                              const meta = getBookingStatusMeta(b.status);
-                              return (
-                                <button
-                                  key={b.id}
-                                  type="button"
-                                  onClick={() =>
-                                    navigate(
-                                      `/laboratories/${b.organization_id}/bookings`
-                                    )
-                                  }
-                                  className="flex w-full cursor-pointer items-start justify-between gap-2 px-4 py-2.5 text-left transition-colors hover:bg-ink/[0.03]"
-                                >
-                                  <div className="min-w-0 flex-1">
-                                    <div className="truncate text-ui-callout font-medium text-ink">
-                                      {b.laboratory_name}
-                                    </div>
-                                    <div className="truncate text-ui-caption text-ink-2">
-                                      {b.organization_name}
-                                    </div>
-                                    <div className="mt-0.5 text-ui-caption tabular-nums text-ink-3">
-                                      {formatDateTimeSetting(b.start_at)}
-                                    </div>
-                                  </div>
-                                  <Badge
-                                    tone={meta.tone}
-                                    dot={
-                                      b.status === "PENDING" ||
-                                      b.status === "IN_USE"
-                                    }
-                                    className="shrink-0"
-                                  >
-                                    {meta.label}
-                                  </Badge>
-                                </button>
-                              );
-                            })}
-                          </div>
-                        ) : (
-                          <div className="px-4 py-6 text-center text-ui-callout text-ink-3">
-                            Không có lịch đặt phòng nào đang hoạt động.
-                          </div>
-                        )}
-                      </UICard>
-
-                      {/* Active Equipment Borrows Preview */}
-                      <UICard padded={false}>
-                        <div className="flex items-center justify-between border-b border-hairline px-4 py-3">
-                          <div className="flex items-center gap-2">
-                            <Icon
-                              name="swap_horiz"
-                              size={15}
-                              className="text-ink-2"
-                            />
-                            <h2 className="text-ui-headline text-ink">
-                              Mượn thiết bị
-                            </h2>
-                          </div>
-                          <button
-                            type="button"
-                            onClick={() => navigate("/borrows")}
-                            className="cursor-pointer text-ui-caption font-medium text-accent-strong hover:underline"
-                          >
-                            Xem tất cả ({personalSummary.total_borrows_count})
-                          </button>
-                        </div>
-
-                        {previewBorrows.length > 0 ? (
-                          <div className="divide-y divide-hairline">
-                            {previewBorrows.map((b) => {
-                              const meta = getBorrowStatusMeta(b.status);
-                              return (
-                                <button
-                                  key={b.id}
-                                  type="button"
-                                  onClick={() =>
-                                    navigate(
-                                      `/laboratories/${b.organization_id}/borrows`
-                                    )
-                                  }
-                                  className="flex w-full cursor-pointer items-start justify-between gap-2 px-4 py-2.5 text-left transition-colors hover:bg-ink/[0.03]"
-                                >
-                                  <div className="min-w-0 flex-1">
-                                    <div className="truncate text-ui-callout font-medium text-ink">
-                                      {b.equipment_name}{" "}
-                                      <span className="font-normal text-ink-2">
-                                        ×{b.quantity}
-                                      </span>
-                                    </div>
-                                    <div className="truncate text-ui-caption text-ink-2">
-                                      {b.organization_name}
-                                    </div>
-                                    <div className="mt-0.5 text-ui-caption tabular-nums text-ink-3">
-                                      Hạn:{" "}
-                                      {formatDateTimeSetting(b.end_at)}
-                                    </div>
-                                  </div>
-                                  <Badge
-                                    tone={meta.tone}
-                                    dot={
-                                      b.status === "PENDING" ||
-                                      b.status === "HANDED_OVER" ||
-                                      b.status === "OVERDUE"
-                                    }
-                                    className="shrink-0"
-                                  >
-                                    {meta.label}
-                                  </Badge>
-                                </button>
-                              );
-                            })}
-                          </div>
-                        ) : (
-                          <div className="px-4 py-6 text-center text-ui-callout text-ink-3">
-                            Không có thiết bị nào đang mượn hoặc chờ duyệt.
-                          </div>
-                        )}
-                      </UICard>
-                    </aside>
+                    {/* Right Rail: Lab Operations (Telemetry, Agenda & Deadlines) */}
+                    <LabOperationsRail
+                      summary={personalSummary}
+                      bookings={previewBookings}
+                      borrows={previewBorrows}
+                      onNavigateBookings={() => navigate("/bookings")}
+                      onNavigateBorrows={() => navigate("/borrows")}
+                      onOpenOrgBookings={(orgId) =>
+                        navigate(`/laboratories/${orgId}/bookings`)
+                      }
+                      onOpenOrgBorrows={(orgId) =>
+                        navigate(`/laboratories/${orgId}/borrows`)
+                      }
+                    />
                   </div>
                 </div>
               ))}
